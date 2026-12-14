@@ -12,13 +12,17 @@
 // Run it through scripts/web-e2e.sh, which reads the secrets from the local
 // Stellar CLI config. It needs the web app and the indexer running.
 //
-// Flow (leaves the lockbox with no open request or financing):
-//   1. business: withdraw any balance, create an invoice
-//   2. client:   open the pay link, check the trust banner is absent,
-//                acknowledge, pay part of it
-//   3. business: payment shows as partial (from the indexer); request an advance;
-//                withdraw now shows the RequestPending lock; revoke the request
-//   4. a tampered pay link (unknown contract) shows the "don't pay" banner
+// Flow (leaves the lockbox with no open request or financing). Costs the
+// financier 0.5 testnet USDC per run (the released advance).
+//   A. Partly paid invoice: business creates it, client acknowledges and pays
+//      2 of 6, business requests an advance on it anyway. The financier's
+//      checklist fails both history checks and Advance stays disabled. Revoke.
+//   B. Clean invoice: client acknowledges only, business requests 4 + 0.2 fee,
+//      every check passes, financier advances. Withdraw is locked
+//      (FinancingOpen). Client pays 6 in full; the keeper sweeps 4.2 to the
+//      financier; the financing settles; the business withdraws the rest.
+//   C. Release: a 1 USDC invoice is advanced 0.5 and the financier releases it.
+//   D. A pay link for a contract the factory didn't create shows "don't pay".
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -32,7 +36,7 @@ const env = (k: string): string => {
   if (!v) { console.error(`missing ${k}`); process.exit(2); }
   return v;
 };
-const secrets = { business: env("BUSINESS_SECRET"), client: env("CLIENT_SECRET") };
+const secrets = { business: env("BUSINESS_SECRET"), client: env("CLIENT_SECRET"), financier: env("FINANCIER_SECRET") };
 const WEB = a.web!;
 if (a.shots) mkdirSync(a.shots, { recursive: true });
 
@@ -48,14 +52,20 @@ async function open(browser: Browser, secret: string | null, path: string): Prom
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.error("  pageerror:", e.message));
-  page.on("console", (m) => { if (m.type() === "error") console.error("  console:", m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) console.error("  console:", m.text()); });
+  page.on("response", (r) => { if (r.status() >= 400) console.error(`  HTTP ${r.status()} ${r.url()}`); });
   if (secret) await page.addInitScript((s: string) => { window.__lockboxTestSecret = s; }, secret);
+  await nav(page, path, !!secret);
+  return page;
+}
+
+/** Full navigation; the wallet connection lives in page memory, so reconnect. */
+async function nav(page: Page, path: string, connect = true) {
   await page.goto(WEB + path);
-  if (secret) {
+  if (connect) {
     await page.getByTestId("connect").click();
     await page.getByText("Signed in as").waitFor();
   }
-  return page;
 }
 
 /**
@@ -88,72 +98,152 @@ async function shot(page: Page, name: string) {
 
 const browser = await chromium.launch();
 let failed = false;
-try {
-  // 1. Business: clear the balance so the advance request has no surprise, then invoice.
-  const biz = await open(browser, secrets.business, "/business");
-  await biz.getByTestId("balance").filter({ hasNotText: "…" }).waitFor();
-  const reason = biz.getByTestId("withdraw-reason");
-  await biz.waitForTimeout(500);
-  if (!(await reason.isVisible())) log(`withdraw balance: ${await tx(biz, "withdraw")}`);
-  else log(`withdraw skipped: ${await reason.textContent()}`);
+const text = async (page: Page, testId: string) => ((await page.getByTestId(testId).textContent()) ?? "").replace(/\s+/g, " ").trim();
 
-  await biz.getByTestId("new-amount").fill("6");
-  log(`create invoice (6 USDC): ${await tx(biz, "create")}`);
-  const payLink = await biz.getByTestId("paylink").getAttribute("href");
-  if (!payLink) throw new Error("no pay link");
-  const id = payLink.split("/").pop()!;
-  log(`invoice ${id}, pay link ${payLink}`);
-  // Not acknowledged yet, so the request button explains why.
+/** Business: create an invoice for the client; returns its id and pay path. */
+async function createInvoice(biz: Page, amount: string): Promise<{ id: string; path: string }> {
+  await biz.getByTestId("new-amount").fill(amount);
+  log(`business creates a ${amount} USDC invoice: ${await tx(biz, "create")}`);
+  const link = await biz.getByTestId("paylink").getAttribute("href");
+  if (!link) throw new Error("no pay link");
+  return { id: link.split("/").pop()!, path: new URL(link).pathname };
+}
+
+/** Business: withdraw the whole balance if there is one and nothing locks it. */
+async function withdrawAll(biz: Page, why: string) {
+  await biz.getByTestId("balance").filter({ hasNotText: "…" }).waitFor();
+  await biz.waitForTimeout(300);
+  const reason = biz.getByTestId("withdraw-reason");
+  if (await reason.isVisible()) return log(`withdraw skipped (${why}): ${await reason.textContent()}`);
+  log(`business withdraws ${await text(biz, "balance")} (${why}): ${await tx(biz, "withdraw")}`);
+}
+
+/** Business: open an invoice's detail and request an advance. */
+async function request(biz: Page, id: string, principal: string, fee: string) {
+  const detail = biz.getByTestId("detail").filter({ hasText: `Invoice ${id}:` });
+  if (!(await detail.isVisible())) await biz.getByTestId(`invoice-${id}`).getByRole("button", { name: "details" }).click();
+  await detail.waitFor();
+  await biz.getByTestId("principal").fill(principal);
+  await biz.getByTestId("fee").fill(fee);
+  log(`business requests ${principal} + ${fee} fee on invoice ${id}: ${await tx(biz, "request")}`);
+}
+
+/** Financier: wait for the checklist for this invoice, return pass/fail per check. */
+async function checklist(fin: Page, id: string): Promise<Record<string, boolean>> {
+  await fin.getByTestId("request-card").filter({ hasText: `invoice ${id}` }).waitFor({ timeout: 30_000 });
+  await fin.getByTestId("check-indexer").waitFor({ timeout: 90_000 });
+  const out: Record<string, boolean> = {};
+  for (const li of await fin.getByTestId("checklist").locator("li").all()) {
+    out[(await li.getAttribute("data-testid"))!.replace("check-", "")] = (await li.getAttribute("data-ok")) === "true";
+  }
+  return out;
+}
+
+/** The financier's history row for one invoice and event. */
+const historyRow = (fin: Page, id: string, label: string) =>
+  fin.getByTestId("history").locator("tr")
+    .filter({ has: fin.locator("td:nth-child(2)", { hasText: new RegExp(`^${id}$`) }) })
+    .filter({ hasText: label });
+
+/** Waits until the business screen no longer shows a financing or request lock. */
+async function unlocked(biz: Page) {
+  await biz.waitForFunction(() => !/FinancingOpen|RequestPending/.test(
+    document.querySelector('[data-testid="withdraw-reason"]')?.textContent ?? ""), null, { timeout: 60_000 });
+}
+
+try {
+  const biz = await open(browser, secrets.business, "/business");
+  const cli = await open(browser, secrets.client, "/business"); // navigates to pay links below
+  const fin = await open(browser, secrets.financier, "/financier");
+  await withdrawAll(biz, "start clean");
+
+  // A. Partly paid invoice: the checklist must refuse it.
+  const A = await createInvoice(biz, "6");
   const reqReason = await biz.getByTestId("request-reason").textContent();
   if (!reqReason?.includes("NotAcknowledged")) throw new Error(`expected NotAcknowledged reason, got: ${reqReason}`);
   log(`request disabled before acknowledgement: "${reqReason}"`);
-  await shot(biz, "1-business-created");
-
-  // 2. Client: trust check, acknowledge, partial payment.
-  const cli = await open(browser, secrets.client, new URL(payLink).pathname);
+  await nav(cli, A.path);
   await cli.getByTestId("pay-status").waitFor();
   if (await cli.getByTestId("untrusted").isVisible()) throw new Error("genuine lockbox flagged as untrusted");
-  log(`acknowledge: ${await tx(cli, "ack")}`);
+  log(`client acknowledges invoice ${A.id}: ${await tx(cli, "ack")}`);
   await cli.getByTestId("pay-amount").fill("2");
-  log(`pay 2 of 6 USDC: ${await tx(cli, "pay")}`);
+  log(`client pays 2 of 6: ${await tx(cli, "pay")}`);
   await cli.getByTestId("pay-status").filter({ hasText: "2.00 of 6.00 paid" }).waitFor({ timeout: 60_000 });
-  log(`pay page shows: "${(await cli.getByTestId("pay-status").textContent())?.trim()}"`);
-  await shot(cli, "2-client-paid");
-
-  // 3. Business sees it, requests an advance, sees the lock, revokes.
-  await biz.reload();
-  await biz.getByText("Signed in as").waitFor({ timeout: 1000 }).catch(async () => {
-    await biz.getByTestId("connect").click();
-    await biz.getByText("Signed in as").waitFor();
-  });
-  const payCell = biz.getByTestId(`payment-${id}`);
-  await payCell.filter({ hasText: "2.00" }).waitFor({ timeout: 60_000 });
-  log(`business table payment column: "${(await payCell.textContent())?.trim()}"`);
-  await biz.getByTestId(`invoice-${id}`).getByRole("button", { name: "details" }).click();
-  // The 2 USDC just paid sits in the lockbox: withdraw it first, as the warning says.
-  if (await biz.getByTestId("balance-warning").isVisible()) {
-    log(`balance warning shown: "${(await biz.getByTestId("balance-warning").textContent())?.trim()}"`);
-    log(`withdraw: ${await tx(biz, "withdraw")}`);
-    await biz.getByTestId("balance-warning").waitFor({ state: "hidden", timeout: 30_000 });
-  }
+  log(`pay page: "${await text(cli, "pay-status")}"`);
+  await shot(cli, "a-client-partial");
+  await biz.getByTestId(`payment-${A.id}`).filter({ hasText: "2.00" }).waitFor({ timeout: 60_000 });
+  log(`business table: "${await text(biz, `payment-${A.id}`)}"`);
+  await biz.getByTestId("balance-warning").waitFor({ timeout: 15_000 });
+  log(`balance warning: "${await text(biz, "balance-warning")}"`);
+  await withdrawAll(biz, "as the warning says");
+  await biz.getByTestId("balance-warning").waitFor({ state: "hidden", timeout: 30_000 });
   await biz.getByTestId("principal").fill("99");
   const capReason = await biz.getByTestId("request-reason").textContent();
   if (!capReason?.includes("AdvanceTooLarge")) throw new Error(`expected cap reason, got: ${capReason}`);
   log(`over-cap advance blocked in the UI: "${capReason}"`);
-  await biz.getByTestId("principal").fill("4");
-  await biz.getByTestId("fee").fill("0.2");
-  log(`request advance 4 + 0.2 fee: ${await tx(biz, "request")}`);
+  await request(biz, A.id, "4", "0.2");
   await biz.getByTestId("withdraw-reason").filter({ hasText: "RequestPending" }).waitFor({ timeout: 30_000 });
   log(`withdraw locked: "${await biz.getByTestId("withdraw-reason").textContent()}"`);
-  await shot(biz, "3-business-requested");
-  log(`revoke request: ${await tx(biz, "revoke")}`);
+  const ca = await checklist(fin, A.id);
+  log(`checklist on the partly paid invoice: ${JSON.stringify(ca)}`);
+  if (ca.rpc !== false || ca.indexer !== false) throw new Error("history checks should fail on a paid invoice");
+  if (!["factory", "usdc", "terms", "invoice"].every((k) => ca[k])) throw new Error("the other checks should pass");
+  log(`advance disabled: "${await fin.getByTestId("advance-reason").textContent()}"`);
+  log(`  rpc check: ${await fin.getByTestId("check-rpc").locator(".small").textContent()}`);
+  await shot(fin, "a-financier-blocked");
+  log(`business revokes: ${await tx(biz, "revoke")}`);
+  await fin.getByTestId("no-request").waitFor({ timeout: 30_000 });
 
-  // 4. A pay link for a contract the factory didn't create.
+  // B. Clean invoice: advance, client pays, keeper sweeps, settles.
+  const B = await createInvoice(biz, "6");
+  await nav(cli, B.path);
+  log(`client acknowledges invoice ${B.id}: ${await tx(cli, "ack")}`);
+  await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 30_000 });
+  await request(biz, B.id, "4", "0.2");
+  const cb = await checklist(fin, B.id);
+  log(`checklist on the clean invoice: ${JSON.stringify(cb)}`);
+  if (!Object.values(cb).every(Boolean)) throw new Error("all checks should pass");
+  await shot(fin, "b-financier-ready");
+  log(`financier advances 4 USDC: ${await tx(fin, "advance")}`);
+  await fin.getByTestId("active-card").waitFor({ timeout: 30_000 });
+  await biz.getByTestId("withdraw-reason").filter({ hasText: "FinancingOpen" }).waitFor({ timeout: 30_000 });
+  log(`business withdraw locked: "${await biz.getByTestId("withdraw-reason").textContent()}"`);
+  await cli.getByTestId("pay-amount").fill("6");
+  log(`client pays 6 in full: ${await tx(cli, "pay")}`);
+  log("waiting for the keeper to sweep…");
+  const settledRow = historyRow(fin, B.id, "settled");
+  await settledRow.waitFor({ timeout: 120_000 });
+  log(`financing history: "${((await settledRow.textContent()) ?? "").replace(/\s+/g, " ").trim()}"`);
+  await fin.getByTestId("no-request").waitFor({ timeout: 30_000 });
+  await shot(fin, "b-financier-settled");
+  await unlocked(biz);
+  await withdrawAll(biz, "what is left after repayment");
+
+  // C. Release.
+  const C = await createInvoice(biz, "1");
+  await nav(cli, C.path);
+  log(`client acknowledges invoice ${C.id}: ${await tx(cli, "ack")}`);
+  await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 30_000 });
+  await request(biz, C.id, "0.5", "0.05");
+  const cc = await checklist(fin, C.id);
+  if (!Object.values(cc).every(Boolean)) throw new Error(`all checks should pass: ${JSON.stringify(cc)}`);
+  log(`financier advances 0.5 USDC: ${await tx(fin, "advance")}`);
+  await fin.getByTestId("active-card").waitFor({ timeout: 30_000 });
+  log(`owed: ${await text(fin, "owed")}`);
+  log(`financier releases: ${await tx(fin, "release")}`);
+  const releasedRow = historyRow(fin, C.id, "released");
+  await releasedRow.waitFor({ timeout: 60_000 });
+  log(`financing history: "${((await releasedRow.textContent()) ?? "").replace(/\s+/g, " ").trim()}"`);
+  await unlocked(biz);
+  log("the business screen shows the lockbox unlocked");
+
+  // D. A pay link for a contract the factory didn't create.
   const fake = await open(browser, null, `/pay/${process.env.FAKE_LOCKBOX ?? "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z"}/1`);
   const banner = fake.getByTestId("untrusted").or(fake.getByText("Could not load this invoice"));
   await banner.waitFor({ timeout: 30_000 });
-  log(`untrusted link: "${(await banner.textContent())?.trim()}"`);
-  await shot(fake, "4-untrusted");
+  log(`untrusted link: "${((await banner.textContent()) ?? "").trim()}"`);
+  await shot(fake, "d-untrusted");
+  await shot(biz, "e-business-end");
 
   console.log("web e2e: PASS");
 } catch (e) {

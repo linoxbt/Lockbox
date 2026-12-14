@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$ROOT/scripts/lib.sh"
 load_env
-export BUSINESS_SECRET CLIENT_SECRET
+export BUSINESS_SECRET CLIENT_SECRET FINANCIER_SECRET
 BUSINESS_SECRET="$(st keys secret business)"
 CLIENT_SECRET="$(st keys secret client)"
+FINANCIER_SECRET="$(st keys secret financier)"
 exec node --disable-warning=ExperimentalWarning "$ROOT/scripts/tools/web-e2e.ts" "$@"

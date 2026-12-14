@@ -95,3 +95,13 @@ input.mono { font-family: var(--mono); font-size: 13px; }
 .activity ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .activity li { font-size: 14px; }
 @media (max-width: 520px) { .paybox { grid-template-columns: 1fr; } }
+
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 12px; align-items: start; }
+.checks { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.checks li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; align-items: start; font-size: 14px; }
+.checks li .mark { font-weight: 700; text-align: center; border-radius: 50%; width: 20px; height: 20px; line-height: 20px; font-size: 12px; }
+.checks li.pass .mark { background: #e3f1ea; color: var(--good); }
+.checks li.fail .mark { background: #f8e3e1; color: var(--bad); }
+.checks .small { word-break: break-word; }
+.bar { height: 8px; background: #ece9e1; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+.bar span { display: block; height: 100%; background: var(--good); transition: width .4s; }

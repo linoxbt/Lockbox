@@ -121,7 +121,7 @@ export default function BusinessPage() {
         </table>
       </div>
 
-      {s && selected !== null ? (
+      {s && selected !== null && s.invoices.some((i) => i.id === selected) ? (
         <InvoiceDetail key={String(selected)} s={s} id={selected} notBusiness={notBusiness} onDone={refresh} />
       ) : null}
     </>

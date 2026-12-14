@@ -36,7 +36,11 @@ export default function PayPage() {
   const pay = usePoll(async () => {
     const h = await indexer.health();
     if (h.lockbox !== lockbox) return null;
-    return indexer.invoice(id);
+    return indexer.invoice(id).catch((e: unknown) => {
+      // A brand-new invoice: the indexer hasn't seen its creation yet.
+      if (e instanceof Error && e.message.endsWith("HTTP 404")) return null;
+      throw e;
+    });
   }, 5000, [lockbox, params.id]);
 
   const balance = usePoll(() => (address ? usdcBalance(address) : Promise.resolve(null)), 8000, [address]);
@@ -97,7 +101,7 @@ export default function PayPage() {
             <dt>Payment</dt>
             <dd data-testid="pay-status">
               {pay.data ? <><Pill tone={paymentTone(pay.data.paymentStatus)}>{pay.data.paymentStatus}</Pill> {usdc(BigInt(pay.data.paid))} of {usdc(inv.amount)} paid</>
-                : <span className="muted">history unavailable{pay.error ? ` (${pay.error})` : ""}</span>}
+                : <span className="muted">{pay.error ? `history unavailable (${pay.error})` : "no indexed payments yet"}</span>}
             </dd>
             <dt>Acknowledged</dt><dd>{inv.acknowledged ? <Pill tone="good">yes, on-chain</Pill> : <Pill>not yet</Pill>}</dd>
             <dt>Financing</dt><dd><Pill tone={financingTone(status)}>{status}</Pill></dd>
