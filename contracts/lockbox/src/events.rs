@@ -1,0 +1,103 @@
+//! One event per state change (spec v2, section 3). The first topic is the
+//! struct name in snake_case; invoice ids are topics so an indexer can filter
+//! on them. Amounts are USDC stroops.
+
+use soroban_sdk::{contractevent, Address};
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvoiceCreated {
+    #[topic]
+    pub id: u64,
+    pub amount: i128,
+    pub due: u64,
+    pub debtor: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Acknowledged {
+    #[topic]
+    pub id: u64,
+    pub debtor: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvoiceCancelled {
+    #[topic]
+    pub id: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdvanceRequested {
+    #[topic]
+    pub id: u64,
+    pub financier: Address,
+    pub principal: i128,
+    pub fee: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RequestRevoked {
+    #[topic]
+    pub id: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Advanced {
+    #[topic]
+    pub id: u64,
+    pub financier: Address,
+    pub principal: i128,
+    pub fee: i128,
+}
+
+/// A sweep that moved funds. `owed` is what remains after it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Swept {
+    #[topic]
+    pub id: u64,
+    pub paid: i128,
+    pub repaid: i128,
+    pub owed: i128,
+}
+
+/// The business paid the financier from its own wallet.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Repaid {
+    #[topic]
+    pub id: u64,
+    pub amount: i128,
+}
+
+/// The financing was repaid in full.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Settled {
+    #[topic]
+    pub id: u64,
+}
+
+/// The financier closed the financing; `unpaid` is what they gave up.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Released {
+    #[topic]
+    pub id: u64,
+    pub repaid: i128,
+    pub unpaid: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Withdrawn {
+    #[topic]
+    pub to: Address,
+    pub amount: i128,
+}
