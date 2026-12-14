@@ -1,0 +1,13 @@
+# Never ship local state or secrets into an image.
+.env
+.env.*
+!.env.example
+.local
+.git
+**/node_modules
+**/.next
+target
+demo-out
+spike-out
+*.sqlite
+*.tsbuildinfo
