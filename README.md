@@ -96,12 +96,17 @@ pnpm indexer            # payment status, the sweep keeper, JSON API on :8787 (k
 pnpm web                # http://localhost:3000
 ```
 
+- **`/`**: what Lockbox is, with a live panel reading this deployment's lockbox from the chain and its recent events from
+  the indexer.
 - **`/business`**: balance and withdraw, create invoices, each invoice's W address, QR code and pay link, request or
   revoke an advance, repay. Before a request it warns if the lockbox already holds USDC.
 - **`/pay/<lockbox>/<id>`**: what the client opens. It checks that the lockbox came from the factory and uses the known
   USDC, then lets the client acknowledge the invoice and pay it with one ordinary USDC transfer.
 - **`/financier`**: the open request with the pre-advance checklist, Advance, the open financing with its repayment
   trail, Release, the financeable invoices and the financing history.
+
+The look (warm paper, forest green, mono labels, tabular figures; Inter and IBM Plex Mono, self-hosted) takes its
+design language from a fintech template, not its code or copy: see [D-026](DECISIONS.md).
 
 Connect Freighter, xBull or Albedo on **testnet**. To act as the demo accounts, import their keys into a test wallet:
 `stellar --config-dir .local/stellar keys secret business` (or `financier`, `client`).

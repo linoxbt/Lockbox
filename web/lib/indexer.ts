@@ -39,7 +39,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const indexer = {
-  health: () => get<{ lockbox: string; cursorLedger: number; historyGap: string | null; keeper: string }>("/health"),
+  health: () => get<{ lockbox: string; cursorLedger: number; historyGap: string | null; keeper: string; lastPoll?: { at: string; latestLedger: number } }>("/health"),
   invoices: () => get<IndexedInvoice[]>("/invoices"),
   invoice: (id: string | bigint) => get<IndexedInvoice & { events: IndexedEvent[] }>(`/invoices/${id}`),
   events: () => get<IndexedEvent[]>("/events"),

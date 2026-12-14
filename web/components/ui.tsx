@@ -5,6 +5,7 @@ import type { Sent } from "@lockbox/core";
 import { explorerTx } from "@/lib/config.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 import { useActivity } from "./activity.tsx";
+import { Icon } from "./icons.tsx";
 
 export const short = (a: string, n = 6) => (a.length > 2 * n + 1 ? `${a.slice(0, n)}…${a.slice(-n)}` : a);
 
@@ -113,7 +114,7 @@ export function WalletBar({ expect, role }: { expect?: string; role: string }) {
         </>
       ) : (
         <button type="button" className="btn btn-primary" onClick={() => void connect()} disabled={connecting} data-testid="connect">
-          {connecting ? "Connecting…" : `Connect ${role} wallet`}
+          <Icon.Wallet /> {connecting ? "Connecting…" : `Connect ${role} wallet`}
         </button>
       )}
       {error ? <span className="err">{error}</span> : null}

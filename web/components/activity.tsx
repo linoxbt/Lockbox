@@ -22,11 +22,12 @@ export function Activity() {
   if (!a || a.entries.length === 0) return null;
   return (
     <section className="card activity" data-testid="activity">
-      <h3>Your transactions this session</h3>
+      <div className="card-h"><h2>Your transactions this session</h2><span className="eyebrow">signed in this browser</span></div>
       <ul>
         {a.entries.map((e) => (
           <li key={e.hash} data-testid={e.testId ? `activity-${e.testId}` : undefined}>
-            <span className="muted small">{new Date(e.at).toLocaleTimeString()}</span> {e.label} <TxLink hash={e.hash} />
+            <span className="when">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+            <span className="pill pill-good">confirmed</span> {e.label} <TxLink hash={e.hash} />
           </li>
         ))}
       </ul>

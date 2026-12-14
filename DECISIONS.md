@@ -393,3 +393,43 @@ Two findings from live runs:
 - **The demo lockbox keeps its history.** Test runs left invoices 5–16 on it.
   They are evidence for the walkthroughs, so it was not redeployed for the
   README.
+
+## D-026 UI redesign: design language from Tessel Finance (Dec 14)
+
+- **Asked for:** rebuild the web UI after a Framer marketplace template that
+  fits what the app is about.
+- **Pick: Tessel Finance** (Framer, Fintech category). It is a light B2B
+  finance product whose whole pitch is money that is *approved before it is
+  spent*, which mirrors Lockbox's *repaid before the business can touch it*.
+  Its pieces map onto ours: approval cards → advance requests with the
+  pre-advance checklist; spend controls → the withdraw lock; activity tables
+  with status pills → invoice ledger and financing history; a "synced" chip →
+  the indexer's last poll. Runner-up: Fluxo (dark "control room"), rejected
+  because a client's pay page should feel like a calm invoice, not a terminal.
+- **Inspiration only.** Tessel is a paid template. Nothing was copied: no
+  code, copy, images, logo or name. Only the design language was measured from
+  its public preview (palette, type scale, radii, layout patterns) and rebuilt
+  by hand in `web/app/globals.css`. The Framer project was not opened or
+  exported.
+- **Tokens:** paper `#f6f4ee`, ink `#14130f`, brand green `#0d6b47`, deep
+  green `#0b2a1e` (the dark stat card), mint, a lime highlighter `#c9f27a`,
+  amber for "waiting" and testnet. Inter for text, IBM Plex Mono for labels,
+  addresses and ledger numbers; every amount uses tabular figures.
+- **Fonts are self-hosted** through `@fontsource-variable/inter` and
+  `@fontsource/ibm-plex-mono` (pinned): no request to Google Fonts.
+- **Three frames** (`web/components/shell.tsx`): the front page draws its
+  own; `/business` and `/financier` share an app frame (sidebar with the
+  lockbox as the workspace, invoice count, a badge when a request waits, a
+  mono breadcrumb and the sync chip); `/pay/...` gets a checkout frame, so a
+  client never sees the business's back office.
+- **The front page's preview panel is live**, not a mock: it reads the
+  deployment's lockbox balance, invoice count and financing state from the
+  chain and the last six events from the indexer.
+- **Behaviour unchanged.** Every `data-testid` and every reason text the
+  browser test relies on was kept. `pnpm test:web` passed all 35 steps on
+  testnet against the new UI (invoices 19–21).
+- **Testnet top-up:** the first run stopped at step 23 because the demo client
+  had spent its testnet USDC. `pnpm deploy:testnet` (no `--fresh`) bought it
+  back to 50 USDC on the testnet DEX and kept the deployment; the financing it
+  left open (invoice 18) was settled by paying the invoice address from the
+  CLI and letting the keeper sweep it.

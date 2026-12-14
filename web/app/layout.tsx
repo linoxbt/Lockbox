@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { Activity, ActivityProvider } from "@/components/activity.tsx";
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import { ActivityProvider } from "@/components/activity.tsx";
+import { Shell } from "@/components/shell.tsx";
 import { WalletProvider } from "@/lib/wallet.tsx";
 import "./globals.css";
 
@@ -15,25 +18,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <WalletProvider>
-        <ActivityProvider>
-          <header className="top">
-            <Link href="/" className="brand">
-              <span className="mark" aria-hidden>▣</span> Lockbox
-            </Link>
-            <nav>
-              <Link href="/business">Business</Link>
-              <Link href="/financier">Financier</Link>
-            </nav>
-            <span className="net">testnet</span>
-          </header>
-          <main>
-            {children}
-            <Activity />
-          </main>
-          <footer className="foot">
-            Testnet only. Every action is one transaction signed by one wallet.
-          </footer>
-        </ActivityProvider>
+          <ActivityProvider>
+            <Shell>{children}</Shell>
+          </ActivityProvider>
         </WalletProvider>
       </body>
     </html>

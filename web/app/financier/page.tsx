@@ -1,9 +1,10 @@
 "use client";
-// The financier's screen. Advance stays disabled until every check in the
+// The financier's desk. Advance stays disabled until every check in the
 // pre-advance checklist passes (packages/core/src/checklist.ts), the request
 // names the connected wallet, and that wallet holds the principal.
 import { useEffect, useState } from "react";
 import { preAdvanceChecklist, type Check } from "@lockbox/core";
+import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, server, STATUS, usdc, usdcBalance, type ChainInvoice, type Financing, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
@@ -12,6 +13,7 @@ import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.t
 import { useWallet } from "@/lib/wallet.tsx";
 
 const L = CONFIG.lockbox;
+const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 interface Snapshot {
   business: string;
@@ -40,37 +42,67 @@ async function load(): Promise<Snapshot> {
 }
 
 export default function FinancierPage() {
-  const { address } = useWallet();
   const chain = usePoll(load, 5000);
   const idx = usePoll(() => indexer.invoices(), 5000);
   const events = usePoll(() => indexer.events(), 6000);
   const s = chain.data;
   const refresh = () => { void chain.reload(); void idx.reload(); void events.reload(); };
 
+  // Lifetime figures from the indexed events.
+  const ev = events.data ?? [];
+  const advanced = ev.filter((e) => e.name === "advanced").reduce((t, e) => t + BigInt(e.data.principal ?? "0"), 0n);
+  const settledCount = ev.filter((e) => e.name === "settled").length;
+  const financedCount = ev.filter((e) => e.name === "advanced").length;
+
   return (
     <>
-      <h1>Financier</h1>
-      <p className="lede">
-        Lockbox <Addr value={L} /> of business {s ? <Addr value={s.business} /> : "…"}. Advance against an acknowledged
-        invoice; from then on every inflow to the lockbox repays you first.
-      </p>
-      <WalletBar role="financier" />
+      <header className="ph">
+        <div>
+          <h1>Financier desk</h1>
+          <p>Advance against an acknowledged invoice. From then on every payment into the lockbox repays you first.</p>
+        </div>
+        <WalletBar role="financier" />
+      </header>
       {chain.error ? <p className="err">Chain read failed: {chain.error}</p> : null}
 
-      {s?.request ? <RequestCard s={s} onDone={refresh} /> : null}
-      {s?.active ? <ActiveCard s={s} events={events.data ?? []} onDone={refresh} /> : null}
-      {s && !s.request && !s.active ? (
-        <div className="card" data-testid="no-request">
-          <h2>No open request</h2>
-          <p className="muted">
-            The business asks for an advance on one invoice from its screen, naming you and the terms. It appears here;
-            you check it and advance.
-          </p>
+      <div className="stats">
+        <div className="stat dark">
+          <div className="label"><Icon.Clock size={14} /> Waiting on you</div>
+          <div className="value">{!s ? "…" : s.request ? 1 : 0}</div>
+          <div className="sub">{!s ? "…" : s.request ? `${usdc(BigInt(s.request.principal))} USDC requested` : "no open request"}</div>
         </div>
-      ) : null}
+        <div className="stat">
+          <div className="label"><Icon.Bank size={14} /> Owed to you</div>
+          <div className="value">{!s ? "…" : usdc(s.active ? s.owed : 0n)} <small>USDC</small></div>
+          <div className="sub">{!s ? "…" : s.active ? `invoice ${s.active.invoice_id}, repaid ${usdc(BigInt(s.active.repaid))}` : "no open financing"}</div>
+        </div>
+        <div className="stat">
+          <div className="label"><Icon.Trend size={14} /> Advanced to date</div>
+          <div className="value">{events.data ? usdc(advanced) : "–"} <small>USDC</small></div>
+          <div className="sub">{financedCount} advance{financedCount === 1 ? "" : "s"} on this lockbox</div>
+        </div>
+        <div className="stat">
+          <div className="label"><Icon.Check size={14} /> Settled</div>
+          <div className="value">{events.data ? settledCount : "–"}</div>
+          <div className="sub">repaid in full, principal + fee</div>
+        </div>
+      </div>
 
-      <Book s={s} idx={idx.data ?? null} idxError={idx.error} />
-      <History events={events.data ?? []} />
+      <div className="stack">
+        {s?.request ? <RequestCard s={s} onDone={refresh} /> : null}
+        {s?.active ? <ActiveCard s={s} events={ev} onDone={refresh} /> : null}
+        {s && !s.request && !s.active ? (
+          <div className="card" data-testid="no-request">
+            <div className="card-h"><h2>No open request</h2><Pill>queue empty</Pill></div>
+            <p className="muted small" style={{ margin: 0 }}>
+              The business asks for an advance on one invoice from its desk, naming you and the terms. It appears here,
+              you run the checks, and you advance.
+            </p>
+          </div>
+        ) : null}
+        <Book s={s} idx={idx.data ?? null} idxError={idx.error} />
+        <History events={ev} />
+      </div>
     </>
   );
 }
@@ -105,6 +137,7 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
   useEffect(() => { void run(); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = checks?.key === key ? checks.list : null;
+  const passed = current?.filter((c) => c.ok).length ?? 0;
   const allPass = !!current && current.every((c) => c.ok);
   const forMe = address === r.financier;
   const reason =
@@ -116,41 +149,57 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
     null;
 
   return (
-    <div className="card" style={{ marginTop: 16 }} data-testid="request-card">
-      <h2>Advance requested on invoice {String(r.invoice_id)}</h2>
-      <div className="grid2">
-        <dl className="kv">
-          <dt>Invoice</dt><dd>{inv ? `${usdc(inv.amount)} USDC, due ${new Date(Number(inv.due) * 1000).toLocaleDateString()}` : "…"}</dd>
-          <dt>Debtor</dt><dd>{inv ? <Addr value={inv.debtor} /> : "…"}</dd>
-          <dt>Financier</dt><dd><Addr value={r.financier} /> {address && !forMe ? <Pill tone="warn">not you</Pill> : null}</dd>
-          <dt>You pay now</dt><dd><b>{usdc(BigInt(r.principal))} USDC</b> to the business</dd>
-          <dt>You are repaid</dt><dd><b>{usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</b> ({usdc(BigInt(r.fee))} fee)</dd>
-        </dl>
+    <div className="card request" data-testid="request-card">
+      <div className="req-head">
+        <span className="avatar">BU</span>
         <div>
-          <h3>Pre-advance checklist</h3>
+          <h2>Advance requested on invoice {String(r.invoice_id)}</h2>
+          <div className="cell-sub">from business <Addr value={s.business} /></div>
+        </div>
+        <span style={{ marginLeft: "auto" }}>
+          {current ? <Pill tone={allPass ? "good" : "bad"}>{passed} of {current.length} checks pass</Pill> : <Pill tone="warn">checking…</Pill>}
+        </span>
+      </div>
+      <div className="req-body">
+        <div className="req-terms">
+          <span className="eyebrow">You pay the business now</span>
+          <div className="big-amount">{usdc(BigInt(r.principal))}<small>USDC</small></div>
+          <div className="muted small">repaid as <b className="fig" style={{ color: "var(--ink)" }}>{usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</b> ({usdc(BigInt(r.fee))} fee)</div>
+          <dl className="kv" style={{ marginTop: 16 }}>
+            <dt>Invoice</dt><dd className="fig">{inv ? `${usdc(inv.amount)} USDC, due ${date(inv.due)}` : "…"}</dd>
+            <dt>Debtor</dt><dd>{inv ? <Addr value={inv.debtor} /> : "…"}</dd>
+            <dt>Financier</dt><dd><Addr value={r.financier} /> {address && !forMe ? <Pill tone="warn">not you</Pill> : null}</dd>
+          </dl>
+        </div>
+        <div className="req-checks">
+          <div className="card-h" style={{ marginBottom: 4 }}>
+            <span className="eyebrow">Pre-advance checklist</span>
+            <button type="button" className="link" onClick={() => void run()} disabled={running}>{running ? "checking…" : "re-run"}</button>
+          </div>
           <ul className="checks" data-testid="checklist">
             {current ? current.map((c) => (
               <li key={c.key} className={c.ok ? "pass" : "fail"} data-testid={`check-${c.key}`} data-ok={c.ok}>
-                <span className="mark" aria-hidden>{c.ok ? "✓" : "✗"}</span>
-                <div><b>{c.label}</b><div className="muted small">{c.detail}</div></div>
+                <span className="mark">{c.ok ? <Icon.Check size={13} /> : <Icon.X size={13} />}</span>
+                <div><b>{c.label}</b><div className="small">{c.detail}</div></div>
               </li>
             )) : <li className="muted">{running ? "Checking the chain and the indexer…" : "Not run yet"}</li>}
           </ul>
           {runError ? <p className="err">{runError}</p> : null}
-          <button type="button" className="link" onClick={() => void run()} disabled={running}>re-run checks</button>
         </div>
       </div>
-      <p className="muted small">
-        Both history checks look for an earlier payment to this invoice&apos;s address, or a debtor payment with no
-        invoice id or an unknown one. Either would mean the money may already have gone to the business.
-      </p>
-      <TxButton
-        label={`Advance ${usdc(BigInt(r.principal))} USDC`}
-        testId="advance"
-        disabledReason={reason}
-        run={() => send(address!, L, "advance", [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee))])}
-        onDone={onDone}
-      />
+      <div className="req-foot">
+        <span className="muted small" style={{ maxWidth: "62ch" }}>
+          Both history checks look for an earlier payment to this invoice, or a debtor payment with no or an unknown
+          invoice id. Either could mean the money already went to the business.
+        </span>
+        <TxButton
+          label={`Advance ${usdc(BigInt(r.principal))} USDC`}
+          testId="advance"
+          disabledReason={reason}
+          run={() => send(address!, L, "advance", [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee))])}
+          onDone={onDone}
+        />
+      </div>
     </div>
   );
 }
@@ -168,29 +217,31 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
   const forMe = address === a.financier;
 
   return (
-    <div className="card" style={{ marginTop: 16 }} data-testid="active-card">
-      <h2>Financing open: invoice {id}</h2>
+    <div className="card" data-testid="active-card">
+      <div className="card-h"><h2>Financing open: invoice {id}</h2><Pill tone="info">repaying</Pill></div>
       <div className="grid2">
         <div>
-          <dl className="kv">
+          <div className="bar-row">
+            <div className="top"><span>Repaid <b className="fig" data-testid="repaid">{usdc(repaid)} of {usdc(total)} USDC</b></span><span className="muted fig">{pct}%</span></div>
+            <div className="bar"><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
+          </div>
+          <dl className="kv" style={{ marginTop: 14 }}>
             <dt>Financier</dt><dd><Addr value={a.financier} /></dd>
-            <dt>Advanced</dt><dd>{usdc(BigInt(a.principal))} USDC + {usdc(BigInt(a.fee))} fee</dd>
-            <dt>Repaid</dt><dd data-testid="repaid">{usdc(repaid)} of {usdc(total)} USDC</dd>
-            <dt>Still owed</dt><dd><b data-testid="owed">{usdc(s.owed)} USDC</b></dd>
-            <dt>In the lockbox</dt><dd>{usdc(s.balance)} USDC {s.balance > 0n ? <span className="muted small">(the keeper sweeps it to you)</span> : null}</dd>
+            <dt>Advanced</dt><dd className="fig">{usdc(BigInt(a.principal))} USDC + {usdc(BigInt(a.fee))} fee</dd>
+            <dt>Still owed</dt><dd><b className="fig" data-testid="owed">{usdc(s.owed)} USDC</b></dd>
+            <dt>In the lockbox</dt><dd className="fig">{usdc(s.balance)} USDC {s.balance > 0n ? <span className="muted small">(the keeper sweeps it to you)</span> : null}</dd>
           </dl>
-          <div className="bar" aria-label={`${pct}% repaid`}><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
         </div>
         <div>
-          <h3>Repayments</h3>
+          <span className="eyebrow">Repayment trail</span>
           {trail.length ? (
-            <table>
+            <table style={{ marginTop: 6 }}>
               <tbody>
                 {trail.map((e) => (
                   <tr key={e.eventId}>
-                    <td>{e.name === "advanced" ? "advanced" : e.name === "swept" ? "swept from lockbox" : "repaid by business"}</td>
-                    <td className="num">{usdc(BigInt(e.name === "advanced" ? e.data.principal ?? "0" : e.name === "swept" ? e.data.repaid ?? "0" : e.data.amount ?? "0"))}</td>
-                    <td><TxLink hash={e.txHash} /></td>
+                    <td><Pill tone={e.name === "advanced" ? "info" : "good"}>{e.name === "advanced" ? "advanced" : e.name === "swept" ? "swept from lockbox" : "repaid by business"}</Pill></td>
+                    <td className="num cell-main">{usdc(BigInt(e.name === "advanced" ? e.data.principal ?? "0" : e.name === "swept" ? e.data.repaid ?? "0" : e.data.amount ?? "0"))}</td>
+                    <td className="num"><TxLink hash={e.txHash} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -198,20 +249,22 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           ) : <p className="muted small">Nothing yet. Payments into the lockbox are swept to you by the keeper.</p>}
         </div>
       </div>
-      <h3 style={{ marginTop: 12 }}>Release</h3>
-      <p className="muted small">
-        Closes the financing early: the lockbox balance is swept to you first, then you give up the rest
-        ({usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC if nothing else arrives). Use it for forgiveness or a
-        settlement made off-chain. The business can withdraw again afterwards.
-      </p>
-      <TxButton
-        label="Release the financing"
-        testId="release"
-        variant="danger"
-        disabledReason={!address ? "Connect the financier wallet first" : !forMe ? "Only the financier of this financing can release it" : null}
-        run={() => send(address!, L, "release")}
-        onDone={onDone}
-      />
+      <div style={{ borderTop: "1px solid var(--line)", margin: "16px -18px 0", padding: "14px 18px 0" }}>
+        <h3>Release</h3>
+        <p className="muted small" style={{ margin: 0 }}>
+          Closes the financing early: the lockbox balance is swept to you first, then you give up the rest
+          ({usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC if nothing else arrives). For forgiveness or a
+          settlement made off-chain. The business can withdraw again afterwards.
+        </p>
+        <TxButton
+          label="Release the financing"
+          testId="release"
+          variant="danger"
+          disabledReason={!address ? "Connect the financier wallet first" : !forMe ? "Only the financier of this financing can release it" : null}
+          run={() => send(address!, L, "release")}
+          onDone={onDone}
+        />
+      </div>
     </div>
   );
 }
@@ -224,39 +277,42 @@ function Book({ s, idx, idxError }: { s: Snapshot | null; idx: IndexedInvoice[] 
     if (!idx) return null;
     const theirs = idx.filter((i) => i.debtor === debtor);
     const paid = theirs.filter((i) => i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid").length;
-    return `${paid} of ${theirs.length} invoice(s) paid in full`;
+    return `${paid} of ${theirs.length} paid in full`;
   };
   return (
-    <div className="card" style={{ marginTop: 16 }} data-testid="book">
-      <h2>Financeable invoices</h2>
-      <p className="muted small">
-        Acknowledged by the debtor, open and never financed. The business decides which one to request an advance on
-        {idxError ? <span className="err"> (payment history unavailable: {idxError})</span> : null}.
-      </p>
-      <table>
-        <thead><tr><th>#</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Debtor</th><th>Debtor history</th><th>Payment</th></tr></thead>
-        <tbody>
-          {rows.map(([id, inv]) => {
-            const p = pay(id);
-            const past = Number(inv.due) <= Date.now() / 1000;
-            return (
-              <tr key={id}>
-                <td>{id}</td>
-                <td className="num">{usdc(inv.amount)}</td>
-                <td className="num">{usdc((inv.amount * BigInt(s.maxBps)) / 10_000n)}</td>
-                <td>{new Date(Number(inv.due) * 1000).toLocaleDateString()} {past ? <Pill tone="bad">past due</Pill> : null}</td>
-                <td><Addr value={inv.debtor} /></td>
-                <td className="small">{debtorHistory(inv.debtor) ?? "–"}</td>
-                <td>
-                  {p ? <Pill tone={paymentTone(p.paymentStatus)}>{p.paymentStatus}</Pill> : "–"}
-                  {p && p.paymentStatus !== "Unpaid" ? <span className="muted small"> already paid in part: the checklist will refuse it</span> : null}
-                </td>
-              </tr>
-            );
-          })}
-          {rows.length === 0 ? <tr><td colSpan={7} className="muted">None right now.</td></tr> : null}
-        </tbody>
-      </table>
+    <div className="card" data-testid="book">
+      <div className="card-h">
+        <h2>Financeable invoices</h2>
+        <span className="eyebrow">acknowledged · open · never financed</span>
+      </div>
+      {idxError ? <p className="err">Payment history unavailable: {idxError}</p> : null}
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Debtor</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Debtor record</th><th>Payment</th></tr></thead>
+          <tbody>
+            {rows.map(([id, inv]) => {
+              const p = pay(id);
+              const past = Number(inv.due) <= Date.now() / 1000;
+              return (
+                <tr key={id}>
+                  <td><span className="idchip">{id}</span></td>
+                  <td><Addr value={inv.debtor} /></td>
+                  <td className="num cell-main">{usdc(inv.amount)}</td>
+                  <td className="num">{usdc((inv.amount * BigInt(s.maxBps)) / 10_000n)}</td>
+                  <td className="small">{date(inv.due)} {past ? <Pill tone="bad">past due</Pill> : null}</td>
+                  <td className="small">{debtorHistory(inv.debtor) ?? "–"}</td>
+                  <td>
+                    {p ? <Pill tone={paymentTone(p.paymentStatus)}>{p.paymentStatus}</Pill> : "–"}
+                    {p && p.paymentStatus !== "Unpaid" ? <div className="cell-sub">already paid in part: the checklist will refuse it</div> : null}
+                  </td>
+                </tr>
+              );
+            })}
+            {rows.length === 0 ? <tr><td colSpan={7} className="muted">None right now.</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small" style={{ margin: "26px 0 0" }}>The business chooses which invoice to request an advance on.</p>
     </div>
   );
 }
@@ -271,22 +327,24 @@ function History({ events }: { events: IndexedEvent[] }) {
   const rows = events.filter((e) => HISTORY.has(e.name)).slice(-12).reverse();
   if (!rows.length) return null;
   return (
-    <div className="card" style={{ marginTop: 16 }} data-testid="history">
-      <h2>Financing history</h2>
-      <table>
-        <thead><tr><th>Ledger</th><th>Invoice</th><th>Event</th><th className="num">USDC</th><th>Tx</th></tr></thead>
-        <tbody>
-          {rows.map((e) => (
-            <tr key={e.eventId}>
-              <td>{e.ledger}</td>
-              <td>{e.invoiceId}</td>
-              <td><Pill tone={financingTone(e.name === "settled" ? "Settled" : e.name === "released" ? "Released" : e.name === "advanced" ? "Financed" : "")}>{LABEL[e.name]}</Pill></td>
-              <td className="num">{e.data.principal ? usdc(BigInt(e.data.principal)) : e.data.unpaid ? `${usdc(BigInt(e.data.unpaid))} unpaid` : ""}</td>
-              <td><TxLink hash={e.txHash} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="card" data-testid="history">
+      <div className="card-h"><h2>Financing history</h2><span className="eyebrow">from the lockbox&apos;s events</span></div>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Ledger</th><th>Invoice</th><th>Event</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>
+          <tbody>
+            {rows.map((e) => (
+              <tr key={e.eventId}>
+                <td className="mono small">{e.ledger}</td>
+                <td>{e.invoiceId}</td>
+                <td><Pill tone={financingTone(e.name === "settled" ? "Settled" : e.name === "released" ? "Released" : e.name === "advanced" ? "Financed" : "")}>{LABEL[e.name]}</Pill></td>
+                <td className="num cell-main">{e.data.principal ? usdc(BigInt(e.data.principal)) : e.data.unpaid ? `${usdc(BigInt(e.data.unpaid))} unpaid` : ""}</td>
+                <td className="num"><TxLink hash={e.txHash} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
