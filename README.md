@@ -111,8 +111,11 @@ pnpm web                # http://localhost:3000
 - **`/financier`**: the open request with the pre-advance checklist, Advance, the open financing with its repayment
   trail, Release, the financeable invoices and the financing history.
 
-The look (warm paper, forest green, mono labels, tabular figures; Inter and IBM Plex Mono, self-hosted) takes its
-design language from a fintech template, not its code or copy: see [D-026](DECISIONS.md).
+The look borrows from security printing, the craft behind banknotes and cheques: cobalt ink on cool paper, a
+guilloche rosette generated in code as the lockbox's seal, brass when the lockbox is locked, and a pay page laid out as
+a cheque with a tear-off stub. The front page draws where the next payment goes from live chain data. Type is Archivo
+(its width axis: expanded for headings, condensed for figures) with IBM Plex Mono for addresses, both self-hosted. See
+[D-028](DECISIONS.md).
 
 Connect Freighter, xBull or Albedo on **testnet**. To act as the demo accounts, import their keys into a test wallet:
 `stellar --config-dir .local/stellar keys secret business` (or `financier`, `client`).

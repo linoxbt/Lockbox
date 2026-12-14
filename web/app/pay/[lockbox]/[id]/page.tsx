@@ -1,9 +1,10 @@
 "use client";
-// The client's checkout: the invoice on the left, the address to pay on the
-// right. The client never sees the business's back office.
+// The client's checkout, laid out as a cheque: the invoice on the face, the
+// address to pay on the tear-off stub. The client never sees the back office.
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { toStroops, toW } from "@lockbox/core";
+import { GuillocheBand } from "@/components/guilloche.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
@@ -54,8 +55,8 @@ export default function PayPage() {
 
   if (chain.error && !chain.data) {
     return (
-      <div className="card invoice-doc">
-        <span className="eyebrow">Invoice {params.id}</span>
+      <div className="card">
+        <h2>Invoice {params.id}</h2>
         <p className="err" style={{ marginTop: 10 }}>Could not load this invoice: {chain.error}</p>
       </div>
     );
@@ -91,16 +92,22 @@ export default function PayPage() {
         </div>
       ) : null}
 
-      <div className="checkout-grid">
-        <div className="card invoice-doc">
-          <div className="card-h" style={{ marginBottom: 0 }}>
-            <span className="eyebrow">Invoice № {params.id}</span>
+      <article className="cheque">
+        <div className="cheque-band"><GuillocheBand height={34} /></div>
+        <div className="cheque-body">
+          <div className="cheque-head">
+            <div>
+              <div className="cheque-no">Invoice {params.id}</div>
+              <div className="muted small" style={{ marginTop: 4 }}>
+                Due {longDate(inv.due)} {pastDue && status === "Open" ? <Pill tone="bad">past due</Pill> : null}
+              </div>
+            </div>
             <Pill tone={financingTone(status)}>{status}</Pill>
           </div>
-          <div className="amount fig">{usdc(inv.amount)}<small>USDC</small></div>
-          <div className="muted">
-            due {longDate(inv.due)} {pastDue && status === "Open" ? <Pill tone="bad">past due</Pill> : null}
-          </div>
+          <div className="amount">{usdc(inv.amount)}<small>USDC</small></div>
+          {paid !== null && inv.amount > 0n ? (
+            <div className="bar" style={{ marginTop: 10 }}><span style={{ width: `${Math.min(100, Number((paid * 1000n) / inv.amount) / 10)}%` }} /></div>
+          ) : null}
           <hr />
           <dl className="kv">
             <dt>From</dt><dd><Addr value={c.business} /> <span className="muted small">business</span></dd>
@@ -112,15 +119,12 @@ export default function PayPage() {
             </dd>
             <dt>Acknowledged</dt><dd>{inv.acknowledged ? <Pill tone="good">yes, on-chain</Pill> : <Pill>not yet</Pill>}</dd>
           </dl>
-          {paid !== null && inv.amount > 0n ? (
-            <div className="bar" style={{ marginTop: 14 }}><span style={{ width: `${Math.min(100, Number((paid * 1000n) / inv.amount) / 10)}%` }} /></div>
-          ) : null}
 
           {!inv.acknowledged ? (
-            <div className="rule" style={{ marginTop: 18 }}>
-              <span className="eyebrow">Acknowledge</span>
-              <p style={{ margin: "6px 0 10px" }}>
-                Confirm on-chain that you owe this invoice. It lets the business finance it; you still pay the same address.
+            <div className="rule" style={{ marginTop: 20 }}>
+              <h3>Acknowledge this invoice</h3>
+              <p style={{ margin: "6px 0 12px" }}>
+                Confirm on-chain that you owe it. That lets the business finance it; you still pay the same address.
               </p>
               <TxButton label="Acknowledge invoice" testId="ack" disabledReason={ackReason}
                 run={() => send(address!, lockbox, "acknowledge", [sc.u64(id)])} onDone={() => void chain.reload()} />
@@ -128,19 +132,19 @@ export default function PayPage() {
           ) : null}
 
           <hr />
-          <p className="muted small" style={{ margin: 0 }}>
+          <p className="muted small" style={{ margin: 0, maxWidth: 560 }}>
             This invoice is paid into a Lockbox contract. If the business has taken an advance on it, your payment repays
-            the financier first; either way, paying this address settles your invoice.
+            the financier first. Either way, paying this address settles your invoice.
           </p>
         </div>
 
-        <div className="card pay-card">
-          <div className="card-h"><h2>Pay with USDC</h2><span className="netchip">Stellar testnet</span></div>
-          <div className="qr-wrap"><Qr text={w} size={184} /></div>
-          <span className="eyebrow">Payment address</span>
+        <aside className="cheque-stub">
+          <h2 style={{ margin: 0 }}>Pay with USDC</h2>
+          <div className="stub-qr"><Qr text={w} size={176} /></div>
+          <div className="muted small">Payment address, unique to this invoice</div>
           <div style={{ marginTop: 6 }}><Addr value={w} full /></div>
           <p className="muted small" style={{ margin: "8px 0 16px" }}>
-            A normal Stellar address, unique to this invoice. You can pay it from any wallet or exchange that sends USDC on Stellar.
+            A normal Stellar address. Pay it from any wallet or exchange that sends USDC on Stellar.
           </p>
 
           <WalletBar role="client" />
@@ -149,7 +153,7 @@ export default function PayPage() {
             <label>Amount (USDC)
               <input value={amount} placeholder={usdc(due)} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" data-testid="pay-amount" />
             </label>
-            {address && balance.data !== null && balance.data !== undefined ? <span className="muted small">wallet balance <span className="fig">{usdc(balance.data)}</span> USDC</span> : null}
+            {address && balance.data !== null && balance.data !== undefined ? <span className="muted small">Wallet balance <span className="fig">{usdc(balance.data)}</span> USDC</span> : null}
           </form>
           <div style={{ marginTop: 12 }}>
             <TxButton
@@ -160,16 +164,13 @@ export default function PayPage() {
               onDone={(s) => { setLastPay(s.hash); setAmount(""); void pay.reload(); void balance.reload(); }}
             />
           </div>
-          {lastPay ? <p className="ok small">Paid. The lockbox credits it at once; the status on the left updates when the indexer sees it.</p> : null}
-          <p className="muted small" style={{ marginTop: 12, marginBottom: 0 }}>
-            Your wallet signs one ordinary USDC transfer. The page builds it, so the wallet doesn&apos;t need to understand this address type.
-          </p>
-        </div>
-      </div>
+          {lastPay ? <p className="ok small">Paid. The lockbox credits it at once; the invoice updates when the indexer sees it.</p> : null}
+        </aside>
+      </article>
 
       {pay.data && pay.data.payments.length ? (
         <div className="card" style={{ marginTop: 16 }}>
-          <div className="card-h"><h2>Payments received</h2><span className="eyebrow">indexed from the chain</span></div>
+          <div className="card-h"><h2>Payments received</h2><span className="muted small">Indexed from the chain</span></div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Ledger</th><th>From</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>

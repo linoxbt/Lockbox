@@ -22,7 +22,7 @@ export function Activity() {
   if (!a || a.entries.length === 0) return null;
   return (
     <section className="card activity" data-testid="activity">
-      <div className="card-h"><h2>Your transactions this session</h2><span className="eyebrow">signed in this browser</span></div>
+      <div className="card-h"><h2>Signed in this browser</h2></div>
       <ul>
         {a.entries.map((e) => (
           <li key={e.hash} data-testid={e.testId ? `activity-${e.testId}` : undefined}>

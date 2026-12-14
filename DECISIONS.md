@@ -394,7 +394,7 @@ Two findings from live runs:
   They are evidence for the walkthroughs, so it was not redeployed for the
   README.
 
-## D-026 UI redesign: design language from Tessel Finance (Dec 14)
+## D-026 UI redesign: design language from Tessel Finance (Dec 14, superseded by D-028)
 
 - **Asked for:** rebuild the web UI after a Framer marketplace template that
   fits what the app is about.
@@ -462,3 +462,35 @@ Two findings from live runs:
 - **Images checked before deploying:** both built and ran locally against
   testnet; the indexer image indexed the full history with the keeper on, and
   the web bundle was scanned for every project secret key (none present).
+
+## D-028 UI redesign: a security-printing identity (Dec 14, replaces D-026)
+
+- **Asked for:** the user rejected the D-026 look ("rubbish frontend") and
+  pointed at awwwards.com for a better standard.
+- **Research.** awwwards.com refuses connections from the build container, so
+  its finance category was read through a fetch agent, and the shortlisted
+  sites were opened in a browser here. The ones that shaped this: Moto
+  Finance (Site of the Day and Developer award: the product shown as a
+  physical object, one bold idea per screen) and Possible Finance (Honorable
+  Mention: saturated cobalt, large confident type). Contiant's payment-flow
+  drawing suggested showing the money's route.
+- **Direction.** Lockbox is about money that can't be diverted, which is what
+  security printing has always signalled. Cobalt intaglio ink on cool banknote
+  paper; brass only for "locked"; a guilloche rosette generated from sine
+  terms (no images) as the seal, with the contract ID microprinted around it;
+  a guilloche border on the pay page, which is laid out as a cheque with a
+  tear-off stub.
+- **Live, not decorative.** The front page's seal shows the lockbox's real
+  state, and "Where the next payment goes" draws the route (client, invoice
+  address, lockbox, then financier or business) from chain data, lighting the
+  leg the next payment will take. The app frame has a state band that turns
+  brass while a financing is open.
+- **Type.** One family, Archivo Variable, using its width axis: expanded for
+  headings, condensed for figures. IBM Plex Mono only for addresses and
+  hashes. Both are self-hosted (fontsource), so no font CDN is contacted.
+- **Nothing copied.** No code, text, images or branding from any site; the
+  references set a quality bar and a few ideas, listed above.
+- **Checked:** typecheck, production build, screenshots at 1440px and 390px
+  with no console errors, and the browser end-to-end test on testnet (35
+  steps, PASS; invoices 22 to 24).
+

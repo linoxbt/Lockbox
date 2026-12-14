@@ -109,7 +109,7 @@ export default function BusinessPage() {
           <div className="card">
             <div className="card-h">
               <h2>Invoice ledger</h2>
-              <span className="eyebrow">financing on-chain · payment from indexer</span>
+              <span className="eyebrow">Financing state from the chain, payments from the indexer</span>
             </div>
             <div className="table-wrap">
               <table data-testid="invoices">
@@ -180,7 +180,7 @@ function Withdraw({ s, notBusiness, onDone }: { s: Snapshot | null; notBusiness:
       value > s.balance ? "More than the lockbox holds" : null);
   return (
     <div className="card">
-      <div className="card-h"><h2>Withdraw</h2><span className="eyebrow">to your wallet</span></div>
+      <div className="card-h"><h2>Withdraw to your wallet</h2></div>
       <div className="form">
         <label>Amount in USDC (blank = everything)<input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={s ? usdc(s.balance) : ""} inputMode="decimal" /></label>
       </div>
@@ -333,9 +333,8 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
       </div>
 
       <div style={{ borderTop: "1px solid var(--line)", margin: "18px -18px 0", padding: "16px 18px 0" }}>
-        <div className="card-h"><h2>Request an advance</h2><span className="eyebrow">up to {s.maxBps / 100}% · {usdc(cap)} USDC</span></div>
+        <div className="card-h"><h2>Request an advance</h2><span className="eyebrow">Up to {s.maxBps / 100}% of the invoice: {usdc(cap)} USDC</span></div>
         <div className="rule">
-          <span className="eyebrow">The rule</span>
           From the moment you request until the financing closes, <b>every inflow to this lockbox repays the financier
           first</b>, whichever invoice it was for, and withdrawals are locked.
         </div>

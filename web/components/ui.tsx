@@ -96,7 +96,7 @@ export function TxButton({
         {busy ? "Waiting for wallet / network…" : label}
       </button>
       {disabledReason ? <span className="reason" data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
-      {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Done · <TxLink hash={result.sent.hash} /></span> : null}
+      {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Confirmed <TxLink hash={result.sent.hash} /></span> : null}
       {result && !result.ok ? <span className="err" data-testid={testId ? `${testId}-err` : undefined}>{result.error}</span> : null}
     </div>
   );

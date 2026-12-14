@@ -233,7 +233,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           </dl>
         </div>
         <div>
-          <span className="eyebrow">Repayment trail</span>
+          <h3>Repayment trail</h3>
           {trail.length ? (
             <table style={{ marginTop: 6 }}>
               <tbody>
@@ -283,7 +283,7 @@ function Book({ s, idx, idxError }: { s: Snapshot | null; idx: IndexedInvoice[] 
     <div className="card" data-testid="book">
       <div className="card-h">
         <h2>Financeable invoices</h2>
-        <span className="eyebrow">acknowledged · open · never financed</span>
+        <span className="eyebrow">Acknowledged, open and never financed</span>
       </div>
       {idxError ? <p className="err">Payment history unavailable: {idxError}</p> : null}
       <div className="table-wrap">
@@ -328,7 +328,7 @@ function History({ events }: { events: IndexedEvent[] }) {
   if (!rows.length) return null;
   return (
     <div className="card" data-testid="history">
-      <div className="card-h"><h2>Financing history</h2><span className="eyebrow">from the lockbox&apos;s events</span></div>
+      <div className="card-h"><h2>Financing history</h2></div>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Ledger</th><th>Invoice</th><th>Event</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>
