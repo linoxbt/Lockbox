@@ -181,3 +181,46 @@ transfer.
 `rustfmt.toml` sets `max_width = 120`. Soroban writes a JSON snapshot per test
 under `test_snapshots/` (1.5 MB and changing on every run); these are
 gitignored, not committed.
+
+## D-017 Factory details (Dec 14, Phase 3)
+
+- **Salt** = `sha256(business address XDR)`. The lockbox address is
+  deterministic; `address_for(business)` returns it before or after deploy.
+- **New factory error 2 `InvalidMaxAdvance`** for `max_advance_bps` > 10,000.
+  The lockbox constructor already rejects it, but a panic inside a deploy
+  reaches the caller as an unnamed `Error(Context, InvalidAction)`; checked
+  first in the factory, it has a name. Factory error 1 is unchanged.
+- **`lockbox_deployed(business; lockbox, max_advance_bps)` event**, so an
+  indexer can find every lockbox without a list in storage.
+- `is_lockbox` is a stored flag per deployed address. A lockbox registered
+  outside the factory, even with identical code, reads `false`.
+- Factory tests import the real lockbox wasm (`contractimport!`), so
+  `pnpm test:contracts` builds it before `cargo test`.
+
+## D-018 The Stellar CLI signs auth for any local identity (Dec 14, Phase 3)
+
+Found while checking the squat protection on testnet: with `--source
+financier`, `factory.deploy(business = client)` **succeeded**, because the
+CLI found the client's key in `.local/stellar` and signed the client's auth
+entry by itself. With an address whose key isn't stored, the same call fails
+("Missing signing key"), and the unit tests show `deploy` requires the
+business's auth. So the contract is right. The consequence is for scripts:
+a demo step that is meant to be rejected for lack of auth can't be shown
+with the CLI while all identities live in one config dir. `demo.sh` shows its
+rejections with contract errors instead (e.g. 5 FinancingOpen). That test
+left one extra lockbox on testnet for the client account; it is unused.
+
+## D-019 deploy.sh behaviour (Dec 14, Phase 3)
+
+- Idempotent: without `--fresh` it keeps the deployment in `.env` if the
+  factory still maps the business to that lockbox, and warns when the local
+  wasm differs from what is deployed. `--fresh` deploys a new factory and
+  lockbox (needed after any contract change: lockboxes are not upgradeable).
+- Funding: financier and client are topped up to 50 USDC, business to 10
+  (for `repay`), bought with friendbot XLM on the testnet DEX (D-003). The
+  keeper holds XLM only.
+- `DEPLOY_LEDGER` is read just before the deploy transactions; the indexer
+  starts there.
+- `.env` (mode 600, gitignored) holds public IDs plus `KEEPER_SECRET`, the
+  only secret the indexer needs. Business, financier and client keys stay in
+  `.local/stellar`. `DEPLOYMENTS.md` holds public values only.

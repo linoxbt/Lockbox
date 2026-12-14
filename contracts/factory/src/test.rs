@@ -116,8 +116,8 @@ fn deploy_with_exactly_the_auth_a_wallet_signs() {
 fn deploy_rejects_bps_above_100_percent() {
     let t = setup();
     let business = Address::generate(&t.env);
-    assert!(t.factory.try_deploy(&business, &10_001).is_err());
-    assert_eq!(t.factory.lockbox_of(&business), None);
+    assert_eq!(t.factory.try_deploy(&business, &10_001), Err(Ok(Error::InvalidMaxAdvance)));
+    t.factory.deploy(&business, &10_000);
 }
 
 #[test]

@@ -18,6 +18,8 @@ use soroban_sdk::{
 pub enum Error {
     /// This business already has a lockbox.
     AlreadyDeployed = 1,
+    /// `max_advance_bps` above 10,000 (100%).
+    InvalidMaxAdvance = 2,
 }
 
 #[contracttype]
@@ -60,9 +62,13 @@ impl LockboxFactory {
     /// Deploys the business's lockbox. Needs the business's signature, so no
     /// one can squat a lockbox in someone else's name. The salt is derived
     /// from the business address: the lockbox address is deterministic.
-    /// `max_advance_bps` > 10,000 is rejected by the lockbox constructor.
     pub fn deploy(env: Env, business: Address, max_advance_bps: u32) -> Result<Address, Error> {
         business.require_auth();
+        // The lockbox constructor rejects this too, but a failure inside a
+        // deploy surfaces as an opaque host error; this one has a name.
+        if max_advance_bps > 10_000 {
+            return Err(Error::InvalidMaxAdvance);
+        }
         let key = DataKey::LockboxOf(business.clone());
         if env.storage().persistent().has(&key) {
             return Err(Error::AlreadyDeployed);
