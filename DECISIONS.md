@@ -433,3 +433,32 @@ Two findings from live runs:
   back to 50 USDC on the testnet DEX and kept the deployment; the financing it
   left open (invoice 18) was settled by paying the invoice address from the
   CLI and letting the keeper sweep it.
+
+## D-027 Hosted deployment on Render (Dec 14)
+
+- **Asked for:** run the servers, or deploy them on Railway. The connected
+  Railway account's trial had expired (`create-project` refused), so with the
+  user's choice the two services run on **Render** instead, free plan,
+  Frankfurt, auto-deploying from this branch:
+  - `lockbox-indexer` → https://lockbox-indexer.onrender.com
+    (`deploy/indexer.Dockerfile`: indexer, keeper and read-only API)
+  - `lockbox-web` → https://lockbox-web.onrender.com
+    (`deploy/web.Dockerfile`: Next.js; the public IDs are build arguments)
+- **A separate keeper account** (`keeper-hosted`, testnet XLM only, key in
+  `.local/stellar`, secret only in the Render service's environment). `sweep()`
+  is permissionless, so any funded account can call it; a second account keeps
+  the hosted keeper from colliding with a local `pnpm indexer` on sequence
+  numbers. Two keepers running at once is harmless: the second sweep finds
+  nothing to pay.
+- **Free-plan limits (accepted for the demo):** a service sleeps after about
+  15 minutes without requests and takes roughly a minute to wake. The web app
+  polls the indexer, so the indexer wakes whenever someone has the app open,
+  and the keeper sweeps on its first pass. There is no persistent disk: on
+  each start the indexer rebuilds its SQLite history from `DEPLOY_LEDGER`.
+  **Unverified:** testnet RPC keeps events for a limited window (about a week
+  on SDF's endpoint); once `DEPLOY_LEDGER` falls outside it, a rebuild after a
+  restart reports a history gap and payment status for older invoices goes
+  missing. A paid instance with a disk mounted at `/data` avoids both.
+- **Images checked before deploying:** both built and ran locally against
+  testnet; the indexer image indexed the full history with the keeper on, and
+  the web bundle was scanned for every project secret key (none present).

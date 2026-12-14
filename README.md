@@ -89,6 +89,12 @@ transaction hash and writes `demo-out/walkthrough.md`. A fresh clone gets its ow
 above are the reference deployment. If another indexer already holds port 8787, run with
 `INDEXER_URL=http://localhost:8788 pnpm demo`.
 
+### Hosted
+
+The app runs on testnet at **https://lockbox-web.onrender.com** (indexer API: https://lockbox-indexer.onrender.com/health).
+It is on a free plan: after a quiet spell the first load takes about a minute while the services wake. See
+[D-027](DECISIONS.md).
+
 ### The web app
 
 ```sh
