@@ -1,0 +1,58 @@
+// Decoding the Lockbox contract's own events (#[contractevent], D-012).
+//
+// topics: [Symbol name, u64 id]         for every event except `withdrawn`
+//         [Symbol "withdrawn", Address to]
+// data:   Map of the remaining fields (i128 amounts come back as bigint)
+
+import { scValToNative, xdr } from "@stellar/stellar-sdk";
+
+export const LOCKBOX_EVENTS = [
+  "invoice_created",
+  "acknowledged",
+  "invoice_cancelled",
+  "advance_requested",
+  "request_revoked",
+  "advanced",
+  "swept",
+  "repaid",
+  "settled",
+  "released",
+  "withdrawn",
+] as const;
+export type LockboxEventName = (typeof LOCKBOX_EVENTS)[number];
+
+export interface LockboxEvent {
+  name: LockboxEventName;
+  /** Invoice id; null for `withdrawn`. */
+  id: bigint | null;
+  /** `withdrawn` only: the recipient. */
+  to: string | null;
+  /** The data map, decoded to native values (bigint for i128/u64). */
+  data: Record<string, unknown>;
+}
+
+function toScVal(v: xdr.ScVal | string): xdr.ScVal {
+  return typeof v === "string" ? (xdr.ScVal.fromXDR(v, "base64") as xdr.ScVal) : v;
+}
+
+export function decodeLockboxEvent(
+  topics: ReadonlyArray<xdr.ScVal | string>,
+  value: xdr.ScVal | string,
+): LockboxEvent | null {
+  if (topics.length < 1) return null;
+  const t = topics.map(toScVal);
+  const head = t[0]!;
+  if (head.type !== "scvSymbol") return null;
+  const name = String(head.value) as LockboxEventName;
+  if (!LOCKBOX_EVENTS.includes(name)) return null;
+
+  const raw = scValToNative(toScVal(value));
+  const data: Record<string, unknown> =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  if (name === "withdrawn") {
+    return { name, id: null, to: t[1] ? (scValToNative(t[1]) as string) : null, data };
+  }
+  const idVal = t[1];
+  const id = idVal && idVal.type === "scvU64" ? idVal.u64 : null;
+  return { name, id, to: null, data };
+}

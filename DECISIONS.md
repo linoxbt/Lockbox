@@ -224,3 +224,34 @@ left one extra lockbox on testnet for the client account; it is unused.
 - `.env` (mode 600, gitignored) holds public IDs plus `KEEPER_SECRET`, the
   only secret the indexer needs. Business, financier and client keys stay in
   `.local/stellar`. `DEPLOYMENTS.md` holds public values only.
+
+## D-020 Indexer design and live check (Dec 14, Phase 4)
+
+- **SQLite is Node's built-in `node:sqlite`** (Node ≥ 22.13), not a native
+  npm module, so `pnpm i` compiles nothing. It prints an ExperimentalWarning,
+  silenced with `--disable-warning=ExperimentalWarning`.
+- **One lockbox per indexer instance** (`LOCKBOX_ID` from `.env`); tables
+  carry a `lockbox` column so more can be added later. The DB refuses to run
+  against a different lockbox than the one it started with.
+- **Three getEvents filters:** USDC `transfer` with the lockbox as `to`
+  (inflows), with the lockbox as `from` (outflows: sweeps and withdrawals),
+  and all lockbox contract events. A page of events and the RPC cursor are
+  committed in one SQLite transaction; inserts are idempotent by event id.
+- **History gaps are recorded, not hidden.** If `DEPLOY_LEDGER` is older than
+  RPC retention, or a stored cursor has expired, the indexer starts at the
+  oldest available ledger and writes the gap to `meta.history_gap` (shown by
+  `/health`). A payment to an id whose `invoice_created` event is missing is
+  checked against `get_invoice` before being called "unknown id".
+- **Keeper:** simulates `sweep()` every poll (5 s) and submits only if the
+  payout is > 0. It passes no arguments, so it can't choose a recipient or
+  amount. Sequential loop, so no concurrent submissions.
+- **API is GET-only** with open CORS for the local web app.
+
+Live check on testnet (lockbox `CAOWBIPI…FIR6Z`): invoice 1 for 3 USDC,
+acknowledged; 1 USDC to `W(lockbox, 1)` (`e9914b86…a1e6`), 0.2 USDC plain to
+C (`58971e9f…8bd5`), 0.3 USDC to `W(lockbox, 99)` (`bcb53e2c…8f1a`). The
+indexer reported #1 Partial 1/3, unknown id #99, unattributed 0.2. Withdraw
+during the request failed with 12. After `advance`, the keeper swept 1.5 USDC
+(all three inflows; `568152ba…3e76`). The client paid 2 USDC more; the keeper
+swept the last 1 USDC (`16ca65a6…96d5`); #1 became Settled / Paid; the
+business withdrew the remaining 1 USDC (`8fda80ec…c546`).

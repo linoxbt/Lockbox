@@ -1,0 +1,21 @@
+{
+  "name": "@lockbox/indexer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads USDC transfers to a lockbox and the lockbox's own events into SQLite, derives payment status, and calls sweep() from a keeper account.",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "once": "node --disable-warning=ExperimentalWarning src/main.ts --once",
+    "test": "node --disable-warning=ExperimentalWarning --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@lockbox/core": "workspace:*",
+    "@stellar/stellar-sdk": "17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

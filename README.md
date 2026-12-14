@@ -14,7 +14,8 @@ Programmable invoice collection on Stellar (testnet), built for Stellar Hacks: F
 | 1 | Lockbox contract: invoices (create, acknowledge, cancel), views, TTL | done, unit-tested |
 | 2 | Financing: request, advance, sweep, repay, release, withdraw; every error code tested | done, unit-tested (`pnpm test:contracts`) |
 | 3 | Factory (one lockbox per business), property tests, testnet deploy | done: 82 contract tests; deployed, see [DEPLOYMENTS.md](DEPLOYMENTS.md) |
-| 4–7 | Indexer and keeper, demo script, web app, docs | not started |
+| 4 | Indexer (getEvents → SQLite → payment status) and sweep keeper, read-only JSON API | done; checked live on testnet (see DECISIONS D-020) |
+| 5–7 | Demo script, web app, docs | not started |
 
 ## Repository
 
@@ -22,7 +23,8 @@ Programmable invoice collection on Stellar (testnet), built for Stellar Hacks: F
 contracts/lockbox/   the lockbox contract (one per business), unit + property tests
 contracts/factory/   LockboxFactory: deploys one lockbox per business, fixed wasm and USDC
 contracts/spike/     spike contract (MuxedAddress argument); not part of the product
-packages/core/       shared helpers: W addresses, SAC transfer event decoding
+packages/core/       shared helpers: W addresses, event decoding (SAC + lockbox), RPC view/invoke, error names
+indexer/             getEvents -> SQLite -> payment status; keeper calls sweep(); JSON API on :8787
 scripts/deploy.sh    accounts, trustlines, testnet USDC, factory + lockbox; writes DEPLOYMENTS.md and .env
 scripts/lib.sh       shell helpers shared by the scripts
 scripts/spike.sh     the 7 go/no-go checks against testnet
@@ -35,6 +37,8 @@ DECISIONS.md         every assumption and finding, so nothing is decided silentl
 ```sh
 pnpm test:contracts     # builds the lockbox wasm, then all Rust tests (unit, factory, proptest)
 pnpm deploy:testnet     # idempotent; add -- --fresh to deploy a new factory and lockbox
+pnpm indexer            # index the lockbox, run the keeper, serve http://localhost:8787
+pnpm indexer:once       # one pass, print payment status per invoice
 ```
 
 ## Run the spike
