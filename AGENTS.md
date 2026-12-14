@@ -1,0 +1,59 @@
+# AGENTS.md
+
+Guide for coding agents (and people) working in this repo. Testnet only, always.
+
+## Run
+
+```sh
+pnpm i && pnpm demo
+```
+
+That is the one command. Without a `.env` it runs `scripts/deploy.sh` first (accounts, testnet USDC, build,
+factory + lockbox), then the demo with the indexer and keeper in the background. Every tx hash is printed and
+written to `demo-out/walkthrough.md`.
+
+## Toolchain
+
+Rust from `rust-toolchain.toml` with the `wasm32v1-none` target, Stellar CLI 30.0.1, Node ≥ 22.12 (runs `.ts`
+directly: keep TypeScript erasable, no enums or parameter properties), pnpm 10. Playwright 1.63.0 for the browser
+test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a new machine).
+
+## Commands
+
+| Command | What |
+|---|---|
+| `pnpm test:contracts` | build the lockbox wasm, then every Rust test (the factory tests import that wasm) |
+| `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | lint; both must be clean |
+| `pnpm test:js` | TypeScript unit tests (`node --test`) |
+| `pnpm typecheck` | `tsc --noEmit` in every package |
+| `pnpm deploy:testnet` | idempotent deploy; `-- --fresh` for a new factory and lockbox |
+| `pnpm indexer` | indexer + keeper + API on :8787 (`pnpm indexer:once` for one pass) |
+| `pnpm web` | Next.js dev server on :3000 (`pnpm web:build`, `pnpm web:start`) |
+| `pnpm demo` | the scripted testnet demo |
+| `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm web` and `pnpm indexer` running |
+
+## Layout
+
+- `contracts/lockbox`: the contract. `src/lib.rs` (entry points), `types.rs`, `storage.rs`, `error.rs` (codes are stable:
+  never renumber), `events.rs`, tests in `src/test/` (`harness.rs`, `invoices.rs`, `financing.rs`, `fuzz.rs`).
+- `contracts/factory`: deploys one lockbox per business; tests in `src/test.rs`.
+- `packages/core`: shared TypeScript used by the indexer, scripts and web (W addresses, event decoding, RPC
+  helpers, error names, the pre-advance checklist).
+- `indexer`: getEvents → SQLite (`.local/indexer-<LOCKBOX_ID>.sqlite`) → payment status; keeper; read-only API.
+- `web`: Next.js app. Config comes from the root `.env` via `web/next.config.ts`, public values only.
+- `scripts`: `deploy.sh`, `demo.sh`, `web-e2e.sh`, `spike.sh`, shared `lib.sh`; TypeScript CLIs in `scripts/tools`.
+
+## Rules
+
+- **Secrets never enter git.** CLI keys live in `.local/stellar/`, the keeper key in `.env`; both are gitignored.
+  `DEPLOYMENTS.md` and `.env.example` hold public values only. Scan staged changes for `S…` secret keys before
+  committing.
+- **Testnet only.** No mainnet RPC, passphrase or assets anywhere.
+- **Record decisions.** Anything the spec leaves open, any finding from testnet, any assumption: add a numbered
+  entry to `DECISIONS.md` and mark what is unverified.
+- **Contract changes:** keep the error codes, event names and check order (D-014) stable; they are in the README,
+  the UI and the tests. Add a test for every new error path; keep the property test's invariants passing.
+- **The Stellar CLI auto-signs** auth entries for any identity in `.local/stellar` (D-018), so a CLI call can't
+  demonstrate an auth rejection. Use unit tests for auth.
+- **RPC events:** `getEvents` scans a bounded ledger range per call; page until the cursor's ledger reaches
+  `latestLedger`, start scans at `DEPLOY_LEDGER`, and shrink the page on error -32001 (D-022).

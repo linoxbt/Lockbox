@@ -4,3 +4,11 @@ packages:
   - web
   - scripts/spike
   - scripts/tools
+
+# Install scripts we don't run (D-025): everything works without them.
+ignoredBuiltDependencies:
+  - "@reown/appkit"
+  - bufferutil
+  - esbuild
+  - secp256k1
+  - utf-8-validate

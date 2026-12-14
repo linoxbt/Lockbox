@@ -356,3 +356,40 @@ Two findings from live runs:
 - **[unverified]** Connecting with a real Freighter, xBull or Albedo wallet.
   Only the injected keypair module was exercised; the kit modules are
   configured as documented for 2.8.0.
+
+## D-025 Financier screen and delivery (Dec 14, Phase 7)
+
+- **The checklist runs in the browser**, from the same `preAdvanceChecklist`
+  the demo uses (`packages/core`), against RPC directly and the indexer API.
+  It re-runs whenever the request or the connected wallet changes, and on
+  demand. Advance is enabled only when all six checks pass, the request names
+  the connected wallet, and that wallet holds the principal.
+- **The financier screen lists "financeable" invoices** (acknowledged, Open,
+  never financed) with the debtor's record and payment status. Invoices that
+  already received a payment are shown with "the checklist will refuse it"
+  rather than hidden, so the financier sees why.
+- **Release** is offered only to the financier of the open financing, with the
+  amount they give up if nothing else arrives.
+- **Browser findings fixed in this phase:** an invoice's detail opened before
+  the chain snapshot contained it, so the advance form started at 0.00; the
+  pay page showed a just-created, not-yet-indexed invoice as an error.
+- **demo.sh** now refuses to run when `INDEXER_URL` answers for a different
+  lockbox (it used to talk to the wrong indexer). Use another port, e.g.
+  `INDEXER_URL=http://localhost:8788 pnpm demo`.
+- **Fresh-clone check (passed):** cloned the pushed branch into an empty
+  folder and ran `pnpm i && pnpm demo` with nothing else set up but the
+  toolchain. It created and funded four new accounts, bought testnet USDC,
+  built both contracts, deployed a new factory and lockbox, and ran the demo:
+  12 transactions, 3 live rejections, exit 0, 2 min 53 s. The only change to
+  tracked files was `DEPLOYMENTS.md`, rewritten with the new IDs, as designed.
+- **Install scripts:** pnpm 10 skips dependency build scripts unless approved.
+  `@reown/appkit` (telemetry), `bufferutil`, `utf-8-validate`, `secp256k1`
+  (optional native speedups) and `esbuild` (its binary comes as an optional
+  dependency) are listed under `ignoredBuiltDependencies`: everything above ran
+  without them, and the install no longer prints a warning.
+- **No `docker compose up`.** The spec lists it as an alternative to
+  `pnpm i && pnpm demo`; the toolchain (Rust, the wasm target, Stellar CLI) is
+  pinned and documented instead.
+- **The demo lockbox keeps its history.** Test runs left invoices 5–16 on it.
+  They are evidence for the walkthroughs, so it was not redeployed for the
+  README.
