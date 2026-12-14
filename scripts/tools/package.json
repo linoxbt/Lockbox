@@ -1,0 +1,18 @@
+{
+  "name": "@lockbox/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Small CLIs used by scripts/demo.sh: W address encoding and the financier's pre-advance checklist.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@lockbox/core": "workspace:*",
+    "@stellar/stellar-sdk": "17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

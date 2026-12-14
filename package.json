@@ -14,6 +14,7 @@
     "test:js": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "indexer": "pnpm --filter @lockbox/indexer start",
-    "indexer:once": "pnpm --filter @lockbox/indexer once"
+    "indexer:once": "pnpm --filter @lockbox/indexer once",
+    "demo": "bash scripts/demo.sh"
   }
 }

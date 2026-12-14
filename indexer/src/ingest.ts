@@ -9,7 +9,7 @@
 // re-read a page but never skip one (inserts are idempotent by event id).
 
 import { Address, rpc, xdr } from "@stellar/stellar-sdk";
-import { decodeLockboxEvent, decodeSacTransfer } from "@lockbox/core";
+import { cursorLedger, decodeLockboxEvent, decodeSacTransfer, errorText } from "@lockbox/core";
 import type { Store } from "./db.ts";
 import { STATUS_AFTER } from "./status.ts";
 
@@ -51,9 +51,17 @@ export class Ingestor {
   /** Reads every page available now. */
   async poll(): Promise<PollResult> {
     const total: PollResult = { inflows: 0, outflows: 0, events: 0, latestLedger: 0 };
-    const limit = this.#cfg.pageSize ?? 200;
+    let limit = this.#cfg.pageSize ?? 200;
     for (;;) {
-      const res = await this.#page(limit);
+      let res: rpc.Api.GetEventsResponse;
+      try {
+        res = await this.#page(limit);
+      } catch (e) {
+        // RPC's processing limit (-32001): ask for less per page and retry.
+        if (!/-32001|processing limit/.test(errorText(e)) || limit <= 10) throw e;
+        limit = Math.max(10, Math.floor(limit / 4));
+        continue;
+      }
       const counts = this.#store.tx(() => {
         const c = this.#apply(res.events);
         this.#store.setMeta("cursor", res.cursor);
@@ -65,7 +73,9 @@ export class Ingestor {
       total.outflows += counts.outflows;
       total.events += counts.events;
       total.latestLedger = res.latestLedger;
-      if (res.events.length < limit) return total;
+      // RPC scans a bounded ledger range per call: a short page is only the
+      // end once the cursor has reached the latest ledger.
+      if (res.events.length < limit && cursorLedger(res.cursor) >= res.latestLedger) return total;
     }
   }
 
@@ -76,7 +86,7 @@ export class Ingestor {
         return await this.#server.getEvents({ filters: this.#filters, cursor, limit });
       } catch (e) {
         // The cursor fell out of RPC retention (indexer down for > ~7 days).
-        if (!/range|retention|cursor/i.test(String(e))) throw e;
+        if (!/range|retention|cursor/i.test(errorText(e))) throw e;
         const { oldestLedger } = await this.#retention();
         this.#store.setMeta("history_gap", `cursor ${cursor} expired; resumed at ledger ${oldestLedger}`);
         return this.#server.getEvents({ filters: this.#filters, startLedger: oldestLedger, limit });

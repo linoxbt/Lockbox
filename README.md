@@ -15,7 +15,8 @@ Programmable invoice collection on Stellar (testnet), built for Stellar Hacks: F
 | 2 | Financing: request, advance, sweep, repay, release, withdraw; every error code tested | done, unit-tested (`pnpm test:contracts`) |
 | 3 | Factory (one lockbox per business), property tests, testnet deploy | done: 82 contract tests; deployed, see [DEPLOYMENTS.md](DEPLOYMENTS.md) |
 | 4 | Indexer (getEvents → SQLite → payment status) and sweep keeper, read-only JSON API | done; checked live on testnet (see DECISIONS D-020) |
-| 5–7 | Demo script, web app, docs | not started |
+| 5 | `pnpm demo`: the whole flow headless on testnet, every tx hash printed, live rejections | done; latest run in [docs/demo-walkthrough.md](docs/demo-walkthrough.md) |
+| 6–7 | Web app (business, pay, financier screens), final docs | not started |
 
 ## Repository
 
@@ -26,10 +27,18 @@ contracts/spike/     spike contract (MuxedAddress argument); not part of the pro
 packages/core/       shared helpers: W addresses, event decoding (SAC + lockbox), RPC view/invoke, error names
 indexer/             getEvents -> SQLite -> payment status; keeper calls sweep(); JSON API on :8787
 scripts/deploy.sh    accounts, trustlines, testnet USDC, factory + lockbox; writes DEPLOYMENTS.md and .env
+scripts/demo.sh      the demo: indexer + keeper in the background, 12 txs, 3 live rejections
+scripts/tools/       small CLIs: W encoding, pre-advance checklist, status, error names
 scripts/lib.sh       shell helpers shared by the scripts
 scripts/spike.sh     the 7 go/no-go checks against testnet
 scripts/spike/       spike helpers (W encode/decode, getEvents check, browser signing)
 DECISIONS.md         every assumption and finding, so nothing is decided silently
+```
+
+## Run the demo
+
+```sh
+pnpm i && pnpm demo     # deploys to testnet first if there is no .env yet
 ```
 
 ## Test and deploy

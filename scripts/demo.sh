@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# The Lockbox demo, headless, on testnet (spec v2, section 6). Prints every
+# transaction hash and writes demo-out/walkthrough.md.
+#
+#   scripts/demo.sh               run the demo (deploys first if .env is missing)
+#   scripts/demo.sh --keep-open   leave the second financing open at the end
+#
+# Amounts come from .env (DEMO_* keys) and default to the spec's:
+#   invoice 10, advance 8, fee 0.20     then     invoice 5, advance 4, fee 0.10
+#
+# The sweep is done by the real keeper: the script starts the indexer (API +
+# keeper) in the background unless one is already serving INDEXER_URL.
+set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+cd "$ROOT"
+
+KEEP_OPEN=0
+[ "${1:-}" = "--keep-open" ] && KEEP_OPEN=1
+
+[ -f .env ] || { say "No deployment yet: running scripts/deploy.sh"; bash scripts/deploy.sh; }
+load_env
+INDEXER_URL="${INDEXER_URL:-http://localhost:8787}"
+INVOICE="$(stroops "${DEMO_INVOICE:-10}")"
+PRINCIPAL="$(stroops "${DEMO_PRINCIPAL:-8}")"
+FEE="$(stroops "${DEMO_FEE:-0.20}")"
+INVOICE2="$(stroops "${DEMO2_INVOICE:-5}")"
+PRINCIPAL2="$(stroops "${DEMO2_PRINCIPAL:-4}")"
+FEE2="$(stroops "${DEMO2_FEE:-0.10}")"
+L="$LOCKBOX_ID"
+DUE=$(( $(date +%s) + 30 * 86400 ))
+
+mkdir -p demo-out
+WALK="demo-out/walkthrough.md"
+{
+  echo "# Demo walkthrough ($(date -u +%Y-%m-%dT%H:%M:%SZ), testnet)"
+  echo
+  echo "Lockbox \`$L\`, factory \`$FACTORY_ID\`, USDC \`$USDC_SAC\`."
+  echo
+  echo "| # | Step | Signed by | Tx |"
+  echo "|---|---|---|---|"
+} > "$WALK"
+STEP=0
+# record "<step>" "<signer>": prints and logs LAST_TX
+record() {
+  STEP=$((STEP + 1))
+  printf '   \033[2mtx\033[0m %s\n   \033[2m   https://stellar.expert/explorer/testnet/tx/%s\033[0m\n' "$LAST_TX" "$LAST_TX" >&2
+  echo "| $STEP | $1 | $2 | [\`${LAST_TX:0:12}…\`](https://stellar.expert/explorer/testnet/tx/$LAST_TX) |" >> "$WALK"
+}
+# reject "<step>" "<expected name>" <invoke args...>: shows a live rejection from simulation
+reject() {
+  local step="$1" expected="$2"; shift 2
+  local got; got="$(would_fail "$@")"
+  if [[ "$got" == *"#"* ]]; then
+    local code="${got##*#}"; code="${code%)}"
+    local name; name="$(node scripts/tools/errname.ts "$code")"
+    printf '   \033[31mrejected\033[0m %s -> %s\n' "$got" "$name" >&2
+    echo "| – | $step | – | rejected: \`$got\` $name |" >> "$WALK"
+    [[ "$name" == "$expected"* ]] || die "expected $expected, got $name"
+  else
+    die "$step: expected $expected, but the call would succeed"
+  fi
+}
+bal() { usdc "$(usdc_balance "$1")"; }
+inv() { node scripts/tools/w.ts "$L" "$1"; }
+
+# ---------------------------------------------------------------- indexer + keeper
+STARTED_INDEXER=0
+if curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\""; then
+  info "using the indexer already serving $INDEXER_URL"
+else
+  say "Starting the indexer and keeper in the background"
+  PORT="${INDEXER_URL##*:}"
+  node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > demo-out/indexer.log 2>&1 &
+  INDEXER_PID=$!; STARTED_INDEXER=1
+  trap '[ "$STARTED_INDEXER" = 1 ] && kill $INDEXER_PID 2>/dev/null || true' EXIT
+  for _ in $(seq 30); do curl -fsS "$INDEXER_URL/health" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS "$INDEXER_URL/health" >/dev/null || die "indexer did not start (demo-out/indexer.log)"
+  info "indexer on $INDEXER_URL (log: demo-out/indexer.log)"
+fi
+# Waits until the keeper has swept at least $1 times; prints the last sweep's hash.
+wait_for_sweep() {
+  local want="$1"
+  for _ in $(seq 60); do
+    local runs; runs="$(curl -fsS "$INDEXER_URL/keeper")"
+    if [ "$(node -e 'console.log(JSON.parse(process.argv[1]).length)' "$runs")" -ge "$want" ]; then
+      node -e 'const r=JSON.parse(process.argv[1]).at(-1);console.log(r.txHash, r.paid)' "$runs"; return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+SWEEPS_BEFORE="$(curl -fsS "$INDEXER_URL/keeper" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).length))')"
+
+# ---------------------------------------------------------------- clean slate
+say "Preflight: a clean lockbox"
+if [ "$(view --id "$L" --source keeper -- get_request)" != null ]; then
+  tx contract invoke --id "$L" --source business -- revoke_request; info "revoked a leftover request"; record "Revoke leftover request" business
+fi
+if [ "$(view --id "$L" --source keeper -- get_active)" != null ]; then
+  OWED="$(view --id "$L" --source keeper -- owed)"
+  tx contract invoke --id "$L" --source business -- repay --amount "$OWED"
+  info "closed a leftover financing with repay($(usdc "$OWED"))"; record "Close leftover financing (repay)" business
+fi
+LEFT="$(usdc_balance "$L")"
+if [ "${LEFT:-0}" -gt 0 ]; then
+  # Rule: everything in the lockbox repays the next financier first. Withdraw it now.
+  tx contract invoke --id "$L" --source business -- withdraw --to "$BUSINESS" --amount "$LEFT"
+  info "withdrew $(usdc "$LEFT") USDC already in the lockbox (it would go to the financier)"; record "Withdraw leftover balance" business
+fi
+info "lockbox balance $(bal "$L") USDC; business $(bal "$BUSINESS"), financier $(bal "$FINANCIER"), client $(bal "$CLIENT")"
+
+# ---------------------------------------------------------------- 1. invoice
+say "1. The business creates a $(usdc "$INVOICE") USDC invoice"
+tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE" --due "$DUE" --debtor "$CLIENT"
+ID="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE") USDC)\` → id $ID" business
+W="$(inv "$ID")"
+info "invoice $ID pays to $W"
+echo "| | Invoice $ID payment address | | \`$W\` |" >> "$WALK"
+
+say "2. The client acknowledges it on-chain"
+tx contract invoke --id "$L" --source client -- acknowledge --id "$ID"
+record "\`acknowledge($ID)\`" client
+
+say "3. The business requests an advance of $(usdc "$PRINCIPAL") + $(usdc "$FEE") fee"
+tx contract invoke --id "$L" --source business -- request_advance --id "$ID" --financier "$FINANCIER" --principal "$PRINCIPAL" --fee "$FEE"
+record "\`request_advance($ID, financier, $(usdc "$PRINCIPAL"), $(usdc "$FEE"))\`" business
+reject "Withdraw while the request is open" RequestPending --id "$L" --source business -- withdraw --to "$BUSINESS" --amount 1
+
+say "4. The financier's pre-advance checklist"
+sleep 4   # let the indexer catch up to the request
+node scripts/tools/checklist.ts --id "$ID" --principal "$PRINCIPAL" --fee "$FEE" --indexer "$INDEXER_URL" ||
+  die "checklist failed: the financier would not advance"
+echo "| – | Pre-advance checklist | financier | all green |" >> "$WALK"
+
+say "5. The financier advances $(usdc "$PRINCIPAL") USDC"
+B0="$(bal "$BUSINESS")"
+tx contract invoke --id "$L" --source financier -- advance --id "$ID" --principal "$PRINCIPAL" --fee "$FEE"
+record "\`advance($ID, $(usdc "$PRINCIPAL"), $(usdc "$FEE"))\`: $(usdc "$PRINCIPAL") USDC financier → business" financier
+info "business balance $B0 -> $(bal "$BUSINESS") USDC; owed $(usdc "$(view --id "$L" --source keeper -- owed)")"
+
+say "6. The client pays $(usdc "$INVOICE") USDC to the W address (plain SAC transfer)"
+F0="$(bal "$FINANCIER")"
+tx contract invoke --id "$USDC_SAC" --source client -- transfer --from client --to "$W" --amount "$INVOICE"
+record "USDC \`transfer(client → W, $(usdc "$INVOICE"))\`: event has \`to_muxed_id = $ID\`" client
+
+say "7. The keeper sweeps: the financier is repaid first"
+read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep $((SWEEPS_BEFORE + 1))) || die "no keeper sweep within 2 minutes (demo-out/indexer.log)"
+LAST_TX="$SWEEP_TX"; record "\`sweep()\` by the keeper: $(usdc "$SWEEP_PAID") USDC lockbox → financier" keeper
+info "financier $F0 -> $(bal "$FINANCIER") USDC; lockbox holds $(bal "$L") USDC"
+S="$(view --id "$L" --source keeper -- get_invoice --id "$ID" | grep -oE 'status:[0-9]+' | cut -d: -f2)"
+STATUSES=(Open Financed Settled Released Cancelled)
+info "invoice $ID financing status: ${STATUSES[$S]}"
+
+say "8. The business withdraws the rest"
+REST="$(usdc_balance "$L")"
+tx contract invoke --id "$L" --source business -- withdraw --to "$BUSINESS" --amount "$REST"
+record "\`withdraw($(usdc "$REST") USDC)\`" business
+
+say "9. Live rejections"
+reject "Request an advance on invoice $ID again" AlreadyFinanced \
+  --id "$L" --source business -- request_advance --id "$ID" --financier "$FINANCIER" --principal "$PRINCIPAL" --fee "$FEE"
+tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$CLIENT"
+ID2="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE2") USDC)\` → id $ID2" business
+tx contract invoke --id "$L" --source client -- acknowledge --id "$ID2"; record "\`acknowledge($ID2)\`" client
+tx contract invoke --id "$L" --source business -- request_advance --id "$ID2" --financier "$FINANCIER" --principal "$PRINCIPAL2" --fee "$FEE2"
+record "\`request_advance($ID2, financier, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"))\`" business
+tx contract invoke --id "$L" --source financier -- advance --id "$ID2" --principal "$PRINCIPAL2" --fee "$FEE2"
+record "\`advance($ID2, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"))\`" financier
+reject "Withdraw while invoice $ID2 is financed" FinancingOpen --id "$L" --source business -- withdraw --to "$BUSINESS" --amount 1
+
+if [ "$KEEP_OPEN" = 0 ]; then
+  say "10. The business closes the second financing early from its own wallet"
+  OWED2="$(view --id "$L" --source keeper -- owed)"
+  tx contract invoke --id "$L" --source business -- repay --amount "$OWED2"
+  record "\`repay($(usdc "$OWED2"))\`: business → financier, invoice $ID2 Settled" business
+fi
+
+say "Indexer view"
+sleep 4
+node scripts/tools/status.ts "$INDEXER_URL" | sed 's/^/   /' >&2 || true
+
+say "Done: demo-out/walkthrough.md"
+cat "$WALK"

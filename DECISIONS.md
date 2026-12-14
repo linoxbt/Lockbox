@@ -255,3 +255,53 @@ during the request failed with 12. After `advance`, the keeper swept 1.5 USDC
 (all three inflows; `568152ba…3e76`). The client paid 2 USDC more; the keeper
 swept the last 1 USDC (`16ca65a6…96d5`); #1 became Settled / Paid; the
 business withdrew the remaining 1 USDC (`8fda80ec…c546`).
+
+## D-021 Pre-advance check: which debtor payments block an advance (Dec 14, Phase 5)
+
+The spec says "no inflow from this debtor". Taken literally, that blocks
+every repeat customer: the demo's second run failed because the client had
+paid invoice 1 earlier. The risk the check exists for is debtor money that
+could be **for this invoice**. So a debtor payment blocks Advance when it
+went to this invoice's id, had no muxed id, went to an id that was never
+issued, or (indexer side) overpaid another invoice. Payments to other issued
+invoices within their amount are shown ("N debtor payment(s) to other
+invoices") but don't block. Any payment to this invoice's id, from anyone,
+still blocks. Implemented once in `@lockbox/core` (`suspiciousFromDebtor`),
+used by the demo and the financier screen.
+
+## D-022 RPC getEvents limits (Dec 14, Phase 5)
+
+Two findings from live runs:
+- **A short page is not the end.** RPC scans a bounded ledger range per
+  `getEvents` call, so a page with fewer events than `limit` can be followed
+  by more. Both the checklist and the indexer now page until the cursor's
+  ledger (`toid >> 32`) reaches `latestLedger`. The first demo run caught
+  this: the RPC check saw none of the debtor's payments while the indexer saw
+  four, so the checklist failed closed.
+- **Filtering all USDC transfers over 7 days exceeds RPC's processing limit**
+  (`-32001 request exceeded processing limit threshold`). The RPC check now
+  starts at the lockbox's deploy ledger (nothing earlier can be a payment it
+  depends on), and both callers retry with a smaller page on -32001.
+
+## D-023 demo.sh design (Dec 14, Phase 5)
+
+- The sweep is done by the **real keeper**: the script starts the indexer
+  (API + keeper) in the background, or reuses one already serving the same
+  lockbox, and waits for the keeper's sweep. Nothing in the script calls
+  `sweep()` itself.
+- **Re-runnable on the same lockbox.** A preflight revokes a leftover request,
+  closes a leftover financing with `repay`, and withdraws any balance before
+  the first request ("withdraw this first or it goes to the financier").
+- **Ends with `repay`** on the second financing (business closes early from
+  its own wallet), so the lockbox is clean for the next run and the repay path
+  appears in the walkthrough. `--keep-open` skips it.
+- Rejections come from simulation with the contract's error code and name;
+  there is no ledger hash for them (spec section 6). The CLI's auto-signing
+  (D-018) is why none of them is an auth rejection.
+- Each lockbox gets its own indexer DB (`.local/indexer-<LOCKBOX_ID>.sqlite`).
+- The demo lockbox was redeployed (`--fresh`) because the Phase 4 live check
+  had deliberately left an unattributed and an unknown-id payment from the
+  client in the old one. The checklist correctly refused to finance against
+  it (2 suspicious debtor payments).
+- Latest run: 12 transactions plus 3 rejections in about 75 s;
+  `docs/demo-walkthrough.md`.

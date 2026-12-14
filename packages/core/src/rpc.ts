@@ -15,7 +15,7 @@ import {
  * A throwaway source for read-only simulations. Simulation doesn't check the
  * source's sequence number or signature, so no funded account is needed.
  */
-const VIEW_SOURCE = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey();
+const VIEW_SOURCE = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(7) as Buffer).publicKey();
 
 export class ContractError extends Error {
   readonly code: number | null;

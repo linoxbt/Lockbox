@@ -23,7 +23,7 @@ const { values: opt } = parseArgs({
     once: { type: "boolean", default: false },
     "no-keeper": { type: "boolean", default: false },
     "no-api": { type: "boolean", default: false },
-    db: { type: "string", default: resolve(ROOT, ".local/indexer.sqlite") },
+    db: { type: "string" }, // default: .local/indexer-<LOCKBOX_ID>.sqlite
     port: { type: "string", default: process.env.INDEXER_PORT ?? "8787" },
     interval: { type: "string", default: "5000" },
   },
@@ -44,10 +44,11 @@ const cfg = {
 };
 
 const server = new rpc.Server(cfg.rpcUrl);
-const store = new Store(opt.db!, cfg.lockbox);
+const dbPath = opt.db ?? resolve(ROOT, `.local/indexer-${cfg.lockbox}.sqlite`);
+const store = new Store(dbPath, cfg.lockbox);
 // A new deployment starts a new history: never mix two lockboxes' cursors.
 if (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox) {
-  throw new Error(`${opt.db} indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: delete it or pass --db`);
+  throw new Error(`${dbPath} indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: delete it or pass --db`);
 }
 store.setMeta("lockbox", cfg.lockbox);
 

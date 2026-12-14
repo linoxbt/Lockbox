@@ -41,3 +41,19 @@ test("contract error codes and names", () => {
   assert.equal(errorName(2, FACTORY_ERRORS), "InvalidMaxAdvance (2)");
   assert.equal(errorName(99), "error 99");
 });
+
+import { cursorLedger, suspiciousFromDebtor } from "./checklist.ts";
+
+test("cursorLedger reads the ledger out of an RPC event cursor (TOID)", () => {
+  // From a live testnet event at ledger 6242737.
+  assert.equal(cursorLedger("0026812351252570112-0000000000"), 6242737);
+  assert.equal(cursorLedger(""), 0);
+});
+
+test("debtor payments: only those that could be for this invoice are suspicious", () => {
+  const issued = (id: bigint) => id >= 1n && id < 5n;
+  const pays = [1n, 4n, null, 9n, 3n].map((toMuxedId) => ({ toMuxedId }));
+  // invoice 3: payments to 1 and 4 are explained; no-id, unknown 9 and 3 itself are not.
+  assert.deepEqual(suspiciousFromDebtor(pays, 3n, issued).map((p) => p.toMuxedId), [null, 9n, 3n]);
+  assert.deepEqual(suspiciousFromDebtor([{ toMuxedId: 1n }], 3n, issued), []);
+});

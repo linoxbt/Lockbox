@@ -2,3 +2,4 @@ packages:
   - packages/*
   - indexer
   - scripts/spike
+  - scripts/tools
