@@ -67,14 +67,16 @@ inv() { node scripts/tools/w.ts "$L" "$1"; }
 STARTED_INDEXER=0
 if curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\""; then
   info "using the indexer already serving $INDEXER_URL"
+elif curl -fsS "$INDEXER_URL/health" >/dev/null 2>&1; then
+  die "$INDEXER_URL is serving an indexer for another lockbox. Stop it, or run with INDEXER_URL=http://localhost:8788"
 else
   say "Starting the indexer and keeper in the background"
   PORT="${INDEXER_URL##*:}"
   node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > demo-out/indexer.log 2>&1 &
   INDEXER_PID=$!; STARTED_INDEXER=1
   trap '[ "$STARTED_INDEXER" = 1 ] && kill $INDEXER_PID 2>/dev/null || true' EXIT
-  for _ in $(seq 30); do curl -fsS "$INDEXER_URL/health" >/dev/null 2>&1 && break; sleep 1; done
-  curl -fsS "$INDEXER_URL/health" >/dev/null || die "indexer did not start (demo-out/indexer.log)"
+  for _ in $(seq 30); do curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" && break; sleep 1; done
+  curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" || die "indexer did not start (demo-out/indexer.log)"
   info "indexer on $INDEXER_URL (log: demo-out/indexer.log)"
 fi
 # Waits until the keeper has swept at least $1 times; prints the last sweep's hash.
