@@ -1,0 +1,21 @@
+{
+  "name": "@lockbox/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Stellar helpers for Lockbox: W (muxed contract) addresses and SAC transfer event decoding.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
