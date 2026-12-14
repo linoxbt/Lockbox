@@ -1257,6 +1257,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lockbox-factory"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "lockbox-spike"
 version = "0.0.0"
 dependencies = [

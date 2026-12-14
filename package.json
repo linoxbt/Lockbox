@@ -8,7 +8,8 @@
   },
   "scripts": {
     "spike": "bash scripts/spike.sh",
-    "test:contracts": "cargo test --workspace",
+    "build:contracts": "stellar contract build",
+    "test:contracts": "stellar contract build --package lockbox && cargo test --workspace",
     "test:js": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck"
   }
