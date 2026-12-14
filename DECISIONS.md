@@ -129,3 +129,55 @@ snake_case (`invoice_created`, `acknowledged`, `invoice_cancelled`,
 `withdrawn` has the recipient as its topic. The other fields are the data
 map. `acknowledged` also carries the debtor, so the event shows who
 acknowledged without a second lookup.
+
+## D-013 New error 13 `InvalidFinancier` (Dec 14, Phase 2)
+
+The spec's error table stops at 12. `request_advance` now rejects a financier
+that is the business itself or the lockbox contract. Either one would make
+`sweep()` pay lockbox money back to the business (or to the lockbox), which
+gets around the withdraw lock that protects real financiers. Codes 1–12 keep
+their spec meaning; 13 is added at the end so nothing is renumbered.
+
+## D-014 Financing semantics the spec left open (Dec 14, Phase 2)
+
+- **Check order in `request_advance`:** 1 NotFound → 4 AlreadyFinanced →
+  2 NotOpen → 3 NotAcknowledged → 11 PastDue → 5 FinancingOpen →
+  12 RequestPending → 7 InvalidAmount → 6 AdvanceTooLarge → 13 InvalidFinancier.
+  Invoice state first, then lockbox state, then the terms. Tests pin the
+  order where two checks can both apply.
+- **`advance` re-checks the invoice** (4, 2, 3, 11), because time passes
+  between request and advance. If the due date passes first, `advance` fails
+  with 11 and the business revokes the stale request.
+- **Overflow never wraps.** `principal + fee` overflowing is InvalidAmount;
+  `principal × 10,000` overflowing is AdvanceTooLarge.
+- **`repay` and `release` sweep first**, so money already in the lockbox is
+  counted before anything else happens and the financier is never paid twice.
+  `repay(amount)` then pulls `min(amount, owed)` from the business and returns
+  what it pulled (0 if the sweep already settled the financing).
+- **`release` outcome:** `Released` when something is still unpaid, `Settled`
+  when the sweep inside it covered everything. The `released` event carries
+  `repaid` and `unpaid`.
+- **Event order:** `settled` is emitted after the `swept` or `repaid` event
+  that closed the financing.
+- **`sweep()` with nothing to do returns 0 and emits nothing.** It needs no
+  auth: the payee comes from contract state.
+- **`withdraw` checks** 5 FinancingOpen, then 12 RequestPending, then
+  7 InvalidAmount (≤ 0 or more than the balance).
+
+## D-015 Residual risk: a financier who can't receive USDC freezes the lockbox (Dec 14, Phase 2)
+
+Every outflow while a financing is open goes through a transfer to the
+financier (`sweep`, and the sweep inside `repay` and `release`). If that
+transfer fails, all of them fail and `withdraw` stays locked. This happens if
+the financier's USDC trustline is removed or deauthorized (testnet USDC has
+`auth_revocable` set). Only the financier or the issuer can cause it, and a
+financier who does it also stops being repaid. The MVP accepts this and lists
+it under residual risks in the README. A fix for later is a `redirect(to)`
+call by the financier, or crediting a claimable balance instead of a direct
+transfer.
+
+## D-016 Repo hygiene: rustfmt width and test snapshots (Dec 14, Phase 2)
+
+`rustfmt.toml` sets `max_width = 120`. Soroban writes a JSON snapshot per test
+under `test_snapshots/` (1.5 MB and changing on every run); these are
+gitignored, not committed.

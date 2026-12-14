@@ -2,7 +2,7 @@ use soroban_sdk::contracterror;
 
 /// Stable error codes (spec v2, section 3). The UI and README show these as
 /// `Error(Contract, #n) Name`; never renumber them. Codes 1-8 are from v1,
-/// 9-12 were added in v2.
+/// 9-12 were added in v2, 13 during the build.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -31,4 +31,7 @@ pub enum Error {
     PastDue = 11,
     /// An advance request is open on this lockbox.
     RequestPending = 12,
+    /// The financier is the business or the lockbox itself. Added after the
+    /// spec (DECISIONS.md D-013); codes 1-12 are unchanged.
+    InvalidFinancier = 13,
 }

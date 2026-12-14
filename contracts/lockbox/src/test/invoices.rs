@@ -9,7 +9,7 @@ use soroban_sdk::{
     Address, Event, IntoVal, Symbol,
 };
 
-use super::harness::{T, DAY, MAX_BPS, NOW, USDC};
+use super::harness::{DAY, MAX_BPS, NOW, T, USDC};
 use crate::events::{Acknowledged, InvoiceCancelled, InvoiceCreated};
 use crate::storage::{DataKey, TTL_EXTEND_TO};
 use crate::{Error, Invoice, InvoiceStatus, Lockbox};
@@ -144,9 +144,7 @@ fn create_invoice_emits_event() {
 fn invoice_entry_ttl_is_extended_on_write() {
     let t = T::new();
     let id = t.invoice(USDC);
-    let ttl = t.env.as_contract(&t.lockbox.address, || {
-        t.env.storage().persistent().get_ttl(&DataKey::Invoice(id))
-    });
+    let ttl = t.env.as_contract(&t.lockbox.address, || t.env.storage().persistent().get_ttl(&DataKey::Invoice(id)));
     assert_eq!(ttl, TTL_EXTEND_TO);
 }
 

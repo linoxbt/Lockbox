@@ -11,11 +11,14 @@ Programmable invoice collection on Stellar (testnet), built for Stellar Hacks: F
 | Phase | What | State |
 |---|---|---|
 | 0 | Day-one spike: prove a USDC transfer to a W address on testnet | **GO**: all 7 checks pass (`pnpm spike`) |
-| 1–7 | Contracts, indexer, demo script, web app, docs | not started |
+| 1 | Lockbox contract: invoices (create, acknowledge, cancel), views, TTL | done, unit-tested |
+| 2 | Financing: request, advance, sweep, repay, release, withdraw; every error code tested | done, unit-tested (`pnpm test:contracts`) |
+| 3–7 | Factory and testnet deploy, indexer, demo script, web app, docs | not started |
 
 ## Repository
 
 ```
+contracts/lockbox/   the lockbox contract (one per business)
 contracts/spike/     spike contract (MuxedAddress argument); not part of the product
 packages/core/       shared helpers: W addresses, SAC transfer event decoding
 scripts/spike.sh     the 7 go/no-go checks against testnet

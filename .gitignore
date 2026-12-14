@@ -16,3 +16,6 @@ dist/
 # spike and demo run output
 spike-out/
 demo-out/
+
+# Soroban test snapshots: regenerated on every test run
+test_snapshots/

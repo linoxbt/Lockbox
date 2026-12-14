@@ -21,9 +21,12 @@ mod types;
 pub use error::Error;
 pub use types::{AdvanceRequest, Financing, Invoice, InvoiceStatus};
 
-use soroban_sdk::{contract, contractimpl, panic_with_error, Address, Env};
+use soroban_sdk::{contract, contractimpl, panic_with_error, token, Address, Env};
 
-use crate::events::{Acknowledged, InvoiceCancelled, InvoiceCreated};
+use crate::events::{
+    Acknowledged, AdvanceRequested, Advanced, InvoiceCancelled, InvoiceCreated, Released, Repaid, RequestRevoked,
+    Settled, Swept, Withdrawn,
+};
 use crate::storage::DataKey;
 
 /// Basis-point denominator for `MaxAdvanceBps`.
@@ -116,6 +119,156 @@ impl Lockbox {
         Ok(())
     }
 
+    // ------------------------------------------------------------ financing
+
+    /// The business asks `financier` to advance `principal` against invoice
+    /// `id` for a fixed `fee`. From here until the request is revoked or the
+    /// financing closes, `withdraw` is locked: anything paid in after the
+    /// financier's pre-advance check stays in the lockbox for them.
+    pub fn request_advance(env: Env, id: u64, financier: Address, principal: i128, fee: i128) -> Result<(), Error> {
+        let business = storage::business(&env);
+        business.require_auth();
+        let invoice = storage::load_invoice(&env, id)?;
+        check_financeable(&env, &invoice)?;
+        if storage::active(&env).is_some() {
+            return Err(Error::FinancingOpen);
+        }
+        if storage::pending(&env).is_some() {
+            return Err(Error::RequestPending);
+        }
+        check_terms(&env, &invoice, principal, fee)?;
+        if financier == business || financier == env.current_contract_address() {
+            return Err(Error::InvalidFinancier);
+        }
+        storage::set_pending(
+            &env,
+            &Some(AdvanceRequest { invoice_id: id, financier: financier.clone(), principal, fee }),
+        );
+        storage::extend_instance(&env);
+        AdvanceRequested { id, financier, principal, fee }.publish(&env);
+        Ok(())
+    }
+
+    /// Withdraws the open advance request, unlocking `withdraw`.
+    pub fn revoke_request(env: Env) -> Result<(), Error> {
+        storage::business(&env).require_auth();
+        let request = storage::pending(&env).ok_or(Error::NoRequest)?;
+        storage::set_pending(&env, &None);
+        storage::extend_instance(&env);
+        RequestRevoked { id: request.invoice_id }.publish(&env);
+        Ok(())
+    }
+
+    /// The financier named in the open request accepts it. The terms are
+    /// repeated so a request changed in the meantime can't be signed by
+    /// mistake. The principal moves financier -> business directly and never
+    /// touches the lockbox balance.
+    pub fn advance(env: Env, id: u64, principal: i128, fee: i128) -> Result<(), Error> {
+        let request = storage::pending(&env).ok_or(Error::NoRequest)?;
+        request.financier.require_auth();
+        if request.invoice_id != id || request.principal != principal || request.fee != fee {
+            return Err(Error::RequestMismatch);
+        }
+        let mut invoice = storage::load_invoice(&env, id)?;
+        // Time has passed since the request: check the invoice again.
+        check_financeable(&env, &invoice)?;
+        if storage::active(&env).is_some() {
+            return Err(Error::FinancingOpen); // unreachable while Pending is set; defence in depth
+        }
+
+        invoice.ever_financed = true;
+        invoice.status = InvoiceStatus::Financed;
+        storage::save_invoice(&env, id, &invoice);
+        storage::set_active(
+            &env,
+            &Some(Financing { invoice_id: id, financier: request.financier.clone(), principal, fee, repaid: 0 }),
+        );
+        storage::set_pending(&env, &None);
+        storage::extend_instance(&env);
+
+        usdc_client(&env).transfer(&request.financier, storage::business(&env), &principal);
+        Advanced { id, financier: request.financier, principal, fee }.publish(&env);
+        Ok(())
+    }
+
+    /// Permissionless. Pays the lockbox balance to the financier, up to what
+    /// is owed. The destination comes from contract state, so any caller can
+    /// only make the correct payout happen sooner. Returns the amount paid;
+    /// with no open financing or an empty lockbox it does nothing.
+    pub fn sweep(env: Env) -> i128 {
+        sweep_balance(&env)
+    }
+
+    /// The business pays the financier from its own wallet, to close early or
+    /// cure a default. The lockbox balance is swept first, then at most what
+    /// is still owed is pulled. Returns the amount pulled from the business.
+    pub fn repay(env: Env, amount: i128) -> Result<i128, Error> {
+        let business = storage::business(&env);
+        business.require_auth();
+        if storage::active(&env).is_none() {
+            return Err(Error::NoActiveFinancing);
+        }
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        sweep_balance(&env);
+        let Some(mut financing) = storage::active(&env) else {
+            return Ok(0); // the sweep closed it
+        };
+        let pull = amount.min(owed_of(&financing));
+        financing.repaid = financing.repaid.checked_add(pull).expect("repaid overflow");
+        let id = financing.invoice_id;
+        let financier = financing.financier.clone();
+        let closed = record_repayment(&env, financing);
+        usdc_client(&env).transfer(&business, &financier, &pull);
+        Repaid { id, amount: pull }.publish(&env);
+        if closed {
+            Settled { id }.publish(&env);
+        }
+        Ok(pull)
+    }
+
+    /// The financier closes the financing (forgiveness or off-chain
+    /// settlement). The lockbox balance is swept to them first. The invoice
+    /// ends Released if anything is still owed, Settled if not.
+    pub fn release(env: Env) -> Result<(), Error> {
+        let financing = storage::active(&env).ok_or(Error::NoActiveFinancing)?;
+        financing.financier.require_auth();
+        sweep_balance(&env);
+        let Some(financing) = storage::active(&env) else {
+            return Ok(()); // the sweep repaid it in full: Settled
+        };
+        let unpaid = owed_of(&financing);
+        let id = financing.invoice_id;
+        let mut invoice = storage::load_invoice(&env, id)?;
+        invoice.status = InvoiceStatus::Released;
+        storage::save_invoice(&env, id, &invoice);
+        storage::set_active(&env, &None);
+        storage::extend_instance(&env);
+        Released { id, repaid: financing.repaid, unpaid }.publish(&env);
+        Ok(())
+    }
+
+    /// The business takes money out of the lockbox. Locked while a financing
+    /// or an advance request is open; there is no other outflow path.
+    pub fn withdraw(env: Env, to: Address, amount: i128) -> Result<(), Error> {
+        storage::business(&env).require_auth();
+        if storage::active(&env).is_some() {
+            return Err(Error::FinancingOpen);
+        }
+        if storage::pending(&env).is_some() {
+            return Err(Error::RequestPending);
+        }
+        let usdc = usdc_client(&env);
+        if amount <= 0 || amount > usdc.balance(&env.current_contract_address()) {
+            return Err(Error::InvalidAmount);
+        }
+        storage::extend_instance(&env);
+        usdc.transfer(&env.current_contract_address(), &to, &amount);
+        Withdrawn { to, amount }.publish(&env);
+        Ok(())
+    }
+
     // ------------------------------------------------------------ views
 
     pub fn get_invoice(env: Env, id: u64) -> Result<Invoice, Error> {
@@ -156,13 +309,88 @@ impl Lockbox {
     }
 }
 
+fn usdc_client(env: &Env) -> token::TokenClient<'_> {
+    token::TokenClient::new(env, &storage::usdc(env))
+}
+
+/// Invoice-level checks shared by `request_advance` and `advance`, in the
+/// documented order: AlreadyFinanced, NotOpen, NotAcknowledged, PastDue.
+/// (NotFound comes first, from loading the invoice.)
+fn check_financeable(env: &Env, invoice: &Invoice) -> Result<(), Error> {
+    if invoice.ever_financed {
+        return Err(Error::AlreadyFinanced);
+    }
+    if invoice.status != InvoiceStatus::Open {
+        return Err(Error::NotOpen);
+    }
+    if !invoice.acknowledged {
+        return Err(Error::NotAcknowledged);
+    }
+    if env.ledger().timestamp() >= invoice.due {
+        return Err(Error::PastDue);
+    }
+    Ok(())
+}
+
+/// InvalidAmount, then AdvanceTooLarge. Any overflow rejects.
+fn check_terms(env: &Env, invoice: &Invoice, principal: i128, fee: i128) -> Result<(), Error> {
+    if principal <= 0 || fee < 0 || principal.checked_add(fee).is_none() {
+        return Err(Error::InvalidAmount);
+    }
+    let bps = i128::from(storage::max_advance_bps(env));
+    match (principal.checked_mul(i128::from(BPS_DENOMINATOR)), invoice.amount.checked_mul(bps)) {
+        (Some(lhs), Some(cap)) if lhs <= cap => Ok(()),
+        _ => Err(Error::AdvanceTooLarge),
+    }
+}
+
+/// The sweep waterfall: min(balance, owed) to the financier.
+fn sweep_balance(env: &Env) -> i128 {
+    let Some(mut financing) = storage::active(env) else {
+        return 0;
+    };
+    let usdc = usdc_client(env);
+    let balance = usdc.balance(&env.current_contract_address());
+    let pay = balance.min(owed_of(&financing));
+    if pay <= 0 {
+        return 0;
+    }
+    financing.repaid = financing.repaid.checked_add(pay).expect("repaid overflow");
+    let id = financing.invoice_id;
+    let financier = financing.financier.clone();
+    let repaid = financing.repaid;
+    let owed = owed_of(&financing);
+    let closed = record_repayment(env, financing);
+    usdc.transfer(&env.current_contract_address(), &financier, &pay);
+    Swept { id, paid: pay, repaid, owed }.publish(env);
+    if closed {
+        Settled { id }.publish(env);
+    }
+    pay
+}
+
+/// Stores the new `repaid`. On full repayment it closes the financing and
+/// marks the invoice Settled, and returns true so the caller can publish
+/// `Settled` after its own event.
+fn record_repayment(env: &Env, financing: Financing) -> bool {
+    let closed = owed_of(&financing) == 0;
+    if closed {
+        let id = financing.invoice_id;
+        let mut invoice = storage::load_invoice(env, id).expect("financed invoice exists");
+        invoice.status = InvoiceStatus::Settled;
+        storage::save_invoice(env, id, &invoice);
+        storage::set_active(env, &None);
+    } else {
+        storage::set_active(env, &Some(financing));
+    }
+    storage::extend_instance(env);
+    closed
+}
+
 /// What the financier is still owed on `f`. Never negative: `repaid` is
 /// capped at principal + fee by every path that increases it.
 fn owed_of(f: &Financing) -> i128 {
-    f.principal
-        .checked_add(f.fee)
-        .and_then(|total| total.checked_sub(f.repaid))
-        .expect("owed overflow")
+    f.principal.checked_add(f.fee).and_then(|total| total.checked_sub(f.repaid)).expect("owed overflow")
 }
 
 #[cfg(test)]
