@@ -1,0 +1,18 @@
+# build output
+target/
+node_modules/
+.next/
+dist/
+
+# local secrets and state: never commit
+.env
+.env.*
+!.env.example
+.local/
+*.sqlite
+*.sqlite-journal
+*.db
+
+# spike and demo run output
+spike-out/
+demo-out/

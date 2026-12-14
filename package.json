@@ -1,0 +1,15 @@
+{
+  "name": "lockbox",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "spike": "bash scripts/spike.sh",
+    "test:contracts": "cargo test --workspace",
+    "test:js": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}
