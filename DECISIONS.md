@@ -305,3 +305,54 @@ Two findings from live runs:
   it (2 suspicious debtor payments).
 - Latest run: 12 transactions plus 3 rejections in about 75 s;
   `docs/demo-walkthrough.md`.
+
+## D-024 Web app, part 1: business screen and pay page (Dec 14, Phase 6)
+
+- **Next.js 16.5.1 (App Router, Turbopack), React 19.3.1, Stellar Wallets Kit
+  2.8.0.** Every page is a client component that reads the chain directly
+  through Soroban RPC simulation (`packages/core` `view`), so the app has no
+  backend of its own. Payment status comes from the indexer API (:8787), and
+  the UI labels it as such: a paid invoice that was never financed stays
+  `Open` on-chain (spec gap 6).
+- **One signer per transaction, always `signTransaction`.** The page builds
+  and simulates the call (`prepareCall`), the wallet signs the envelope, the
+  page submits (`submitXdr`). No wallet ever has to sign another party's auth
+  entry, which avoids the `signAuthEntry` support gap noted in the spec review.
+  The pay page builds the USDC `transfer` to the W address itself, so the
+  wallet doesn't need to understand muxed contract addresses.
+- **Configuration** comes from the root `.env` written by `deploy.sh`.
+  `web/next.config.ts` maps an explicit list of public values (contract IDs,
+  public demo addresses, RPC URL) to `NEXT_PUBLIC_*`. `KEEPER_SECRET` is never
+  read.
+- **Pay-page safety check:** before enabling Pay, the page checks
+  `factory.is_lockbox(lockbox)` and that the lockbox's `usdc()` is the known
+  USDC SAC; otherwise it shows "Don't pay this link". The address in a pay
+  link is attacker-controlled, so this is the client's only protection
+  against a look-alike contract.
+- **Every button explains itself.** `TxButton` takes a `disabledReason` that
+  mirrors the contract's checks and names the error it would hit (e.g.
+  "Above the 80% cap of 4.80 USDC (AdvanceTooLarge)"). The contract remains
+  the authority; the UI only avoids sending a transaction that would fail.
+- **Session activity log.** The first browser run found that cards which
+  disappear on success (acknowledge, revoke, repay) took the tx hash with
+  them. Every successful transaction is now also listed under "Your
+  transactions this session".
+- **Balance warning before a request:** if the lockbox holds USDC when the
+  business opens the request form, the page says it will go to the financier
+  and suggests withdrawing first (spec gap 8).
+- **Browser test wallet.** A headless browser has no wallet extension. If
+  `window.__lockboxTestSecret` is set before the page loads, `lib/wallet.tsx`
+  adds a local keypair module to Wallets Kit and connects with it. Nothing in
+  the app sets that value; only `scripts/tools/web-e2e.ts` injects it, with
+  secrets read from the local Stellar CLI config by `scripts/web-e2e.sh`.
+- **`pnpm test:web`** (headless Chromium, testnet, about 40 s): withdraw,
+  create invoice, the NotAcknowledged reason, client acknowledge, partial
+  payment shown as Partial on both screens, balance warning, the over-cap
+  reason, request advance, the RequestPending withdraw lock, revoke, and the
+  "don't pay" banner for a lockbox from an older factory. Passed on testnet
+  (invoices 7 and 8). Playwright is pinned to 1.63.0 as a dev dependency of
+  `scripts/tools`; on a fresh machine run
+  `pnpm --filter @lockbox/tools exec playwright install chromium` once.
+- **[unverified]** Connecting with a real Freighter, xBull or Albedo wallet.
+  Only the injected keypair module was exercised; the kit modules are
+  configured as documented for 2.8.0.

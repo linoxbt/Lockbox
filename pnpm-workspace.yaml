@@ -1,5 +1,6 @@
 packages:
   - packages/*
   - indexer
+  - web
   - scripts/spike
   - scripts/tools

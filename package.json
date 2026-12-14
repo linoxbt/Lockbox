@@ -15,6 +15,10 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "indexer": "pnpm --filter @lockbox/indexer start",
     "indexer:once": "pnpm --filter @lockbox/indexer once",
-    "demo": "bash scripts/demo.sh"
+    "demo": "bash scripts/demo.sh",
+    "web": "pnpm --filter @lockbox/web dev",
+    "web:build": "pnpm --filter @lockbox/web build",
+    "web:start": "pnpm --filter @lockbox/web start",
+    "test:web": "bash scripts/web-e2e.sh"
   }
 }

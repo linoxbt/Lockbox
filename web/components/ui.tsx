@@ -1,0 +1,122 @@
+"use client";
+import { useEffect, useState, type ReactNode } from "react";
+import QRCode from "qrcode";
+import type { Sent } from "@lockbox/core";
+import { explorerTx } from "@/lib/config.ts";
+import { useWallet } from "@/lib/wallet.tsx";
+import { useActivity } from "./activity.tsx";
+
+export const short = (a: string, n = 6) => (a.length > 2 * n + 1 ? `${a.slice(0, n)}…${a.slice(-n)}` : a);
+
+export function Addr({ value, full = false }: { value: string; full?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={full ? "addr block" : "addr"}
+      title={`${value} (click to copy)`}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      }}
+    >
+      {full ? value : short(value)}
+      {copied ? <span className="copied"> copied</span> : null}
+    </button>
+  );
+}
+
+export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "info" }) {
+  return <span className={`pill pill-${tone}`}>{children}</span>;
+}
+
+export const financingTone = (s: string) =>
+  s === "Settled" ? "good" : s === "Financed" ? "info" : s === "Released" ? "warn" : s === "Cancelled" ? "bad" : "neutral";
+export const paymentTone = (s: string) =>
+  s === "Paid" ? "good" : s === "Partial" ? "warn" : s === "Overpaid" ? "warn" : "neutral";
+
+export function Qr({ text, size = 168 }: { text: string; size?: number }) {
+  const [src, setSrc] = useState<string>("");
+  useEffect(() => {
+    void QRCode.toDataURL(text, { margin: 1, width: size, errorCorrectionLevel: "M" }).then(setSrc);
+  }, [text, size]);
+  return src ? <img className="qr" src={src} width={size} height={size} alt={`QR code for ${text}`} /> : null;
+}
+
+export function TxLink({ hash }: { hash: string }) {
+  return (
+    <a className="tx" href={explorerTx(hash)} target="_blank" rel="noreferrer" data-tx={hash}>
+      {short(hash, 8)} ↗
+    </a>
+  );
+}
+
+/**
+ * A button that runs one signed transaction and reports the result: the tx
+ * hash on success, the contract error name or wallet message on failure.
+ * When `disabledReason` is set the button is disabled and the reason shown.
+ */
+export function TxButton({
+  label, run, onDone, disabledReason, variant = "primary", testId,
+}: {
+  label: string;
+  run: () => Promise<Sent>;
+  onDone?: (s: Sent) => void;
+  disabledReason?: string | null;
+  variant?: "primary" | "secondary" | "danger";
+  testId?: string;
+}) {
+  const activity = useActivity();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: true; sent: Sent } | { ok: false; error: string } | null>(null);
+  return (
+    <div className="txbutton">
+      <button
+        type="button"
+        className={`btn btn-${variant}`}
+        disabled={busy || !!disabledReason}
+        data-testid={testId}
+        onClick={async () => {
+          setBusy(true);
+          setResult(null);
+          try {
+            const sent = await run();
+            setResult({ ok: true, sent });
+            activity?.push({ label, hash: sent.hash, testId });
+            onDone?.(sent);
+          } catch (e) {
+            setResult({ ok: false, error: e instanceof Error ? e.message : String(e) });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Waiting for wallet / network…" : label}
+      </button>
+      {disabledReason ? <span className="reason" data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
+      {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Done · <TxLink hash={result.sent.hash} /></span> : null}
+      {result && !result.ok ? <span className="err" data-testid={testId ? `${testId}-err` : undefined}>{result.error}</span> : null}
+    </div>
+  );
+}
+
+export function WalletBar({ expect, role }: { expect?: string; role: string }) {
+  const { address, connect, disconnect, connecting, error } = useWallet();
+  return (
+    <div className="walletbar">
+      {address ? (
+        <>
+          <span className="muted">Signed in as</span> <Addr value={address} />
+          {expect && address !== expect ? <Pill tone="warn">not the {role} of this lockbox: read-only</Pill> : null}
+          <button type="button" className="link" onClick={disconnect}>disconnect</button>
+        </>
+      ) : (
+        <button type="button" className="btn btn-primary" onClick={() => void connect()} disabled={connecting} data-testid="connect">
+          {connecting ? "Connecting…" : `Connect ${role} wallet`}
+        </button>
+      )}
+      {error ? <span className="err">{error}</span> : null}
+    </div>
+  );
+}

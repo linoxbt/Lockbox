@@ -19,3 +19,4 @@ demo-out/
 
 # Soroban test snapshots: regenerated on every test run
 test_snapshots/
+*.tsbuildinfo

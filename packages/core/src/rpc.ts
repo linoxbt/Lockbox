@@ -97,3 +97,34 @@ export async function submit(server: rpc.Server, signed: Parameters<rpc.Server["
   }
   return { hash: sent.hash, ledger: done.ledger, result: done.returnValue ? scValToNative(done.returnValue) : undefined };
 }
+
+/**
+ * Builds and simulates a call with `source` as the transaction source, and
+ * returns the prepared transaction XDR for a wallet to sign. Throws
+ * ContractError if simulation fails, so a call that would be rejected never
+ * reaches the wallet.
+ */
+export async function prepareCall(
+  server: rpc.Server,
+  passphrase: string,
+  source: string,
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[] = [],
+): Promise<string> {
+  const account = await server.getAccount(source);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
+    .addOperation(new Contract(contractId).call(method, ...args))
+    .setTimeout(120)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new ContractError(`${method}: ${sim.error}`, contractErrorCode(sim.error));
+  }
+  return rpc.assembleTransaction(tx, sim).build().toXDR();
+}
+
+/** Submits a signed transaction XDR and waits for it. */
+export async function submitXdr(server: rpc.Server, passphrase: string, signedXdr: string): Promise<Sent> {
+  return submit(server, TransactionBuilder.fromXDR(signedXdr, passphrase) as Parameters<rpc.Server["sendTransaction"]>[0]);
+}

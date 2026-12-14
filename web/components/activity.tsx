@@ -1,0 +1,35 @@
+"use client";
+// The session's transaction log. Several cards disappear once their action
+// succeeds (an acknowledged invoice has nothing left to acknowledge, a closed
+// financing has nothing to repay), which would take the tx hash with them.
+// Every TxButton success is recorded here too, so each hash stays on screen.
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { TxLink } from "./ui.tsx";
+
+export interface Entry { label: string; hash: string; at: number; testId?: string }
+const Ctx = createContext<{ entries: Entry[]; push: (e: Omit<Entry, "at">) => void } | null>(null);
+
+export function ActivityProvider({ children }: { children: ReactNode }) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const push = useCallback((e: Omit<Entry, "at">) => setEntries((l) => [{ ...e, at: Date.now() }, ...l].slice(0, 20)), []);
+  return <Ctx.Provider value={{ entries, push }}>{children}</Ctx.Provider>;
+}
+
+export const useActivity = () => useContext(Ctx);
+
+export function Activity() {
+  const a = useActivity();
+  if (!a || a.entries.length === 0) return null;
+  return (
+    <section className="card activity" data-testid="activity">
+      <h3>Your transactions this session</h3>
+      <ul>
+        {a.entries.map((e) => (
+          <li key={e.hash} data-testid={e.testId ? `activity-${e.testId}` : undefined}>
+            <span className="muted small">{new Date(e.at).toLocaleTimeString()}</span> {e.label} <TxLink hash={e.hash} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
