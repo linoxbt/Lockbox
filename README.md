@@ -1,0 +1,35 @@
+# Lockbox
+
+**The client pays a normal Stellar address. The lender is repaid from that address before the business can touch the money.**
+
+Programmable invoice collection on Stellar (testnet), built for Stellar Hacks: Full Orbit.
+
+> Work in progress. This README will hold the contract IDs, the transaction hash walkthrough, the error table, the design choices and the "What's mocked" list once those parts exist.
+
+## Status
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Day-one spike: prove a USDC transfer to a W address on testnet | **GO**: all 7 checks pass (`pnpm spike`) |
+| 1–7 | Contracts, indexer, demo script, web app, docs | not started |
+
+## Repository
+
+```
+contracts/spike/     spike contract (MuxedAddress argument); not part of the product
+packages/core/       shared helpers: W addresses, SAC transfer event decoding
+scripts/spike.sh     the 7 go/no-go checks against testnet
+scripts/spike/       spike helpers (W encode/decode, getEvents check, browser signing)
+DECISIONS.md         every assumption and finding, so nothing is decided silently
+```
+
+## Run the spike
+
+Needs Rust (pinned in `rust-toolchain.toml`), Stellar CLI 30.0.1, Node ≥ 22.12 and pnpm.
+
+```sh
+pnpm install
+pnpm spike          # creates testnet accounts in .local/stellar (gitignored)
+```
+
+Results go to `spike-out/results.md`.
