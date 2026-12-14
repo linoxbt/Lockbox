@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lockbox spike: pay a W address from the browser</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; }
+    button { font: inherit; padding: 10px 18px; }
+    pre { background: #f4f4f6; padding: 12px; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Spike check 6</h1>
+  <p>Builds a USDC SAC <code>transfer</code> to the W address in the query string and signs it with Stellar Wallets Kit (testnet).</p>
+  <button id="pay">Pay with wallet</button> <span id="ready">loading…</span>
+  <pre id="log"></pre>
+  <script src="pay.js"></script>
+</body>
+</html>

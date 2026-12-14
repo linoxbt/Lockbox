@@ -1,0 +1,17 @@
+[package]
+name = "lockbox-spike"
+version = "0.0.0"
+description = "Day-one spike: proves a contract can take a W (muxed contract) address. Not part of the product."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

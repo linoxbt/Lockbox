@@ -1,0 +1,20 @@
+{
+  "name": "@lockbox/spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Day-one go/no-go spike helpers (spec v2 section 5). Not part of the product.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@lockbox/core": "workspace:*",
+    "@stellar/stellar-sdk": "17.4.0",
+    "@creit.tech/stellar-wallets-kit": "2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
