@@ -101,3 +101,31 @@ Generated secret keys never leave that folder or a gitignored `.env`.
 
 `contracts/spike` is not part of the product. It is kept, with
 `scripts/spike.sh`, so the go/no-go checks can be re-run from a fresh clone.
+
+## D-010 Invoice ids start at 1 (Dec 14, Phase 1)
+
+The spec only says ids are never reused. Starting at 1 means `W(lockbox, 0)`
+is never a valid invoice address, so a payment with `to_muxed_id = 0` is
+always flagged as an unknown id. `next_id()` is an extra view, not in the
+spec's list: ids in `1..next_id()` are issued, and the indexer uses it to tell
+"unknown id" from "not yet indexed".
+
+## D-011 Storage TTL: extend to 120 days below a 30-day threshold (Dec 14, Phase 1)
+
+Every write extends the touched entries (the instance, and the invoice
+entry) to 2,073,600 ledgers (~120 days) once they fall under ~30 days.
+Testnet's `max_entry_ttl` is **3,110,400** ledgers (~180 days;
+`stellar network settings`), so the extension is always valid.
+`min_persistent_ttl` is 120,960 ledgers. Entries that are archived anyway are
+restored automatically when a transaction touches them (Protocol 23), so a
+long-dormant invoice costs a restore fee but is never lost.
+
+## D-012 Event names (Dec 14, Phase 1)
+
+Lockbox events use `#[contractevent]`: the first topic is the struct name in
+snake_case (`invoice_created`, `acknowledged`, `invoice_cancelled`,
+`advance_requested`, `request_revoked`, `advanced`, `swept`, `repaid`,
+`settled`, `released`, `withdrawn`). The invoice id is the second topic.
+`withdrawn` has the recipient as its topic. The other fields are the data
+map. `acknowledged` also carries the debtor, so the event shows who
+acknowledged without a second lookup.
