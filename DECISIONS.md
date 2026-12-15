@@ -786,3 +786,29 @@ Two findings from live runs:
   build, clippy `-D warnings`, `cargo test`, typecheck, JS tests, the web
   production build, and a check that the test wallet hook is not in the
   production bundle. Testnet runs stay manual.
+
+## D-038 Fresh testnet deployment and hosting from main (Dec 15)
+
+- **Contracts redeployed** with `pnpm deploy:testnet -- --fresh` because the
+  contract interface changed (D-032, D-033): factory
+  `CA5YFURKR2QQKYV7J35JT3VJPGGNFAL6DSCHMOPM5BYBMOG4VJ4MWA5G`, lockbox
+  `CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY`, deploy ledger
+  6265635, lockbox wasm `9999b3e4…6245023`. The previous deployment
+  (`CA3ZVPR2…`) still exists on testnet and is no longer used.
+- **Found on the way:** `pnpm deploy:testnet -- --fresh` (the documented
+  command) passed a literal `--` to `deploy.sh`, which then ignored
+  `--fresh`. The script now skips `--` and rejects unknown arguments.
+- **Verified on the new deployment:** `pnpm demo` (12 transactions and 5
+  live rejections, including RequestMismatch for an advance quoting the
+  previous request's number and InvalidDebtor) and `pnpm test:web` (35
+  steps, PASS). Hashes are in the README and docs/demo-walkthrough.md.
+- **Hosting:** two new Render services build from `main` with
+  `deploy/*.Dockerfile`: `lockbox-app` (https://lockbox-app-d5e9.onrender.com)
+  and `lockbox-api` (https://lockbox-api.onrender.com, health check `/ready`).
+  `render.yaml` describes both. The hosted keeper keeps its own testnet
+  account (`keeper-hosted`). The older services `lockbox-web` and
+  `lockbox-indexer` still build from the old `claude/…` branch and the old
+  contracts; the tools available here can't change a service's branch, so
+  they were left as they are for the owner to delete.
+- **Unverified:** no backup bucket is configured on the hosted indexer yet,
+  so it still rebuilds its history on restart (D-037).

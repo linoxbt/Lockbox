@@ -1,0 +1,67 @@
+# Render blueprint for the hosted testnet deployment (D-038). Values are
+# public ids from DEPLOYMENTS.md; secrets are entered in the dashboard
+# (sync: false) and never committed.
+services:
+  - type: web
+    name: lockbox-api
+    runtime: docker
+    repo: https://github.com/linoxbt/Lockbox
+    branch: main
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/indexer.Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      - key: USDC_SAC
+        value: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+      - key: LOCKBOX_ID
+        value: CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY
+      - key: DEPLOY_LEDGER
+        value: "6265635"
+      # The keeper's testnet secret (an XLM-only account that pays sweep fees).
+      - key: KEEPER_SECRET
+        sync: false
+      # Optional: an HTTPS object URL to keep the SQLite history across restarts.
+      - key: INDEXER_BACKUP_URL
+        sync: false
+      - key: INDEXER_BACKUP_AUTHORIZATION
+        sync: false
+
+  - type: web
+    name: lockbox-app
+    runtime: docker
+    repo: https://github.com/linoxbt/Lockbox
+    branch: main
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/web.Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    # Render passes these to the Docker build as build arguments; the web
+    # build bakes them into the bundle and refuses a non-testnet config.
+    envVars:
+      - key: RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      - key: USDC_SAC
+        value: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+      - key: FACTORY_ID
+        value: CA5YFURKR2QQKYV7J35JT3VJPGGNFAL6DSCHMOPM5BYBMOG4VJ4MWA5G
+      - key: LOCKBOX_ID
+        value: CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY
+      - key: DEPLOY_LEDGER
+        value: "6265635"
+      - key: INDEXER_URL
+        value: https://lockbox-api.onrender.com
+      - key: BUSINESS
+        value: GCZX6IDC23HKJUU6KAHVFQZB6CLJHLQMATQQMGHNNPYGA36GYCXJUZGX
+      - key: FINANCIER
+        value: GDLQKOV7E7IG2E34CQFZGWNLHI7PCPDGFSYNBCHFASJBOCHRQDKF7SFL
+      - key: CLIENT
+        value: GCTD42M3ZHLYPT3C73HTODYBHHIMUKP7HFF2KAJMC5FOAC2Z52CCD2AH
