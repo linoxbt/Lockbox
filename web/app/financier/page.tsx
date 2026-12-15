@@ -58,7 +58,7 @@ export default function FinancierPage() {
     <>
       <header className="ph">
         <div>
-          <h1>Financier desk</h1>
+          <h1 data-lines>Financier desk</h1>
           <p>Advance against an acknowledged invoice. From then on every payment into the lockbox repays you first.</p>
         </div>
         <WalletBar role="financier" />

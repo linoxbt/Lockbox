@@ -5,15 +5,16 @@
 // screen whether the lockbox is open or locked to a financier.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Activity } from "./activity.tsx";
-import { Seal } from "./guilloche.tsx";
 import { Icon } from "./icons.tsx";
+import { Logo } from "./logo.tsx";
 import { Addr } from "./ui.tsx";
 import { read, usdc, usdcBalance, type Financing, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
+import { gsap, reducedMotion, useReveal } from "@/lib/motion.tsx";
 
 const L = CONFIG.lockbox;
 
@@ -26,13 +27,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
 export function Brand() {
   return (
-    <Link href="/" className="brand">
-      <Seal size={30} /> <span className="word">Lockbox</span>
+    <Link href="/" className="brand" aria-label="Lockbox home">
+      <Logo size={22} />
     </Link>
   );
 }
 
-/** "Synced 4s ago" from the indexer's last poll; brass when it can't be reached. */
+/** "Synced 4s ago" from the indexer's last poll; amber when it can't be reached. */
 export function SyncChip() {
   const h = usePoll(() => indexer.health(), 5000);
   const at = h.data?.lastPoll?.at ? Date.parse(h.data.lastPoll.at) : null;
@@ -81,6 +82,8 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const st = usePoll(loadLockState, 6000);
   const s = st.data;
   const d = s ? describe(s) : null;
+  const main = useRef<HTMLElement>(null);
+  useEntrance(main, path);
   const tab = (href: string, label: string, extra?: ReactNode) => (
     <Link href={href} className={path.startsWith(href) ? "active" : ""}>{label} {extra}</Link>
   );
@@ -114,7 +117,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           <div className="bal">In the lockbox<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
         </div>
       </div>
-      <main className="page">
+      <main className="page" ref={main}>
         {children}
         <Activity />
       </main>
@@ -122,17 +125,34 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
+/** Each screen arrives the same way: its title rises line by line, then its blocks settle in. */
+function useEntrance(ref: React.RefObject<HTMLElement | null>, key: string) {
+  useReveal(ref, { immediate: true, deps: [key] });
+  useLayoutEffectSafe(() => {
+    const el = ref.current;
+    if (!el || reducedMotion()) return;
+    const blocks = el.querySelectorAll(":scope > *:not(.ph), :scope > .cols > *, .cheque > *");
+    const t = gsap.from(blocks, { y: 30, autoAlpha: 0, duration: 1.1, ease: "power3.out", stagger: 0.07, delay: 0.15, clearProps: "transform,opacity,visibility" });
+    return () => { t.kill(); };
+  }, [key]);
+}
+
 function CheckoutShell({ children }: { children: ReactNode }) {
+  const path = usePathname() ?? "";
+  const main = useRef<HTMLElement>(null);
+  useEntrance(main, path);
   return (
     <>
       <div className="checkout-top">
         <Brand />
         <span className="secure"><Icon.Shield size={15} /> Payment to a Lockbox contract on Stellar testnet</span>
       </div>
-      <main className="checkout">
+      <main className="checkout" ref={main}>
         {children}
         <Activity />
       </main>
     </>
   );
 }
+
+const useLayoutEffectSafe = typeof window === "undefined" ? useEffect : useLayoutEffect;

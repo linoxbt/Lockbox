@@ -463,7 +463,7 @@ Two findings from live runs:
   testnet; the indexer image indexed the full history with the keeper on, and
   the web bundle was scanned for every project secret key (none present).
 
-## D-028 UI redesign: a security-printing identity (Dec 14, replaces D-026)
+## D-028 UI redesign: a security-printing identity (Dec 14, replaces D-026; superseded by D-029)
 
 - **Asked for:** the user rejected the D-026 look ("rubbish frontend") and
   pointed at awwwards.com for a better standard.
@@ -494,3 +494,50 @@ Two findings from live runs:
   with no console errors, and the browser end-to-end test on testnet (35
   steps, PASS; invoices 22 to 24).
 
+## D-029 UI redesign: Moto Finance's motion and graphics system, and a new logo (Dec 15, replaces D-028)
+
+- **Asked for:** take direct inspiration from the chosen reference, with
+  every bit of its graphics and motion; smooth and sleek; and a world-class
+  logo.
+- **Reference: Moto Finance** (moto-card.com; Awwwards Site of the Day and
+  Developer award), the strongest of the D-028 shortlist. Its system was
+  measured from the live site in a browser: Lenis smooth scroll (duration
+  1.6, wheel multiplier 1.25), GSAP ScrollTrigger scrubbed scenes, SplitText
+  line reveals (masked lines, power3.out, about 1 s, 0.09 s stagger),
+  three.js scenes with ACES tone mapping, a near-black ground (#080808) with
+  cool off-white text (#e1e5e5), one grotesk at weight 500 with uppercase
+  display headings, pill buttons, a preloader, and light sections between
+  dark ones.
+- **What Lockbox mirrors, scene by scene,** each about one Lockbox idea and
+  fed by this deployment's real data:
+  preloader (the mark assembling, the live ledger) → hero (a light panel
+  descends onto a plinth, the two halves of the mark close around the coin)
+  → a night globe rising, with chips from the indexer's recent events →
+  a tunnel of the lockbox's real invoices with a metal invoice card that
+  flips from its pay address to "Repaid first. By design." → drifting columns
+  of real payment amounts → the vault: the mark lit amber while a financing
+  is open, with a live ticker → the five steps of an advance → the two desks
+  → questions → footer. The app screens and the pay page use the same tokens,
+  pill controls and entrance motion; the pay page's invoice card tilts under
+  the pointer.
+- **Original assets only.** No Moto code, video, images, logo, copy or name.
+  The globe is generated in the browser from Natural Earth's public-domain
+  110m land outlines (via the world-atlas package) with procedural city
+  lights, because NASA's and Wikimedia's textures were unreachable from the
+  build container and a three.js example texture had an unclear licence.
+- **Logo.** Two L-shaped halves, the business's and the financier's, close
+  into a box around a coin, separated by a thin seam; it also reads as a vault
+  door with its dial. It is drawn from one path function so the SVG mark, the
+  favicon and the extruded 3D mark in the scenes are the same geometry
+  (`web/components/logo.tsx`, `web/components/three/mark3d.ts`).
+- **Type.** Geist and Geist Mono (SIL OFL), self-hosted through fontsource.
+- **Cost and limits.** three.js is loaded only by the front page's scenes
+  (dynamic imports); GSAP and Lenis run on every page. Each WebGL scene
+  renders only while on screen. `prefers-reduced-motion` turns off smooth
+  scroll, the preloader, the hero intro and the text reveals; the 3D scenes
+  still follow the scroll position and keep their slow idle movement.
+  *Unverified:* the frame rate on a low-end phone; screenshots
+  were taken with a software renderer.
+- **Checked:** typecheck, production build, screenshots of every scene at
+  1440×900 and 390×844 with no console errors, and the browser end-to-end
+  test on testnet (35 steps, PASS; invoices 25 to 27).

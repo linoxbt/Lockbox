@@ -74,7 +74,7 @@ export default function BusinessPage() {
     <>
       <header className="ph">
         <div>
-          <h1>Invoices <small>{new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" })}</small></h1>
+          <h1 data-lines>Invoices <small>{new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" })}</small></h1>
           <p>Each invoice has its own payment address. Clients pay it from any Stellar wallet; the money lands in this lockbox.</p>
         </div>
         <WalletBar expect={s?.business} role="business" />

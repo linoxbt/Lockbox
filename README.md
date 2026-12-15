@@ -111,11 +111,12 @@ pnpm web                # http://localhost:3000
 - **`/financier`**: the open request with the pre-advance checklist, Advance, the open financing with its repayment
   trail, Release, the financeable invoices and the financing history.
 
-The look borrows from security printing, the craft behind banknotes and cheques: cobalt ink on cool paper, a
-guilloche rosette generated in code as the lockbox's seal, brass when the lockbox is locked, and a pay page laid out as
-a cheque with a tear-off stub. The front page draws where the next payment goes from live chain data. Type is Archivo
-(its width axis: expanded for headings, condensed for figures) with IBM Plex Mono for addresses, both self-hosted. See
-[D-028](DECISIONS.md).
+The front page follows the motion and graphics system of Moto Finance, an Awwwards Site of the Day: smooth
+scrolling, scroll-scrubbed three.js scenes and line-by-line text reveals, built with original assets only. Each scene
+shows one Lockbox idea using live data: the mark's two halves closing around a coin on a plinth, a globe with the
+lockbox's recent events, a tunnel of its real invoices around a metal invoice card, and the vault lit amber while a
+financing is open. The logo is two L-shaped halves, business and financier, closing into a box around a coin. Type is
+Geist, self-hosted. See [D-029](DECISIONS.md).
 
 Connect Freighter, xBull or Albedo on **testnet**. To act as the demo accounts, import their keys into a test wallet:
 `stellar --config-dir .local/stellar keys secret business` (or `financier`, `client`).

@@ -1,16 +1,18 @@
 "use client";
-// The client's checkout, laid out as a cheque: the invoice on the face, the
-// address to pay on the tear-off stub. The client never sees the back office.
+// The client's checkout: the invoice as a metal card that tilts towards the
+// pointer, its details beneath, and the address to pay on the right. The client
+// never sees the business's back office.
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toStroops, toW } from "@lockbox/core";
-import { GuillocheBand } from "@/components/guilloche.tsx";
+import { Mark } from "@/components/logo.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
+import { gsap, reducedMotion } from "@/lib/motion.tsx";
 import { useWallet } from "@/lib/wallet.tsx";
 
 interface Loaded {
@@ -93,22 +95,26 @@ export default function PayPage() {
       ) : null}
 
       <article className="cheque">
-        <div className="cheque-band"><GuillocheBand height={34} /></div>
         <div className="cheque-body">
-          <div className="cheque-head">
+          <TiltCard>
+            <div className="top">
+              <div>
+                <div className="label">Invoice</div>
+                <div className="cheque-no">No. {params.id}</div>
+              </div>
+              <Pill tone={financingTone(status)}>{status}</Pill>
+            </div>
             <div>
-              <div className="cheque-no">Invoice {params.id}</div>
-              <div className="muted small" style={{ marginTop: 4 }}>
+              <div className="amount">{usdc(inv.amount)}<small>USDC</small></div>
+              <div className="due">
                 Due {longDate(inv.due)} {pastDue && status === "Open" ? <Pill tone="bad">past due</Pill> : null}
               </div>
+              {paid !== null && inv.amount > 0n ? (
+                <div className="bar" style={{ marginTop: 18, position: "relative" }}><span style={{ width: `${Math.min(100, Number((paid * 1000n) / inv.amount) / 10)}%` }} /></div>
+              ) : null}
             </div>
-            <Pill tone={financingTone(status)}>{status}</Pill>
-          </div>
-          <div className="amount">{usdc(inv.amount)}<small>USDC</small></div>
-          {paid !== null && inv.amount > 0n ? (
-            <div className="bar" style={{ marginTop: 10 }}><span style={{ width: `${Math.min(100, Number((paid * 1000n) / inv.amount) / 10)}%` }} /></div>
-          ) : null}
-          <hr />
+          </TiltCard>
+          <div className="cheque-details">
           <dl className="kv">
             <dt>From</dt><dd><Addr value={c.business} /> <span className="muted small">business</span></dd>
             <dt>Billed to</dt><dd><Addr value={inv.debtor} /> {isDebtor ? <Pill tone="good">you</Pill> : null}</dd>
@@ -136,6 +142,7 @@ export default function PayPage() {
             This invoice is paid into a Lockbox contract. If the business has taken an advance on it, your payment repays
             the financier first. Either way, paying this address settles your invoice.
           </p>
+          </div>
         </div>
 
         <aside className="cheque-stub">
@@ -184,5 +191,39 @@ export default function PayPage() {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** The invoice as a physical card: it leans towards the pointer and catches the light. */
+function TiltCard({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const o = outer.current, el = inner.current;
+    if (!o || !el || reducedMotion()) return;
+    const rx = gsap.quickTo(el, "rotationX", { duration: 0.9, ease: "power3.out" });
+    const ry = gsap.quickTo(el, "rotationY", { duration: 0.9, ease: "power3.out" });
+    const move = (e: PointerEvent) => {
+      const r = o.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      ry((x - 0.5) * 12);
+      rx(-(y - 0.5) * 10);
+      el.style.setProperty("--gx", `${x * 100}%`);
+      el.style.setProperty("--gy", `${y * 100}%`);
+    };
+    const leave = () => { rx(0); ry(0); };
+    o.addEventListener("pointermove", move);
+    o.addEventListener("pointerleave", leave);
+    gsap.from(el, { rotationX: 18, y: 40, autoAlpha: 0, duration: 1.4, ease: "expo.out", delay: 0.1 });
+    return () => { o.removeEventListener("pointermove", move); o.removeEventListener("pointerleave", leave); };
+  }, []);
+  return (
+    <div className="invoice-card" ref={outer}>
+      <div className="invoice-card-in" ref={inner}>
+        <span className="glare" aria-hidden />
+        <span className="card-mark" aria-hidden><Mark size={30} /></span>
+        {children}
+      </div>
+    </div>
   );
 }
