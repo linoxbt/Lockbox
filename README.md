@@ -7,8 +7,8 @@ contract, its lockbox, and every invoice gets its own payment address. When a fi
 invoice, the contract itself redirects incoming payments to the financier until the advance and its fee are repaid.
 Nobody has to trust the business to pass the money on.
 
-[Live app](https://lockbox-app-d5e9.onrender.com) · [Protocol reference](https://lockbox-app-d5e9.onrender.com/protocol) ·
-[System status](https://lockbox-app-d5e9.onrender.com/status) · [Design decisions](DECISIONS.md) ·
+[Live app](https://lockbox-app-production.up.railway.app) · [Protocol reference](https://lockbox-app-production.up.railway.app/protocol) ·
+[System status](https://lockbox-app-production.up.railway.app/status) · [Design decisions](DECISIONS.md) ·
 [Deployments](DEPLOYMENTS.md)
 
 > Stellar testnet only. Built for Stellar Hacks: Full Orbit. Not audited.
@@ -216,18 +216,20 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 | USDC (Circle testnet, Stellar Asset Contract) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Lockbox wasm hash | `c5fe2c85551306ee817fee30c3a71e6215006bc50c8a058e57d660788d7871f6` |
 
-**Hosted services** (Render, auto-deployed from `main`):
+**Hosted services** (Railway redeploys on every push to `main`; the Netlify mirror is deployed by upload):
 
-| Service | URL |
-|---|---|
-| Web app | https://lockbox-app-d5e9.onrender.com |
-| Indexer, keeper and API | https://lockbox-api.onrender.com/health |
+| Service | Host | URL |
+|---|---|---|
+| Web app | Railway | https://lockbox-app-production.up.railway.app |
+| Web app (mirror) | Netlify | https://lockbox-stellar.netlify.app |
+| Indexer, keeper and API | Railway | https://lockbox-api-production.up.railway.app/health |
 
-Both run on Render's free plan from `deploy/*.Dockerfile`: after about 15 idle minutes they sleep, and the first
-request takes about a minute while they wake. The free plan has no disk, so the indexer rebuilds its history from
-the chain on each start; set `INDEXER_BACKUP_URL` to keep it across restarts ([D-037](DECISIONS.md)). If the
-indexer's history is incomplete, the checklist's indexer check fails rather than passing ([D-034](DECISIONS.md)).
-`render.yaml` describes both services. See [D-027](DECISIONS.md), [D-038](DECISIONS.md) and [D-041](DECISIONS.md).
+Railway builds both services from `deploy/*.Dockerfile`. The indexer keeps its SQLite history on a persistent
+Railway volume mounted at `/data`, so a restart resumes where it left off instead of re-reading the chain. Netlify
+builds the same web app with its Next.js runtime from [`netlify.toml`](netlify.toml); its free plan injects a
+comment into each page's `<head>`, which React reports as a hydration warning before re-rendering the page, so the
+Railway URL is the primary one. If the indexer's history is ever incomplete, the checklist's indexer check fails
+rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the move from Render.
 
 ## Getting started
 
@@ -429,7 +431,7 @@ AGENTS.md             contributor guide: toolchain, commands, rules
 | Chain access | @stellar/stellar-sdk 17.4.0, Stellar RPC |
 | Indexer | Node.js 22, `node:sqlite` |
 | Web | Next.js 16.5, Stellar Wallets Kit 2.8, three.js, GSAP, Lenis, Geist |
-| Hosting | Render (Docker) |
+| Hosting | Railway (Docker, persistent volume), Netlify (Next.js runtime) |
 
 ## License
 

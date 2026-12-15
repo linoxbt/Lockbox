@@ -176,7 +176,7 @@ Secrets are never written here; they stay in \`.local/stellar\` and \`.env\` (bo
 | Financier | \`$FINANCIER\` |
 | Client (payer) | \`$CLIENT\` |
 | Keeper (pays sweep fees, XLM only) | \`$KEEPER\` |
-$(if st keys address keeper-hosted >/dev/null 2>&1; then echo "| Hosted keeper (Render, XLM only) | \`$(st keys address keeper-hosted)\` |"; fi)
+$(if st keys address keeper-hosted >/dev/null 2>&1; then echo "| Hosted keeper (Railway, XLM only) | \`$(st keys address keeper-hosted)\` |"; fi)
 
 ## Deploy transactions
 

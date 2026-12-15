@@ -897,3 +897,44 @@ A second review, by reviewers given only the code, found these:
 - **Unverified:** the held/claim path on testnet itself. It needs a financier
   without a USDC trustline, which the demo accounts don't have; it is covered
   by the unit tests against the real Stellar Asset Contract in the test host.
+
+## D-042 Hosting moves to Railway and Netlify; live end-to-end run (Dec 15)
+
+- **Why:** the Render account was suspended, taking all four Render services
+  offline (each answered "This service has been suspended by its owner").
+- **Railway** (project `lockbox`, built from `main`):
+  - `lockbox-api` → https://lockbox-api-production.up.railway.app, from
+    `deploy/indexer.Dockerfile`, health check `/ready`. The SQLite history
+    lives on a **persistent volume at `/data`**, which closes the "no durable
+    hosted storage" gap of D-027/D-037. `RAILWAY_RUN_UID=0` lets the
+    container write to the root-owned volume. The keeper signs with the same
+    XLM-only `keeper-hosted` account; its secret is set only in Railway.
+  - `lockbox-app` → https://lockbox-app-production.up.railway.app, from
+    `deploy/web.Dockerfile` (build args from the service variables). Primary
+    URL.
+- **Netlify** (site `lockbox-stellar`) → https://lockbox-stellar.netlify.app,
+  built by Netlify's Next.js runtime from the root `netlify.toml` (public
+  values only; the runtime plugin is named explicitly because `next` isn't a
+  root dependency). Uploaded from a clean clone: the upload tool zips every
+  dotfile except `.env`, so running it in a working copy would have sent
+  `.local/stellar`. **Known issue:** the free plan injects an HTML comment into
+  `<head>`; React logs hydration error #418 and re-renders the page in the
+  browser. Pages work and show live data; Railway's web app has no such error.
+- **Verified live (testnet):** `pnpm demo` with `INDEXER_URL` set to the
+  Railway API and no local indexer: 12 transactions, 5 live rejections, and
+  the sweep signed by `keeper-hosted` (tx `334bbada…`). The 35-step browser
+  test against the Railway API: PASS. Every page of both hosted web apps
+  loads with live data.
+- **Verified live (testnet), closing D-041's open item:** the held/claim path.
+  A fresh financier advanced its whole 1 USDC, removed its USDC trustline, and
+  the client paid: the keeper's sweep succeeded, held 1.1 USDC for the
+  financier and closed the financing; the business withdrew its free 0.9 USDC
+  but not more (InvalidAmount); after restoring the trustline the financier
+  claimed the 1.1 USDC (tx `760ac6b2…`); a claim with nothing held fails with
+  NothingHeld.
+- **Found and fixed in the live run:** opening a brand-new invoice's pay link
+  before the indexer has seen it showed the hard "can't check what's been
+  paid" warning for a few seconds. Pay stays disabled exactly as before, but
+  the page now says the payment history is catching up (D-040 unchanged).
+- **Unverified:** signing with a real wallet extension. Loading Freighter
+  into the headless test browser was blocked in this environment.

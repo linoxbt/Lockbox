@@ -37,10 +37,13 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `carg
 
 ## Hosting
 
-`render.yaml` describes the two Render services (`lockbox-api`: indexer, keeper and API; `lockbox-app`: the web app),
-built from `deploy/*.Dockerfile` on every push to `main`. The hosted indexer has no disk: set `INDEXER_BACKUP_URL` and
-`INDEXER_BACKUP_AUTHORIZATION` (an object-store URL that takes GET and PUT) so its SQLite history survives restarts
-(D-037). Secrets are set in the Render dashboard, never in `render.yaml`.
+Railway project `lockbox` holds two services built from `deploy/*.Dockerfile` on every push to `main`:
+`lockbox-api` (indexer, keeper and API; SQLite on a persistent volume at `/data`) and `lockbox-app` (the web app).
+Netlify site `lockbox-stellar` builds the same web app from `netlify.toml` (public values only); it is deployed by
+uploading a clean clone, never a working copy (the upload includes dotfiles such as `.local/`). Secrets (the
+keeper's key) are set in the Railway dashboard, never in a committed file. `render.yaml` is kept for reference: the
+Render account is suspended (D-042). `INDEXER_BACKUP_URL` / `INDEXER_BACKUP_AUTHORIZATION` (D-037) are only needed on a
+host without a disk.
 
 ## Layout
 

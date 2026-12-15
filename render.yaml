@@ -1,3 +1,6 @@
+# Render blueprint, kept for reference: the Render account is suspended and the
+# services now run on Railway and Netlify (D-042).
+#
 # Render blueprint for the hosted testnet deployment (D-038). Values are
 # public ids from DEPLOYMENTS.md; secrets are entered in the dashboard
 # (sync: false) and never committed.

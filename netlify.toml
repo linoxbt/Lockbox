@@ -1,0 +1,28 @@
+# Netlify build for the web app (D-042). Netlify's Next.js runtime serves it.
+# Every value here is public (DEPLOYMENTS.md); the web build bakes them into
+# the bundle and refuses a non-testnet config (web/next.config.ts). No secret
+# belongs in this file: the web app never needs one.
+# The repo is a pnpm workspace: Netlify installs at the root (pnpm-lock.yaml)
+# and builds the web package from there.
+[build]
+  command = "pnpm --filter @lockbox/web build"
+  publish = "web/.next"
+
+# Next.js isn't a root dependency, so Netlify can't detect the framework on
+# its own: name its Next.js runtime explicitly (unpinned, as Netlify advises).
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[build.environment]
+  NODE_VERSION = "22.23.0"
+  RPC_URL = "https://soroban-testnet.stellar.org"
+  NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"
+  USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  FACTORY_ID = "CC7A7W2GUWEAYVXZ3LEX45KDDBBLPLY33SHBAYVTNJTSOTNJWG74VGU5"
+  LOCKBOX_ID = "CCNEVGT45O4MN6RLIONUSM3HKISQPQLGYDXYAZX4T3HG4CCJPNDB3Z3T"
+  DEPLOY_LEDGER = "6265933"
+  INDEXER_URL = "https://lockbox-api-production.up.railway.app"
+  BUSINESS = "GCZX6IDC23HKJUU6KAHVFQZB6CLJHLQMATQQMGHNNPYGA36GYCXJUZGX"
+  FINANCIER = "GDLQKOV7E7IG2E34CQFZGWNLHI7PCPDGFSYNBCHFASJBOCHRQDKF7SFL"
+  CLIENT = "GCTD42M3ZHLYPT3C73HTODYBHHIMUKP7HFF2KAJMC5FOAC2Z52CCD2AH"
+  NEXT_PUBLIC_TEST_WALLET = "0"
