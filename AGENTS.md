@@ -32,6 +32,16 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `pnpm demo` | the scripted testnet demo |
 | `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm web` and `pnpm indexer` running |
 
+CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `cargo fmt`, the wasm build through a pinned
+`stellar` CLI, clippy, every Rust test, typecheck, `test:js` and a production web build. Keep it green.
+
+## Hosting
+
+`render.yaml` describes the two Render services (`lockbox-api`: indexer, keeper and API; `lockbox-app`: the web app),
+built from `deploy/*.Dockerfile` on every push to `main`. The hosted indexer has no disk: set `INDEXER_BACKUP_URL` and
+`INDEXER_BACKUP_AUTHORIZATION` (an object-store URL that takes GET and PUT) so its SQLite history survives restarts
+(D-037). Secrets are set in the Render dashboard, never in `render.yaml`.
+
 ## Layout
 
 - `contracts/lockbox`: the contract. `src/lib.rs` (entry points), `types.rs`, `storage.rs`, `error.rs` (codes are stable:
