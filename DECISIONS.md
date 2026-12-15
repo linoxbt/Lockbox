@@ -541,3 +541,41 @@ Two findings from live runs:
 - **Checked:** typecheck, production build, screenshots of every scene at
   1440×900 and 390×844 with no console errors, and the browser end-to-end
   test on testnet (35 steps, PASS; invoices 25 to 27).
+
+## D-030 More app pages: overview, invoice detail, activity, verify, protocol, status (Dec 15)
+
+- **Asked for:** more pages; the app read as one screen plus the landing page.
+- **Added, all inside the shared app frame and nav:**
+  - `/overview`: totals (invoiced, collected, advanced, repaid), four charts
+    (USDC received over time, owed against repaid per financing, invoices by
+    financing state, invoices by payment status), the latest activity, the
+    current lock state and the full financing history.
+  - `/invoices/<id>`: one invoice's card, a merged timeline of its contract
+    events and payments, the pay address and QR code, details and financing.
+    Linked from every row of the business ledger.
+  - `/activity`: the lockbox's whole history (contract events and USDC
+    payments) with filters by kind, search by invoice, address or tx hash, and
+    a warning when the indexer holds payments it could not attribute.
+  - `/verify`: paste a pay link, a W invoice address, a lockbox or a business
+    account; it checks factory origin, the USDC contract, that the factory
+    lists the lockbox for its business, and that the invoice exists and is not
+    cancelled. The pay page's "Verify" badge opens it pre-filled.
+  - `/protocol`: the rules both contracts enforce: lifecycle diagram, roles,
+    every entry point with who signs and the errors in check order, all error
+    codes, events, the pre-advance checklist and this deployment's IDs.
+  - `/status`: live checks of Stellar RPC (latest ledger, retention window,
+    latency), the indexer (lag behind RPC, last poll, history gaps), the
+    keeper and the contracts (factory origin, token, lockbox wasm hash). The
+    sync chip in the header links here.
+- **Charts:** two series colours (#338ced, #e76624) checked with the dataviz
+  palette validator against the dark surface #0d0f10 (all checks pass); one
+  axis per chart, a hover tooltip on every mark and a table view on every chart.
+- **Everything is derived, nothing new is stored.** The pages read the
+  contracts through RPC simulation and the existing indexer API; no contract,
+  indexer or API change.
+- **Checked:** typecheck, production build, screenshots of every new page at
+  1440 and 390 wide with no horizontal overflow, and the browser end-to-end
+  test on testnet (35 steps, PASS; invoices 28 to 30).
+  *Unverified:* the hosted indexer runs without a disk (D-027), so after a
+  restart its keeper history is empty and `/status` shows no past sweeps
+  until the next one.

@@ -3,16 +3,15 @@
 // pointer, its details beneath, and the address to pay on the right. The client
 // never sees the business's back office.
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { toStroops, toW } from "@lockbox/core";
-import { Mark } from "@/components/logo.tsx";
+import { TiltCard } from "@/components/invoice-card.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
-import { gsap, reducedMotion } from "@/lib/motion.tsx";
 import { useWallet } from "@/lib/wallet.tsx";
 
 interface Loaded {
@@ -195,35 +194,3 @@ export default function PayPage() {
 }
 
 /** The invoice as a physical card: it leans towards the pointer and catches the light. */
-function TiltCard({ children }: { children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const o = outer.current, el = inner.current;
-    if (!o || !el || reducedMotion()) return;
-    const rx = gsap.quickTo(el, "rotationX", { duration: 0.9, ease: "power3.out" });
-    const ry = gsap.quickTo(el, "rotationY", { duration: 0.9, ease: "power3.out" });
-    const move = (e: PointerEvent) => {
-      const r = o.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      ry((x - 0.5) * 12);
-      rx(-(y - 0.5) * 10);
-      el.style.setProperty("--gx", `${x * 100}%`);
-      el.style.setProperty("--gy", `${y * 100}%`);
-    };
-    const leave = () => { rx(0); ry(0); };
-    o.addEventListener("pointermove", move);
-    o.addEventListener("pointerleave", leave);
-    gsap.from(el, { rotationX: 18, y: 40, autoAlpha: 0, duration: 1.4, ease: "expo.out", delay: 0.1 });
-    return () => { o.removeEventListener("pointermove", move); o.removeEventListener("pointerleave", leave); };
-  }, []);
-  return (
-    <div className="invoice-card" ref={outer}>
-      <div className="invoice-card-in" ref={inner}>
-        <span className="glare" aria-hidden />
-        <span className="card-mark" aria-hidden><Mark size={30} /></span>
-        {children}
-      </div>
-    </div>
-  );
-}

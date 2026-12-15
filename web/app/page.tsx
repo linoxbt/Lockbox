@@ -85,9 +85,11 @@ export default function Home() {
       <header className={`m-nav${entered ? " in" : ""}`}>
         <Link href="/" aria-label="Lockbox home"><Logo size={22} /></Link>
         <nav>
-          <Link href="/business">Business desk</Link>
-          <Link href="/financier">Financier desk</Link>
-          <a href="#faq">Questions</a>
+          <Link href="/overview">Overview</Link>
+          <Link href="/business">Business</Link>
+          <Link href="/financier">Financier</Link>
+          <Link href="/verify">Verify a link</Link>
+          <Link href="/protocol">Protocol</Link>
         </nav>
         <Link className="cta cta-dark" href="/business">Open the app</Link>
       </header>
@@ -222,7 +224,8 @@ export default function Home() {
             <Link className="cta cta-light" href="/business" data-rise>Open the app</Link>
           </div>
           <div className="m-foot-cols">
-            <div><span>App</span><Link href="/business">Business desk</Link><Link href="/financier">Financier desk</Link><a href="#how">How it works</a></div>
+            <div><span>App</span><Link href="/overview">Overview</Link><Link href="/business">Business desk</Link><Link href="/financier">Financier desk</Link><Link href="/activity">Activity</Link></div>
+            <div><span>Trust</span><Link href="/verify">Verify a link</Link><Link href="/protocol">Protocol</Link><Link href="/status">Status</Link><a href="#how">How it works</a></div>
             <div><span>Contracts</span>
               <a href={explorerContract(L)} target="_blank" rel="noreferrer">Lockbox</a>
               <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
