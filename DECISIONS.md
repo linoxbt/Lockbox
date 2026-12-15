@@ -812,3 +812,88 @@ Two findings from live runs:
   they were left as they are for the owner to delete.
 - **Unverified:** no backup bucket is configured on the hosted indexer yet,
   so it still rebuilds its history on restart (D-037).
+
+## D-039 A financier can't hold the business hostage: refused payouts are held (Dec 15)
+
+- **Finding (final review, High, proved with a test):** while a financing was
+  open, every outflow went to the financier. A financier who removed its USDC
+  trustline, hit its trustline limit, merged its account or was frozen made
+  `sweep` and `repay` fail with TransferFailed. `withdraw` stayed locked and
+  only the financier's own `release` could close the financing, so it could
+  demand payment off-chain, or restore its account later and collect. D-015
+  and D-033 had called this an accepted risk; it is now fixed in the contract.
+- **Fix:** every payout to the financier goes through one helper. If USDC
+  refuses it, the amount stays in the lockbox, recorded as held for that
+  financier (`Held(financier)` and `HeldTotal`), and still counts as repaid.
+  `repay` now moves the business's money into the lockbox first and pays it
+  on through the same helper, so the business can always close a financing.
+  `withdraw` is limited to the balance minus `HeldTotal`. The financier
+  collects with `claim(financier)`; if USDC still refuses, the claim fails and
+  the funds stay held. New error **16 NothingHeld**, new events `held` and
+  `claimed`, new views `held(financier)` and `held_total()`. Codes 1-15 and
+  the existing events are unchanged.
+- `release` no longer needs the "tolerant sweep" of D-033: a sweep can't fail
+  on the financier's account any more.
+- **Changed for clients of the contract:** `repay` now asks the business to
+  authorize a USDC transfer to the lockbox, not to the financier. The web app
+  checks for exactly that.
+- The indexer counts `repay`'s inflow (no invoice id, same transaction as a
+  `repaid` event) as a repayment, not as an unattributed client payment.
+- **Tests:** `a_financier_refusing_usdc_cannot_hold_the_business_hostage`,
+  `a_frozen_financier_can_still_release_and_its_balance_is_held`,
+  `only_the_financier_can_claim_what_is_held_for_it`.
+
+## D-040 Final review: fail-closed fixes outside the contract (Dec 15)
+
+A second review, by reviewers given only the code, found these:
+
+- **Checklist (High):** a debtor's payment to another invoice counted as
+  "explained" if that invoice named the same debtor. The business can create
+  invoices naming anyone, so it could make money paid for the financed
+  invoice disappear into a dummy one, or create the dummy after the payment.
+  Now a payment is explained only by an invoice the debtor acknowledged that
+  existed when the payment landed. The RPC path reads creation ledgers from
+  `invoice_created` events in the same scan; the indexer now returns
+  `createdLedger` for every invoice.
+- **Checklist (Medium):** indexer lists are paged to the end using
+  `X-Total-Count`, and the check fails rather than use a truncated list. The
+  indexer must also follow the configured USDC contract.
+- **Pay page (High):** the double-payment guard re-enabled Pay after 90 s on a
+  timer and trusted stale payment history. Now Pay is offered only while the
+  history is provably current (the indexer follows this lockbox, is ready, has
+  no gap, is within 12 ledgers of the network, has seen the invoice, and the
+  latest poll succeeded). A signed payment is remembered in localStorage and
+  keeps Pay off until the history shows it; it's only forgotten if the
+  transaction certainly failed, or ten minutes later with a current history
+  that still doesn't show it (transactions expire after two minutes).
+- **Unknown outcomes (Medium):** if submitting a signed transaction throws, it
+  may already be on the network, so it is reported as pending with its own
+  hash instead of as a failure. `send` tells callers which case happened.
+- **Overpayment cap (Medium):** a payment can never exceed the invoice amount.
+- **Business identity (Medium):** the factory proves the code and the token,
+  not who deployed the lockbox. "Verified by the Lockbox factory" and "Safe to
+  pay" are reworded, and the pay page and `/verify` tell the client to check
+  the business account.
+- **Indexer (Medium):** readiness no longer waits for the keeper or for looking
+  up unknown invoice ids, which are capped at 20 per tick and retried instead
+  of failing the tick. A backup that belongs to another lockbox or token is
+  never overwritten (backups switch off until a new object is configured). A
+  restored file must pass `PRAGMA integrity_check`, and an HTTP 400 is "no
+  backup" only if its body says "not found". The backup object must be private.
+- **Kept as Low:** requests have no expiry; no Content-Security-Policy (the
+  wallet kit is untested under one); simulation fees are not capped by the
+  app (the wallet shows them); a third party's payments to another invoice
+  aren't counted when judging whether the debtor overpaid it.
+
+## D-041 Testnet redeployment for D-039 (Dec 15)
+
+- Factory `CC7A7W2GUWEAYVXZ3LEX45KDDBBLPLY33SHBAYVTNJTSOTNJWG74VGU5`, lockbox
+  `CCNEVGT45O4MN6RLIONUSM3HKISQPQLGYDXYAZX4T3HG4CCJPNDB3Z3T`, deploy ledger
+  6265933, lockbox wasm `c5fe2c85…7871f6`. The D-038 deployment is unused.
+- **Verified:** `pnpm demo` (12 transactions, 5 live rejections; `repay` now
+  goes business → lockbox → financier) and `pnpm test:web` (35 steps, PASS).
+  With the indexer stopped, the pay page showed the history as unknown and
+  kept Pay disabled.
+- **Unverified:** the held/claim path on testnet itself. It needs a financier
+  without a USDC trustline, which the demo accounts don't have; it is covered
+  by the unit tests against the real Stellar Asset Contract in the test host.

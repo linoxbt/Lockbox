@@ -152,13 +152,14 @@ into a box around a coin. Reduced-motion settings are respected. See [D-029](DEC
 | `request_advance(id, financier, principal, fee)` | Business | Proposes terms to one financier and locks withdrawals. |
 | `revoke_request()` | Business | Withdraws the open request and unlocks withdrawals. |
 | `advance(id, principal, fee, seq)` | Named financier | Accepts the request, repeating its terms and request number, and pays the principal to the business. |
-| `sweep()` | Anyone | Pays the lockbox balance to the financier, up to what is owed. Returns what it paid. |
-| `repay(amount)` | Business | Sweeps first, then pays the financier from the business's own wallet. |
-| `release()` | Financier | Tries a sweep first, then closes the financing even if the token refuses it: Settled if nothing is owed, Released otherwise. |
-| `withdraw(to, amount)` | Business | The only way money leaves to the business. Locked while a request or financing is open. |
+| `sweep()` | Anyone | Pays the lockbox balance to the financier, up to what is owed. Returns what it paid. If USDC refuses the payout, the amount is held for the financier instead and still counts as repaid. |
+| `repay(amount)` | Business | Sweeps first, then moves up to what is owed from the business's wallet into the lockbox and on to the financier (or holds it for them). The business can always close a financing this way. |
+| `release()` | Financier | Sweeps first, then closes the financing: Settled if nothing is owed, Released otherwise. |
+| `withdraw(to, amount)` | Business | The only way money leaves to the business. Locked while a request or financing is open; never touches USDC held for a financier. |
+| `claim(financier)` | That financier | Collects the USDC held for it after USDC refused a payout (a missing trustline or a frozen account). |
 | `extend(id)` | Anyone | Extends the storage lifetime of an invoice and the lockbox. |
 
-Read-only views: `get_invoice`, `get_active`, `get_request`, `owed`, `business`, `usdc`, `max_advance_bps`, `next_id`.
+Read-only views: `get_invoice`, `get_active`, `get_request`, `owed`, `held(financier)`, `held_total`, `business`, `usdc`, `max_advance_bps`, `next_id`.
 
 ### Factory
 
@@ -173,21 +174,22 @@ by a test.
 
 | Code | Name | Raised when | Test |
 |---|---|---|---|
-| 1 | NotFound | The invoice id was never issued. | [`request_advance_not_found`](contracts/lockbox/src/test/financing.rs#L121) |
-| 2 | NotOpen | The invoice is financed, settled, released or cancelled. | [`request_advance_not_open`](contracts/lockbox/src/test/financing.rs#L136) |
-| 3 | NotAcknowledged | A request or advance comes before the debtor acknowledged. | [`request_advance_not_acknowledged_beats_past_due`](contracts/lockbox/src/test/financing.rs#L144) |
-| 4 | AlreadyFinanced | The invoice was financed once already; an invoice is never financed twice. | [`request_advance_already_financed_beats_not_open`](contracts/lockbox/src/test/financing.rs#L127) |
-| 5 | FinancingOpen | A withdrawal or new request while a financing is open. | [`request_advance_financing_open`](contracts/lockbox/src/test/financing.rs#L165) |
-| 6 | AdvanceTooLarge | The principal exceeds the lockbox's cap as a share of the invoice, or principal plus fee exceeds the invoice. | [`request_advance_too_large`](contracts/lockbox/src/test/financing.rs#L193) |
-| 7 | InvalidAmount | A non-positive amount, a negative fee, an overflowing sum, or a withdrawal above the balance. | [`request_advance_invalid_amounts`](contracts/lockbox/src/test/financing.rs#L181) |
-| 8 | NoActiveFinancing | A repay or release with nothing open. | [`repay_without_financing`](contracts/lockbox/src/test/financing.rs#L504) |
-| 9 | NoRequest | An advance or revoke with no open request. | [`revoke_request_without_request`](contracts/lockbox/src/test/financing.rs#L222) |
-| 10 | RequestMismatch | The advance's id, principal, fee or request number differ from the open request. | [`advance_request_mismatch`](contracts/lockbox/src/test/financing.rs#L350) |
-| 11 | PastDue | The due date has passed, or is not in the future when creating. | [`request_advance_past_due_at_and_after_due`](contracts/lockbox/src/test/financing.rs#L153) |
-| 12 | RequestPending | A withdrawal, second request, or cancellation of the requested invoice while a request is open. | [`request_advance_request_pending`](contracts/lockbox/src/test/financing.rs#L173) |
-| 13 | InvalidFinancier | The named financier is the business, the lockbox, or the invoice's own debtor. | [`request_advance_rejects_business_or_lockbox_as_financier`](contracts/lockbox/src/test/financing.rs#L203), [`request_advance_rejects_the_debtor_as_financier`](contracts/lockbox/src/test/hardening.rs#L114) |
-| 14 | InvalidDebtor | An invoice names the business or the lockbox as its debtor. | [`create_invoice_rejects_the_business_or_lockbox_as_debtor`](contracts/lockbox/src/test/hardening.rs#L101) |
-| 15 | TransferFailed | The USDC token refused a transfer (balance, trustline, frozen account). | [`token_refusals_surface_as_transfer_failed`](contracts/lockbox/src/test/hardening.rs#L247) |
+| 1 | NotFound | The invoice id was never issued. | [`request_advance_not_found`](contracts/lockbox/src/test/financing.rs#L126) |
+| 2 | NotOpen | The invoice is financed, settled, released or cancelled. | [`request_advance_not_open`](contracts/lockbox/src/test/financing.rs#L141) |
+| 3 | NotAcknowledged | A request or advance comes before the debtor acknowledged. | [`request_advance_not_acknowledged_beats_past_due`](contracts/lockbox/src/test/financing.rs#L149) |
+| 4 | AlreadyFinanced | The invoice was financed once already; an invoice is never financed twice. | [`request_advance_already_financed_beats_not_open`](contracts/lockbox/src/test/financing.rs#L132) |
+| 5 | FinancingOpen | A withdrawal or new request while a financing is open. | [`request_advance_financing_open`](contracts/lockbox/src/test/financing.rs#L170) |
+| 6 | AdvanceTooLarge | The principal exceeds the lockbox's cap as a share of the invoice, or principal plus fee exceeds the invoice. | [`request_advance_too_large`](contracts/lockbox/src/test/financing.rs#L198) |
+| 7 | InvalidAmount | A non-positive amount, a negative fee, an overflowing sum, or a withdrawal above the balance. | [`request_advance_invalid_amounts`](contracts/lockbox/src/test/financing.rs#L186) |
+| 8 | NoActiveFinancing | A repay or release with nothing open. | [`repay_without_financing`](contracts/lockbox/src/test/financing.rs#L512) |
+| 9 | NoRequest | An advance or revoke with no open request. | [`revoke_request_without_request`](contracts/lockbox/src/test/financing.rs#L227) |
+| 10 | RequestMismatch | The advance's id, principal, fee or request number differ from the open request. | [`advance_request_mismatch`](contracts/lockbox/src/test/financing.rs#L356) |
+| 11 | PastDue | The due date has passed, or is not in the future when creating. | [`request_advance_past_due_at_and_after_due`](contracts/lockbox/src/test/financing.rs#L158) |
+| 12 | RequestPending | A withdrawal, second request, or cancellation of the requested invoice while a request is open. | [`request_advance_request_pending`](contracts/lockbox/src/test/financing.rs#L178) |
+| 13 | InvalidFinancier | The named financier is the business, the lockbox, or the invoice's own debtor. | [`request_advance_rejects_business_or_lockbox_as_financier`](contracts/lockbox/src/test/financing.rs#L208), [`request_advance_rejects_the_debtor_as_financier`](contracts/lockbox/src/test/hardening.rs#L117) |
+| 14 | InvalidDebtor | An invoice names the business or the lockbox as its debtor. | [`create_invoice_rejects_the_business_or_lockbox_as_debtor`](contracts/lockbox/src/test/hardening.rs#L104) |
+| 15 | TransferFailed | The USDC token refused a transfer the caller depends on (the business's repay or the financier's advance or claim). Payouts to the financier never raise it: they are held instead. | [`token_refusals_surface_as_transfer_failed`](contracts/lockbox/src/test/hardening.rs#L304) |
+| 16 | NothingHeld | `claim` by a financier with nothing held for it. | [`only_the_financier_can_claim_what_is_held_for_it`](contracts/lockbox/src/test/hardening.rs#L231) |
 
 Factory: **1** `AlreadyDeployed`, the business already has a lockbox ([test](contracts/factory/src/test.rs#L57));
 **2** `InvalidMaxAdvance`, the cap is above 10,000 basis points ([test](contracts/factory/src/test.rs#L116)).
@@ -198,8 +200,9 @@ actions and names the wallet that is needed.
 ### Events
 
 `invoice_created`, `acknowledged`, `invoice_cancelled`, `advance_requested` (with the request number `seq`), `request_revoked` (seq), `advanced`,
-`swept` (paid, repaid, owed), `repaid` (amount, repaid, owed), `settled`, `released` (repaid, unpaid) and `withdrawn` (to, amount).
-Invoice events carry the invoice id as their second topic; `withdrawn` carries the recipient. Payments themselves are USDC transfer events from the token contract,
+`swept` (paid, repaid, owed), `repaid` (amount, repaid, owed), `settled`, `released` (repaid, unpaid), `withdrawn` (to, amount),
+`held` (amount, held) and `claimed` (amount). Invoice events carry the invoice id as their second topic; `withdrawn` carries the
+recipient, `held` and `claimed` the financier. Payments themselves are USDC transfer events from the token contract,
 with the invoice id in the muxed destination.
 
 ## Deployments
@@ -208,10 +211,10 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 
 | Contract | ID |
 |---|---|
-| LockboxFactory | [`CA5YFURKR2QQKYV7J35JT3VJPGGNFAL6DSCHMOPM5BYBMOG4VJ4MWA5G`](https://stellar.expert/explorer/testnet/contract/CA5YFURKR2QQKYV7J35JT3VJPGGNFAL6DSCHMOPM5BYBMOG4VJ4MWA5G) |
-| Lockbox (demo business) | [`CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY`](https://stellar.expert/explorer/testnet/contract/CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY) |
+| LockboxFactory | [`CC7A7W2GUWEAYVXZ3LEX45KDDBBLPLY33SHBAYVTNJTSOTNJWG74VGU5`](https://stellar.expert/explorer/testnet/contract/CC7A7W2GUWEAYVXZ3LEX45KDDBBLPLY33SHBAYVTNJTSOTNJWG74VGU5) |
+| Lockbox (demo business) | [`CCNEVGT45O4MN6RLIONUSM3HKISQPQLGYDXYAZX4T3HG4CCJPNDB3Z3T`](https://stellar.expert/explorer/testnet/contract/CCNEVGT45O4MN6RLIONUSM3HKISQPQLGYDXYAZX4T3HG4CCJPNDB3Z3T) |
 | USDC (Circle testnet, Stellar Asset Contract) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
-| Lockbox wasm hash | `9999b3e4c70d658699a8a542738ee069cdeea86cc5833d0640f10ea096245023` |
+| Lockbox wasm hash | `c5fe2c85551306ee817fee30c3a71e6215006bc50c8a058e57d660788d7871f6` |
 
 **Hosted services** (Render, auto-deployed from `main`):
 
@@ -224,7 +227,7 @@ Both run on Render's free plan from `deploy/*.Dockerfile`: after about 15 idle m
 request takes about a minute while they wake. The free plan has no disk, so the indexer rebuilds its history from
 the chain on each start; set `INDEXER_BACKUP_URL` to keep it across restarts ([D-037](DECISIONS.md)). If the
 indexer's history is incomplete, the checklist's indexer check fails rather than passing ([D-034](DECISIONS.md)).
-`render.yaml` describes both services. See [D-027](DECISIONS.md) and [D-038](DECISIONS.md).
+`render.yaml` describes both services. See [D-027](DECISIONS.md), [D-038](DECISIONS.md) and [D-041](DECISIONS.md).
 
 ## Getting started
 
@@ -299,39 +302,39 @@ contract's error code instead of a hash.
 
 | # | Step | Signed by | Tx |
 |---|---|---|---|
-| 1 | `create_invoice(10 USDC)` → id 1 | business | [`4e01d4edd3a8…`](https://stellar.expert/explorer/testnet/tx/4e01d4edd3a846ac0f7b02ac4e5b0243e0962bcef902a44bff2879e17631d860) |
-| | Invoice 1 payment address | | `WBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFEAAAAAAAAAAAAFPAC` |
-| 2 | `acknowledge(1)` | client | [`2106b093b841…`](https://stellar.expert/explorer/testnet/tx/2106b093b841038458c804cd127fface158aefa6f3edd1387d518e3b22ec0cc2) |
-| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`58471f3effa8…`](https://stellar.expert/explorer/testnet/tx/58471f3effa858e3c5fd59d35c313034aefc994c93769684c4709c25984199ae) |
+| 1 | `create_invoice(10 USDC)` → id 1 | business | [`1e5a6ebd2cea…`](https://stellar.expert/explorer/testnet/tx/1e5a6ebd2ceafbbee7fe01f5b3bcc48504799fb9287eb0188a4474b1e0338716) |
+| | Invoice 1 payment address | | `WCNEVGT45O4MN6RLIONUSM3HKISQPQLGYDXYAZX4T3HG4CCJPNDB2AAAAAAAAAAAAFIPY` |
+| 2 | `acknowledge(1)` | client | [`0196b7c0bab6…`](https://stellar.expert/explorer/testnet/tx/0196b7c0bab69224cba08ed2e7528407f942e85cb03f31cd22de7eb6b78b1566) |
+| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`4aa44f3fb524…`](https://stellar.expert/explorer/testnet/tx/4aa44f3fb524764b48b31b9f351a443b7efc5a2844059da05aaa320b3dd7acd5) |
 | – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending |
 | – | Pre-advance checklist | financier | all green |
-| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`e7237e74a59d…`](https://stellar.expert/explorer/testnet/tx/e7237e74a59d00130704c1df22d80a09b5f266e71d91836535416645f1b1ee7b) |
-| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`e35da9c097b0…`](https://stellar.expert/explorer/testnet/tx/e35da9c097b0807749c65815a874bef023e3b83c2ad19e1ceae1328d08ca9f7c) |
-| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`313bf3cadb2a…`](https://stellar.expert/explorer/testnet/tx/313bf3cadb2a661a6553524f9417a34722dd2b42470436ea36c6de8ce2899f90) |
-| 7 | `withdraw(1.8 USDC)` | business | [`6e533562d1b6…`](https://stellar.expert/explorer/testnet/tx/6e533562d1b6a636affc8c168af500b7bc8a0f17b4cfa7db8fae7f5e086ed792) |
+| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`49d2b93b99e6…`](https://stellar.expert/explorer/testnet/tx/49d2b93b99e64075a4e4041b579e590dde385c7325b6fc2130208930f21053e9) |
+| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`1432c7b38669…`](https://stellar.expert/explorer/testnet/tx/1432c7b386690f69dd476f74156a2fd8e153c6eb04c73de200b48b22fc075b55) |
+| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`6db9fdd4edc3…`](https://stellar.expert/explorer/testnet/tx/6db9fdd4edc3d74bbdbf86db6aa25f797dacb4c0c2e28a048fbf8b4747046a43) |
+| 7 | `withdraw(1.8 USDC)` | business | [`8a671eba1ce1…`](https://stellar.expert/explorer/testnet/tx/8a671eba1ce1cc654a3eb532ddf62c7c0cb84a6e599041c08b80fa9439caf0ed) |
 | – | Request an advance on invoice 1 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced |
-| 8 | `create_invoice(5 USDC)` → id 2 | business | [`a5e54d6a9371…`](https://stellar.expert/explorer/testnet/tx/a5e54d6a9371f17a916b28fdb4490954df6c78e738818e94dfdb3e457a26f998) |
-| 9 | `acknowledge(2)` | client | [`8a9edcfa8924…`](https://stellar.expert/explorer/testnet/tx/8a9edcfa8924c548f0e56f3fab22dc2839f63ef6e2c8c77ce7873cb219ed929d) |
-| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`5bbebe4c96a8…`](https://stellar.expert/explorer/testnet/tx/5bbebe4c96a853877e9a93d81e966fae80b94413a4b32d95669f536cff363cd4) |
+| 8 | `create_invoice(5 USDC)` → id 2 | business | [`bb9e4900cb50…`](https://stellar.expert/explorer/testnet/tx/bb9e4900cb5021fbbda1fbaf2d6c4bf41782716c04204c46041cf89d7b82e9dc) |
+| 9 | `acknowledge(2)` | client | [`6d155a0dd1e9…`](https://stellar.expert/explorer/testnet/tx/6d155a0dd1e93a9af71db7f3655efe490218b0c306f845de34d0be89ef1e6c5e) |
+| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`ac4a037fb8a9…`](https://stellar.expert/explorer/testnet/tx/ac4a037fb8a949a8549fd17df850cea75bec5515cba59c43ffbf2ebdcb4686c3) |
 | – | Advance with the earlier request's number (#1) | – | rejected: `Error(Contract, #10)` RequestMismatch |
-| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`4f68ef06eff5…`](https://stellar.expert/explorer/testnet/tx/4f68ef06eff5d3a2a58e17b2a928aedb85cd0e567820b854efbd8be183e0d7e3) |
+| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`63101d1ea1f6…`](https://stellar.expert/explorer/testnet/tx/63101d1ea1f628e6b8f4cea3d2c86bf6d855f3d39a9bb29c48b1a4242a25a832) |
 | – | Withdraw while invoice 2 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen |
-| 12 | `repay(4.1)`: business → financier, invoice 2 Settled | business | [`5173b4bbfd80…`](https://stellar.expert/explorer/testnet/tx/5173b4bbfd80f6dd772dafbf704d2bddf928a05e452306017fe2197c9e69d67e) |
+| 12 | `repay(4.1)`: business → lockbox → financier, invoice 2 Settled | business | [`d4e573c5e5bb…`](https://stellar.expert/explorer/testnet/tx/d4e573c5e5bbe45a42ea2c107fd5b96dc9b41b0617dcfb760ea3f9852df6c976) |
 | – | Create an invoice the business owes itself | – | rejected: `Error(Contract, #14)` InvalidDebtor |
 
 ### Through the web app (`pnpm test:web`)
 
 | Step | Signed by | Transaction |
 |---|---|---|
-| Invoice 3 (6 USDC): the client acknowledges it and pays 2 | client | [`9f1c0dadaaa5…`](https://stellar.expert/explorer/testnet/tx/9f1c0dadaaa51a00fdb7fd70ba95251b3a02c3ee222dbbdb118bd195317a8f9b), [`3f098ee1ec88…`](https://stellar.expert/explorer/testnet/tx/3f098ee1ec888cea6e163db12bf7830a41c700d7d6a30d1528ecf78d5f7df171) |
-| The business withdraws the 2, then requests 4 + 0.2 on invoice 3 | business | [`352550b14469…`](https://stellar.expert/explorer/testnet/tx/352550b14469b7dcf0d2e8534256352f810781ffba37e2ceb522115f98aa08ee), [`07878d1eb0ca…`](https://stellar.expert/explorer/testnet/tx/07878d1eb0ca3447ff0483eaadd3726480c937448adea0b63855034fd0124ac6) |
+| Invoice 3 (6 USDC): the client acknowledges it and pays 2 | client | [`127c14b51b93…`](https://stellar.expert/explorer/testnet/tx/127c14b51b931b97f9b35de9eb94a7df2ef2d4612c9f4ed8db3bf2e8df5ac0ff), [`945ebbf867fd…`](https://stellar.expert/explorer/testnet/tx/945ebbf867fd47b3418358d858d92b50529c269adecbea1cbf7ec7de0261f9ee) |
+| The business withdraws the 2, then requests 4 + 0.2 on invoice 3 | business | [`40cb9f7303d8…`](https://stellar.expert/explorer/testnet/tx/40cb9f7303d8fca23bd5e30eb82c1714675c94637094a1e0306865833cf2af7e), [`47f72f0d7da3…`](https://stellar.expert/explorer/testnet/tx/47f72f0d7da38ee2ebca6162e125b72db874966104395ae14bec96e246220901) |
 | The checklist: 2 already paid, only 4 still expected, less than 4.2; Advance stays disabled | – | refused before signing |
-| The business revokes the request | business | [`eb3351229092…`](https://stellar.expert/explorer/testnet/tx/eb33512290922ad7a8044e1207b105acc4b6821774035ec2666331a043c09236) |
-| Invoice 4: request, all six checks pass, `advance(4, 4, 0.2, seq)` | business, financier | [`15e7afbde2f4…`](https://stellar.expert/explorer/testnet/tx/15e7afbde2f453d2516df15599381d011f4d60a66e77af640ee28c3c730ac11a), [`548322cd53b1…`](https://stellar.expert/explorer/testnet/tx/548322cd53b18da197a9affcc70f01440439ca2c9c851c320b6e69b3728022a7) |
-| The client pays 6 USDC from the pay page | client | [`26a7cde32d09…`](https://stellar.expert/explorer/testnet/tx/26a7cde32d097cf58dfecfc58cd11806eaac13897f5c7f7fb335fd315f50f530) |
-| The keeper sweeps 4.2 to the financier; invoice 4 Settled | keeper | [`af4259942b32…`](https://stellar.expert/explorer/testnet/tx/af4259942b32a65075d7701573133746d5e93fb6dc6fea4730c78335fcb80585) |
-| The business withdraws the remaining 1.8 | business | [`916fef693357…`](https://stellar.expert/explorer/testnet/tx/916fef69335730e43613be8a5eff0019cd4044cf65a3aca645719e7c4ebd7ebd) |
-| Invoice 5: advance 0.5, then the financier releases it with 0.55 unpaid | financier | [`aae524657571…`](https://stellar.expert/explorer/testnet/tx/aae524657571d82cfffb119405a7f88ab61b6bba9e45dce0cb8f7b5010f95b84), [`8d2c79b4661a…`](https://stellar.expert/explorer/testnet/tx/8d2c79b4661a2068a021572086fbe2df3ec122e534551bf9f07d870af98dc1d0) |
+| The business revokes the request | business | [`7c308a616db0…`](https://stellar.expert/explorer/testnet/tx/7c308a616db0f4026c3219f4cfecdc74e4f83e61093196d6abd389c5f66e53cd) |
+| Invoice 4: request, all six checks pass, `advance(4, 4, 0.2, seq)` | business, financier | [`a1b8233b4c5d…`](https://stellar.expert/explorer/testnet/tx/a1b8233b4c5d7ca0a448412a74931f6ae6c13ed405d5b6c215909ec851f73af4), [`1b407a4d50b0…`](https://stellar.expert/explorer/testnet/tx/1b407a4d50b08597a107b40fbc887f9756092b0a44ad4c629ac9340002da821d) |
+| The client pays 6 USDC from the pay page | client | [`d2e3e4381439…`](https://stellar.expert/explorer/testnet/tx/d2e3e43814391ba86f56bea72ec7390aea725b5f81593593c50430618c92d9a3) |
+| The keeper sweeps 4.2 to the financier; invoice 4 Settled | keeper | [`2dde15f65f29…`](https://stellar.expert/explorer/testnet/tx/2dde15f65f29ddcc5d5d5e76d05055662ed4bfd56088f3149a0400a5c4a82daf) |
+| The business withdraws the remaining 1.8 | business | [`731737f8254a…`](https://stellar.expert/explorer/testnet/tx/731737f8254aecff9baeabb5617dd7730ca54f106ff894c2df06f5813842596a) |
+| Invoice 5: advance 0.5, then the financier releases it with 0.55 unpaid | financier | [`4499716d1013…`](https://stellar.expert/explorer/testnet/tx/4499716d1013c6bbf5f1dedd80f8f0c32db1f82c7b5056e56d1916977328b259), [`d0c93982fa54…`](https://stellar.expert/explorer/testnet/tx/d0c93982fa54d57daecf922c77a986b34cbf4afb86f53d1bc5f3994906ea5eaf) |
 
 ## Security model
 
@@ -345,6 +348,10 @@ contract's error code instead of a hash.
   wallet if it would authorize anything beyond the call itself and the one expected USDC transfer (D-036).
 - **No draining mid-financing.** Withdrawal is locked while a request or financing is open; `sweep`, `repay` and
   `release` pay only the recorded financier.
+- **No hostage financing.** A payout USDC refuses (the financier removed its trustline or is frozen) is held in the
+  lockbox for the financier and still counts as repaid, and `repay` moves the business's money in through the
+  lockbox, so the business can always close a financing. Held USDC is never withdrawable; the financier collects it
+  with `claim` (D-039).
 - **No look-alike lockboxes.** The pay page, the financier desk and `/verify` check factory origin, the USDC
   contract and the factory's record for the business.
 - **No overflow.** All arithmetic is checked i128, and the property test exercises it.
@@ -360,9 +367,10 @@ contract's error code instead of a hash.
 - **Limited event retention.** Stellar RPC keeps about seven days of events. The indexer keeps its own record from
   the deploy ledger; if it is down for longer than that window its history has a gap, which `/health` and `/status`
   report. Funds are unaffected.
-- **A financier who cannot receive USDC.** If the financier's trustline is removed or frozen, sweeps fail while the
-  financing is open. The financier can still `release()` to unlock the lockbox (D-033); until they do, withdrawals
-  stay locked.
+- **Who the business is.** The factory proves a lockbox runs Lockbox code with real USDC, not who deployed it. The
+  pay page and `/verify` say so and show the business account to check (D-040).
+- **Requests don't expire.** A financier may accept an open request at any time before the invoice is due; the
+  business revokes a request it no longer wants.
 - **Issuer controls.** Testnet USDC is `auth_revocable`; a freeze by the issuer is outside the contract's control.
 - **Not audited.** This is hackathon code on testnet.
 

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { preAdvanceChecklist, type Check } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
-import { sc, send, server, STATUS, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
+import { read, sc, send, server, STATUS, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
@@ -72,6 +72,7 @@ export default function FinancierPage() {
       </div>
 
       <div className="stack">
+        {s && s.held > 0n ? <HeldCard onDone={refresh} /> : null}
         {s?.request ? <RequestCard s={s} onDone={refresh} /> : null}
         {s?.active ? <ActiveCard s={s} events={ev} onDone={refresh} /> : null}
         {s && !s.request && !s.active ? (
@@ -87,6 +88,29 @@ export default function FinancierPage() {
         <History events={ev} />
       </div>
     </>
+  );
+}
+
+/**
+ * USDC the lockbox is holding for the connected financier because the token
+ * refused a payout (no trustline, frozen). It already counts as repaid (D-039).
+ */
+function HeldCard({ onDone }: { onDone: () => void }) {
+  const { address } = useWallet();
+  const held = usePoll(() => (address ? read<bigint>(L, "held", [sc.addr(address)]) : Promise.resolve(null)), 8000, [address]);
+  const amount = held.data === null || held.data === undefined ? null : BigInt(held.data);
+  return (
+    <div className="card" data-testid="held">
+      <div className="card-h"><h2>Held for you in the lockbox</h2><Pill tone="warn">{amount !== null ? `${usdc(amount)} USDC` : "connect to see"}</Pill></div>
+      <p className="muted small" style={{ margin: "0 0 12px" }}>
+        A payout to you was refused by USDC (missing trustline or a frozen account), so the lockbox kept it for you. It
+        already counts as repaid. Fix the account, then claim it.
+      </p>
+      <TxButton label="Claim" testId="claim"
+        disabledReason={!address ? "Connect your wallet first" : amount === null ? "Loading…" : amount <= 0n ? "Nothing is held for this wallet" : null}
+        run={() => send(address!, L, "claim", [sc.addr(address!)])}
+        onDone={() => { void held.reload(); onDone(); }} />
+    </div>
   );
 }
 

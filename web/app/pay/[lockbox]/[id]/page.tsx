@@ -5,14 +5,14 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
-import { toStroops, toW, U64_MAX } from "@lockbox/core";
+import { indexerCoverageProblem, toStroops, toW, U64_MAX } from "@lockbox/core";
 import { TiltCard } from "@/components/invoice-card.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
-import { read, sc, send, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
+import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer } from "@/lib/indexer.ts";
+import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
 interface Loaded {
@@ -31,14 +31,30 @@ function parseId(raw: string): bigint | null {
   return v <= U64_MAX ? v : null;
 }
 
-/** How long Pay stays disabled after a payment, waiting for the indexer to show it. */
-const SETTLE_MS = 90_000;
+/** The invoice's payment history, and why it can't be trusted right now (null if it can). */
+interface History {
+  inv: (IndexedInvoice & { events: IndexedEvent[] }) | null;
+  problem: string | null;
+}
+
+/** A payment this browser signed whose result isn't in the payment history yet. */
+interface PendingPay { hash: string; at: number }
+const pendingKey = (lockbox: string, id: bigint) => `lockbox.pay.${lockbox}.${id}`;
+
+/**
+ * After this long, a signed payment that a fresh, complete history still
+ * doesn't show never landed (transactions expire after two minutes).
+ */
+const NEVER_LANDED_MS = 10 * 60_000;
+/** Ledgers the indexer may trail the network by and still vouch for "nothing more was paid". */
+const MAX_LAG = 12;
 
 const longDate = (secs: bigint) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 export default function PayPage() {
   const params = useParams<{ lockbox: string; id: string }>();
-  const lockbox = decodeURIComponent(params.lockbox);
+  let lockbox = "";
+  try { lockbox = decodeURIComponent(params.lockbox); } catch { /* malformed escape: rejected below */ }
   const id = parseId(params.id);
   if (!StrKey.isValidContract(lockbox) || id === null) {
     return (
@@ -69,26 +85,55 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     return { business, genuine, usdcOk: token === CONFIG.usdcSac, registered, invoice };
   }, 6000, [lockbox, id]);
 
-  // Payment history comes from the indexer, if it follows this lockbox.
-  const pay = usePoll(async () => {
-    const h = await indexer.health();
-    if (h.lockbox !== lockbox) return null;
-    return indexer.invoice(id).catch((e: unknown) => {
+  // Payment history comes from the indexer. Pay is only offered while that
+  // history is provably complete and current, so it can't invite a second payment.
+  const pay = usePoll<History>(async () => {
+    const [h, latest] = await Promise.all([indexer.health(), server.getLatestLedger()]);
+    if (h.lockbox !== lockbox) return { inv: null, problem: "this site's payment history doesn't follow this lockbox" };
+    const inv = await indexer.invoice(id).catch((e: unknown) => {
       // A brand-new invoice: the indexer hasn't seen its creation yet.
       if (e instanceof Error && e.message.endsWith("HTTP 404")) return null;
       throw e;
     });
+    const created = inv?.events.find((e) => e.name === "invoice_created")?.ledger ?? null;
+    return { inv, problem: indexerCoverageProblem(h, lockbox, created, latest.sequence, MAX_LAG) };
   }, 5000, [lockbox, id]);
 
   const balance = usePoll(() => (address ? usdcBalance(address) : Promise.resolve(null)), 8000, [address]);
   const [amount, setAmount] = useState<string>("");
-  const [lastPay, setLastPay] = useState<{ hash: string; at: number } | null>(null);
+  // Kept in localStorage so a reload can't re-open Pay before the history shows the payment.
+  const [pending, setPendingState] = useState<PendingPay | null>(null);
+  const [paidHash, setPaidHash] = useState<string | null>(null);
+  const setPending = (p: PendingPay | null) => {
+    setPendingState(p);
+    try {
+      if (p) localStorage.setItem(pendingKey(lockbox, id), JSON.stringify(p));
+      else localStorage.removeItem(pendingKey(lockbox, id));
+    } catch { /* storage unavailable: the in-memory guard still holds */ }
+  };
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(pendingKey(lockbox, id));
+      const p = raw ? (JSON.parse(raw) as PendingPay) : null;
+      setPendingState(p && typeof p.hash === "string" && typeof p.at === "number" ? p : null);
+    } catch { setPendingState(null); }
+  }, [lockbox, id]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!lastPay) return;
+    if (!pending) return;
     const t = setInterval(() => setNow(Date.now()), 3000);
     return () => clearInterval(t);
-  }, [lastPay]);
+  }, [pending]);
+
+  // History is trustworthy only if the latest poll succeeded and covers the invoice up to now.
+  const hist = pay.data;
+  const historyOk = !!hist && !pay.error && hist.problem === null && !!hist.inv;
+  const shown = !!pending && !!hist?.inv?.payments.some((p) => p.txHash === pending.hash);
+  const neverLanded = !!pending && historyOk && now - pending.at > NEVER_LANDED_MS;
+  useEffect(() => {
+    if (pending && (shown || neverLanded)) setPending(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, neverLanded]);
 
   if (chain.error && !chain.data) {
     return (
@@ -102,14 +147,17 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   if (!c) return <p className="muted">Loading invoice…</p>;
   const inv = c.invoice;
   const w = toW(lockbox, id);
-  const paid = pay.data ? BigInt(pay.data.paid) : null;
+  const indexed = hist?.inv ?? null;
+  const paid = historyOk && indexed ? BigInt(indexed.paid) : null;
   const due = paid === null ? null : inv.amount > paid ? inv.amount - paid : 0n;
   let value: bigint | null = null;
   try { value = amount ? toStroops(amount) : due; } catch { value = null; }
   const status = STATUS[inv.status] ?? String(inv.status);
   const trusted = c.genuine && c.usdcOk && c.registered;
-  // Pay stays off after a payment until the indexer has it, so a slow update can't invite a second payment.
-  const settling = !!lastPay && now - lastPay.at < SETTLE_MS && !pay.data?.payments.some((p) => p.txHash === lastPay.hash);
+  // Pay stays off after a payment until the history shows it, however long that takes.
+  const settling = !!pending && !shown && !neverLanded;
+  const historyWhy = pay.error ? `the payment history service is unreachable (${pay.error})` :
+    !hist ? "the payment history is loading" : hist.problem ?? (!hist.inv ? "the payment history hasn't caught up with this invoice yet" : null);
   const isDebtor = address === inv.debtor;
   const pastDue = Number(inv.due) <= Date.now() / 1000;
 
@@ -118,11 +166,12 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     inv.acknowledged ? "Already acknowledged" : status !== "Open" ? `Invoice is ${status}` : null;
   const payReason = !trusted ? "This lockbox failed the safety check above" : !address ? "Connect your wallet first" :
     status === "Cancelled" ? "This invoice was cancelled" :
-    settling ? "Payment sent. Waiting for it to show in the payment history…" :
+    settling ? `Your payment (tx ${pending!.hash.slice(0, 10)}…) isn't in the payment history yet. Pay stays off until it is, so you can't pay twice.` :
+    due === null ? `Can't check what's already been paid: ${historyWhy ?? "history unavailable"}. Pay the address above from your wallet only if you're sure what you owe.` :
     due === 0n ? "This invoice is already paid in full" :
-    due === null && !amount ? "Payment history is unavailable: enter the amount you owe" :
     value === null || value <= 0n ? "Enter an amount" :
-    due !== null && value > due ? `More than the ${usdc(due)} USDC still due` :
+    value > inv.amount ? `More than the invoice amount (${usdc(inv.amount)} USDC)` :
+    value > due ? `More than the ${usdc(due)} USDC still due` :
     balance.data !== null && balance.data !== undefined && value > balance.data ? "Not enough USDC in this wallet" : null;
 
   return (
@@ -137,7 +186,15 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
               "The factory doesn't list this lockbox as its business's lockbox."}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="infobox" data-testid="identity-note" style={{ marginBottom: 16 }}>
+          <Icon.Shield size={18} />
+          <div>
+            Genuine Lockbox contract, paying in real USDC. Lockbox can&apos;t tell you who the business is:
+            check that the business account below is the one you deal with before you acknowledge or pay.
+          </div>
+        </div>
+      )}
 
       <article className="cheque">
         <div className="cheque-body">
@@ -161,12 +218,12 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
           </TiltCard>
           <div className="cheque-details">
           <dl className="kv">
-            <dt>From</dt><dd>{c.business ? <><Addr value={c.business} /> <span className="muted small">business{trusted ? ", verified by the Lockbox factory" : ""}</span></> : <span className="muted">unknown</span>}</dd>
+            <dt>From</dt><dd>{c.business ? <><Addr value={c.business} /> <span className="muted small">business account: check it&apos;s the one you expect</span></> : <span className="muted">unknown</span>}</dd>
             <dt>Billed to</dt><dd><Addr value={inv.debtor} /> {isDebtor ? <Pill tone="good">you</Pill> : null}</dd>
             <dt>Paid so far</dt>
             <dd data-testid="pay-status">
-              {pay.data ? <><Pill tone={paymentTone(pay.data.paymentStatus)}>{pay.data.paymentStatus}</Pill> <span className="fig">{usdc(BigInt(pay.data.paid))} of {usdc(inv.amount)} paid</span></>
-                : <span className="muted">{pay.error ? `history unavailable (${pay.error})` : "no indexed payments yet"}</span>}
+              {indexed ? <><Pill tone={paymentTone(indexed.paymentStatus)}>{indexed.paymentStatus}</Pill> <span className="fig">{usdc(BigInt(indexed.paid))} of {usdc(inv.amount)} paid</span>{historyOk ? null : <span className="muted small"> (may be out of date: {historyWhy})</span>}</>
+                : <span className="muted">unknown: {historyWhy ?? "history unavailable"}</span>}
             </dd>
             <dt>Acknowledged</dt><dd>{inv.acknowledged ? <Pill tone="good">yes, on-chain</Pill> : <Pill>not yet</Pill>}</dd>
           </dl>
@@ -212,22 +269,31 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
               label={`Pay ${value !== null ? usdc(value) : "…"} USDC`}
               testId="pay"
               disabledReason={payReason}
-              run={() => send(address!, CONFIG.usdcSac, "transfer", [sc.addr(address!), sc.addr(w), sc.i128(value!)])}
-              onDone={(s) => { setLastPay({ hash: s.hash, at: Date.now() }); setNow(Date.now()); setAmount(""); void pay.reload(); void balance.reload(); }}
+              run={async () => {
+                try {
+                  return await send(address!, CONFIG.usdcSac, "transfer", [sc.addr(address!), sc.addr(w), sc.i128(value!)], [],
+                    { onSigned: (hash) => { setPending({ hash, at: Date.now() }); setNow(Date.now()); } });
+                } catch (e) {
+                  // Keep Pay locked if the payment may still land; otherwise nothing was paid.
+                  if (!(e instanceof SendError && e.outcome === "unknown")) setPending(null);
+                  throw e;
+                }
+              }}
+              onDone={(s) => { setPaidHash(s.hash); setAmount(""); void pay.reload(); void balance.reload(); }}
             />
           </div>
-          {lastPay ? <p className="ok small">Paid. The lockbox credits it at once; the invoice updates when the indexer sees it.</p> : null}
+          {paidHash ? <p className="ok small">Paid. The lockbox credits it at once; the invoice updates when the payment history shows it.</p> : null}
         </aside>
       </article>
 
-      {pay.data && pay.data.payments.length ? (
+      {indexed && indexed.payments.length ? (
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-h"><h2>Payments received</h2><span className="muted small">Indexed from the chain</span></div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Ledger</th><th>From</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>
               <tbody>
-                {pay.data.payments.map((p) => (
+                {indexed.payments.map((p) => (
                   <tr key={p.eventId}><td className="mono small">{p.ledger}</td><td><Addr value={p.from} /></td><td className="num cell-main">{usdc(BigInt(p.amount))}</td><td className="num"><TxLink hash={p.txHash} /></td></tr>
                 ))}
               </tbody>

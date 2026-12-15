@@ -22,6 +22,7 @@ const ERROR_MEANING: Record<number, string> = {
   13: "The financier named is the business itself, the lockbox, or the invoice's own client.",
   14: "The client named on an invoice is the business itself or the lockbox.",
   15: "A USDC transfer was refused by the token: not enough balance, no trustline, or a frozen account.",
+  16: "claim() by a financier with nothing held for it.",
 };
 const FACTORY_MEANING: Record<number, string> = {
   1: "This business already has a lockbox; there is one per business.",
@@ -35,10 +36,11 @@ const ENTRY: Array<{ fn: string; who: string; does: string; errors: number[] }> 
   { fn: "request_advance(id, financier, principal, fee)", who: "Business", does: "Names a financier and the terms. Locks withdrawals until the request is revoked or the financing closes.", errors: [1, 4, 2, 3, 11, 5, 12, 7, 6, 13] },
   { fn: "revoke_request()", who: "Business", does: "Withdraws the open request and unlocks withdrawals.", errors: [9] },
   { fn: "advance(id, principal, fee, seq)", who: "Financier named in the request", does: "Accepts the request, repeating its terms and request number, so the signature covers exactly the request that was checked. The principal moves from the financier straight to the business.", errors: [9, 10, 1, 4, 2, 3, 11, 5, 15] },
-  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner.", errors: [15] },
-  { fn: "repay(amount)", who: "Business", does: "Sweeps first, then pays the financier up to what is still owed from the business's own wallet.", errors: [8, 7, 15] },
-  { fn: "release()", who: "Financier of the open financing", does: "Tries a sweep first, then closes the financing even if the token refuses the sweep. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8] },
-  { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open.", errors: [5, 12, 7, 15] },
+  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner. If USDC refuses the payout, the amount is held for the financier and still counts as repaid.", errors: [] },
+  { fn: "repay(amount)", who: "Business", does: "Sweeps first, then moves up to what is still owed from the business's wallet into the lockbox and on to the financier (or holds it for them). The business can always close a financing this way.", errors: [8, 7, 15] },
+  { fn: "release()", who: "Financier of the open financing", does: "Sweeps first, then closes the financing. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8] },
+  { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open, and never touches USDC held for a financier.", errors: [5, 12, 7, 15] },
+  { fn: "claim(financier)", who: "That financier", does: "Collects the USDC the lockbox held for this financier after USDC refused a payout (a missing trustline or a frozen account).", errors: [16, 15] },
   { fn: "extend(id)", who: "Anyone", does: "Keeps an invoice's storage and the lockbox alive on the ledger (Soroban storage expires unless extended).", errors: [1] },
 ];
 
@@ -54,6 +56,8 @@ const EVENTS: Array<[string, string, string]> = [
   ["settled", "id", "none"],
   ["released", "id", "repaid, unpaid"],
   ["withdrawn", "to", "amount"],
+  ["held", "financier", "amount, held"],
+  ["claimed", "financier", "amount"],
 ];
 
 const CHECKLIST: Array<[string, string]> = [

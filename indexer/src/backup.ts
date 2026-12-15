@@ -7,10 +7,12 @@
 // (at most every `everyMs`, and on shutdown). Any store that takes a PUT of
 // the bytes and serves them back on GET works: an S3 or R2 presigned URL, a
 // Supabase Storage object (with its key in INDEXER_BACKUP_AUTHORIZATION), a
-// WebDAV share.
+// WebDAV share. The object must be private: whoever can write it decides
+// what history the indexer vouches for after its next restart.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Store } from "./db.ts";
 
 export interface BackupTarget {
@@ -32,13 +34,30 @@ const headers = (t: BackupTarget, extra: Record<string, string> = {}) => ({
 export async function restore(t: BackupTarget, dbPath: string): Promise<boolean> {
   if (existsSync(dbPath)) return false;
   const res = await (t.fetchImpl ?? fetch)(t.url, { headers: headers(t) });
-  if (res.status === 404 || res.status === 400) return false; // Supabase answers 400 for a missing object
+  if (res.status === 404) return false;
+  if (res.status === 400) {
+    // Supabase answers 400 with "not found" in the body for a missing object.
+    // Any other 400 (bad key, bad bucket) must not look like a first start,
+    // or the next save would overwrite a good backup.
+    const body = await res.text().catch(() => "");
+    if (/not.?found/i.test(body)) return false;
+    throw new Error(`backup restore: HTTP 400 ${body.slice(0, 200)}`);
+  }
   if (!res.ok) throw new Error(`backup restore: HTTP ${res.status}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   // "SQLite format 3\0": refuse to start from something else.
   if (new TextDecoder().decode(bytes.subarray(0, 15)) !== "SQLite format 3") throw new Error("backup restore: not a SQLite file");
   mkdirSync(dirname(dbPath), { recursive: true });
   writeFileSync(dbPath, bytes);
+  try {
+    const db = new DatabaseSync(dbPath);
+    const row = db.prepare("PRAGMA integrity_check").get() as Record<string, unknown> | undefined;
+    db.close();
+    if (!row || Object.values(row)[0] !== "ok") throw new Error(`integrity check: ${JSON.stringify(row)}`);
+  } catch (e) {
+    rmSync(dbPath, { force: true });
+    throw new Error(`backup restore: corrupt database (${e instanceof Error ? e.message : String(e)})`);
+  }
   return true;
 }
 

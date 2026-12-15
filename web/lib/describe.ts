@@ -21,6 +21,8 @@ const EVENT_INFO: Record<string, { title: string; kind: Kind; tone: "neutral" | 
   settled: { title: "Settled", kind: "financing", tone: "good" },
   released: { title: "Released", kind: "financing", tone: "warn" },
   withdrawn: { title: "Withdrawn", kind: "withdrawal", tone: "neutral" },
+  held: { title: "Held for financier", kind: "financing", tone: "warn" },
+  claimed: { title: "Claimed by financier", kind: "financing", tone: "neutral" },
 };
 
 /** One sentence for one contract event. */
@@ -38,6 +40,8 @@ function sentence(e: IndexedEvent): string {
     case "settled": return `The financing on invoice ${id} is repaid in full, fee included. Withdrawals are unlocked.`;
     case "released": return `The financier closed the financing on invoice ${id} with ${amt(d.unpaid)} USDC unpaid.`;
     case "withdrawn": return `The business withdrew ${amt(d.amount)} USDC to ${tail(d.to)}.`;
+    case "held": return `USDC refused a payout to the financier, so ${amt(d.amount)} USDC stays in the lockbox, held for ${tail(d.financier)}. It counts as repaid.`;
+    case "claimed": return `The financier ${tail(d.financier)} claimed ${amt(d.amount)} USDC held for it.`;
     default: return e.name;
   }
 }

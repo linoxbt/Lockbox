@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Address, Keypair, nativeToScVal, scValToNative, StrKey, xdr } from "@stellar/stellar-sdk";
-import { checkAuthEntries } from "./rpc.ts";
+import { checkAuthEntries, submit, TxPendingError } from "./rpc.ts";
 
 const contract = () => StrKey.encodeContract(Keypair.random().rawPublicKey());
 const LOCKBOX = contract();
@@ -59,4 +59,20 @@ test("predicates bound an argument instead of fixing it", () => {
   checkAuthEntries([entry(inv(LOCKBOX, "repay", repay, [inv(USDC, "transfer", pull)]))], { contract: LOCKBOX, fn: "repay", args: repay }, rule);
   const tooMuch = [new Address(BIZ).toScVal(), new Address(FIN).toScVal(), i128(60n)];
   assert.throws(() => checkAuthEntries([entry(inv(LOCKBOX, "repay", repay, [inv(USDC, "transfer", tooMuch)]))], { contract: LOCKBOX, fn: "repay", args: repay }, rule));
+});
+
+test("a send that throws is reported as pending with the transaction's own hash, never as failed", async () => {
+  const { Account, Networks, Operation, TransactionBuilder } = await import("@stellar/stellar-sdk");
+  const kp = Keypair.random();
+  const tx = new TransactionBuilder(new Account(kp.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.bumpSequence({ bumpTo: "2" }))
+    .setTimeout(30)
+    .build();
+  tx.sign(kp);
+  const server = { sendTransaction: async () => { throw new Error("socket hang up"); } } as never;
+  await assert.rejects(submit(server, tx), (e: unknown) => {
+    assert.ok(e instanceof TxPendingError);
+    assert.equal(e.hash, Buffer.from(tx.hash()).toString("hex"));
+    return true;
+  });
 });

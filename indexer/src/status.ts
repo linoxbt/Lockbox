@@ -32,6 +32,8 @@ export interface InvoiceRow {
   acknowledged: boolean;
   /** Financing status as last seen in the lockbox's events. */
   status: string;
+  /** Ledger of its invoice_created event, if indexed. */
+  createdLedger?: number | null;
 }
 
 export interface InvoiceView extends InvoiceRow {
@@ -47,19 +49,27 @@ export interface Reconciliation {
   unknownId: Inflow[];
   /** Inflows with no muxed id: can't be matched to an invoice. */
   unattributed: Inflow[];
+  /** The business's own money moved in by repay() on its way to the financier (D-039). */
+  repayments: Inflow[];
   totalIn: bigint;
 }
 
-export function reconcile(invoices: InvoiceRow[], inflows: Inflow[]): Reconciliation {
+/** Transaction hashes of the lockbox's `repaid` events, so their inflows aren't read as client payments. */
+export const repayTxs = (events: Array<{ name: string; txHash: string }>) =>
+  new Set(events.filter((e) => e.name === "repaid").map((e) => e.txHash));
+
+export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set<string> = new Set()): Reconciliation {
   const byId = new Map<bigint, Inflow[]>();
   const unknownId: Inflow[] = [];
   const unattributed: Inflow[] = [];
+  const repayments: Inflow[] = [];
   const known = new Set(invoices.map((i) => i.id));
   let totalIn = 0n;
 
   for (const f of inflows) {
     totalIn += f.amount;
-    if (f.muxedId === null) unattributed.push(f);
+    if (f.muxedId === null && repaid.has(f.txHash)) repayments.push(f);
+    else if (f.muxedId === null) unattributed.push(f);
     else if (!known.has(f.muxedId)) unknownId.push(f);
     else {
       const list = byId.get(f.muxedId);
@@ -77,6 +87,7 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[]): Reconcilia
     }),
     unknownId,
     unattributed,
+    repayments,
     totalIn,
   };
 }

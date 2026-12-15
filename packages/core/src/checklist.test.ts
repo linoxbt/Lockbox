@@ -6,13 +6,19 @@ import { assessHistory, indexerCoverageProblem, type OtherInvoice, type PaymentF
 const U = 10_000_000n; // 1 USDC
 const DEBTOR = "GDEBTOR";
 const base = { invoiceId: 3n, amount: 10n * U, debtor: DEBTOR, principal: 8n * U, fee: U / 5n };
+const inv = (o: Partial<OtherInvoice>): OtherInvoice =>
+  ({ debtor: DEBTOR, status: "Open", amount: 5n * U, acknowledged: true, createdLedger: 50, ...o });
 const others = new Map<bigint, OtherInvoice>([
-  [1n, { debtor: DEBTOR, status: "Open", amount: 5n * U }],
-  [2n, { debtor: "GSOMEONE", status: "Open", amount: 5n * U }],
-  [4n, { debtor: DEBTOR, status: "Cancelled", amount: 5n * U }],
+  [1n, inv({})],
+  [2n, inv({ debtor: "GSOMEONE" })],
+  [4n, inv({ status: "Cancelled" })],
+  [5n, inv({ acknowledged: false })],
+  [6n, inv({ createdLedger: 200 })],
 ]);
-const run = (payments: PaymentFact[], over: Partial<typeof base> = {}) =>
-  assessHistory({ ...base, ...over, payments, invoice: (id) => others.get(id) });
+/** Payments land at ledger 100 unless given. */
+type P = Omit<PaymentFact, "ledger"> & { ledger?: number };
+const run = (payments: P[], over: Partial<typeof base> = {}) =>
+  assessHistory({ ...base, ...over, payments: payments.map((p) => ({ ledger: 100, ...p })), invoice: (id) => others.get(id) });
 
 test("a clean invoice passes", () => {
   const a = run([]);
@@ -42,6 +48,10 @@ test("debtor payments that could be for this invoice count against it (S6)", () 
     [9n, /never issued/],
     [4n, /cancelled invoice/],
     [2n, /another debtor's invoice/],
+    // Final review H1: the business can create invoices naming anyone, so an
+    // unacknowledged one, or one created after the payment, explains nothing.
+    [5n, /never acknowledged/],
+    [6n, /created after the payment/],
   ];
   for (const [toMuxedId, why] of cases) {
     const a = run([{ from: DEBTOR, amount: 2n * U, toMuxedId }]);
@@ -81,4 +91,9 @@ test("the indexer must be the right one, ready, gap-free, current and cover the 
   assert.match(indexerCoverageProblem(healthy, "CLOCK", null, 510, 24)!, /not in the indexed history/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", 50, 510, 24)!, /before the indexed history/);
   assert.match(indexerCoverageProblem({}, "CLOCK", 150, 510, 24)!, /follows nothing/);
+});
+
+test("an acknowledged invoice created before the payment explains it; the same invoice created later doesn't", () => {
+  assert.equal(run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 6n, ledger: 250 }]).unexplained, 0n);
+  assert.equal(run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 6n, ledger: 150 }]).unexplained, 5n * U);
 });

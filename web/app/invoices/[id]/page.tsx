@@ -35,7 +35,18 @@ export default function InvoicePage() {
     throw e;
   }), 6000, [params.id]);
 
-  if (!valid || (chain.error && !chain.data)) {
+  const notFound = !valid || (!!chain.error && !chain.data && /Error\(Contract, #1\)/.test(chain.error));
+  if (valid && chain.error && !chain.data && !notFound) {
+    return (
+      <div className="card empty-state">
+        <h2>Invoice {params.id} couldn&apos;t be loaded</h2>
+        <p className="err">{chain.error}</p>
+        <p className="muted">The network didn&apos;t answer. This page retries on its own.</p>
+        <Link className="btn btn-secondary" href="/business">Back to invoices</Link>
+      </div>
+    );
+  }
+  if (notFound) {
     return (
       <div className="card empty-state">
         <h2>Invoice {params.id} was not found</h2>

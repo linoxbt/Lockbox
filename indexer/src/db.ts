@@ -201,11 +201,16 @@ export class Store {
 
   invoices(): InvoiceRow[] {
     const rows = this.db.prepare(
-      "SELECT id, amount, due, debtor, acknowledged, status FROM invoices WHERE lockbox = ? ORDER BY CAST(id AS INTEGER)",
-    ).all(this.lockbox) as Array<{ id: string; amount: string; due: number; debtor: string; acknowledged: number; status: string }>;
+      `SELECT i.id, i.amount, i.due, i.debtor, i.acknowledged, i.status,
+         (SELECT MIN(e.ledger) FROM lockbox_events e
+           WHERE e.lockbox = i.lockbox AND e.invoice_id = i.id AND e.name = 'invoice_created') AS created_ledger
+       FROM invoices i WHERE i.lockbox = ? ORDER BY CAST(i.id AS INTEGER)`,
+    ).all(this.lockbox) as Array<{
+      id: string; amount: string; due: number; debtor: string; acknowledged: number; status: string; created_ledger: number | null;
+    }>;
     return rows.map((r) => ({
       id: BigInt(r.id), amount: BigInt(r.amount), due: r.due, debtor: r.debtor,
-      acknowledged: r.acknowledged === 1, status: r.status,
+      acknowledged: r.acknowledged === 1, status: r.status, createdLedger: r.created_ledger ?? null,
     }));
   }
 

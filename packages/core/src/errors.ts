@@ -1,4 +1,4 @@
-// Contract error codes (spec v2 section 3; 13 from D-013, 14-15 from D-033,
+// Contract error codes (spec v2 section 3; 13 from D-013, 14-15 from D-033, 16 from D-039,
 // factory 2 from D-017) and the USDC token's own codes.
 //
 // The same number means different things in different contracts, so a code
@@ -20,6 +20,7 @@ export const LOCKBOX_ERRORS: Record<number, string> = {
   13: "InvalidFinancier",
   14: "InvalidDebtor",
   15: "TransferFailed",
+  16: "NothingHeld",
 };
 
 export const FACTORY_ERRORS: Record<number, string> = {

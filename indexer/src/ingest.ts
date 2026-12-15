@@ -125,7 +125,7 @@ export class Ingestor {
       if (contract === this.#cfg.lockbox) {
         const le = decodeLockboxEvent(ev.topic, ev.value);
         if (!le) continue;
-        const data = le.to ? { ...le.data, to: le.to } : le.data;
+        const data = le.to ? { ...le.data, [le.name === "withdrawn" ? "to" : "financier"]: le.to } : le.data;
         if (this.#store.addEvent({ ...base, name: le.name, invoiceId: le.id, data }, STATUS_AFTER)) c.events++;
         continue;
       }

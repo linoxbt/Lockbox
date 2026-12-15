@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { paymentStatus, reconcile, type Inflow, type InvoiceRow } from "./status.ts";
+import { paymentStatus, reconcile, repayTxs, type Inflow, type InvoiceRow } from "./status.ts";
 
 const inv = (id: bigint, amount: bigint): InvoiceRow => ({
   id, amount, due: 0, debtor: "GDEBTOR", acknowledged: true, status: "Open",
@@ -41,4 +41,11 @@ test("unknown ids and unattributed inflows are flagged, not matched", () => {
   assert.deepEqual(r.unknownId.map((p) => p.muxedId), [0n, 9n]);
   assert.equal(r.unattributed.length, 1);
   assert.equal(r.totalIn, 7n);
+});
+
+test("repay()'s own inflow is a repayment, not an unattributed client payment", () => {
+  const p = { ...pay(null, 4n), txHash: "REPAYTX" };
+  const r = reconcile([inv(1n, 10n)], [p, pay(null, 1n)], repayTxs([{ name: "repaid", txHash: "REPAYTX" }]));
+  assert.deepEqual(r.repayments.map((f) => f.amount), [4n]);
+  assert.deepEqual(r.unattributed.map((f) => f.amount), [1n]);
 });

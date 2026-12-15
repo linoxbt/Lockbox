@@ -21,8 +21,13 @@ pub enum DataKey {
     Pending,
     /// Sequence number of the last advance request (D-032).
     RequestSeq,
+    /// Total USDC in the lockbox held for financiers whose payout the token
+    /// refused (D-039). Never withdrawable by the business.
+    HeldTotal,
     // persistent
     Invoice(u64),
+    /// USDC held for one financier, collected with `claim` (D-039).
+    Held(Address),
 }
 
 /// ~5 s ledgers.
@@ -110,4 +115,26 @@ pub fn extend_invoice(env: &Env, id: u64) -> bool {
     }
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
     true
+}
+
+pub fn held_total(env: &Env) -> i128 {
+    env.storage().instance().get(&DataKey::HeldTotal).unwrap_or(0)
+}
+
+pub fn held(env: &Env, financier: &Address) -> i128 {
+    env.storage().persistent().get(&DataKey::Held(financier.clone())).unwrap_or(0)
+}
+
+/// Sets what is held for `financier` and moves the total by the difference.
+pub fn set_held(env: &Env, financier: &Address, amount: i128) {
+    let key = DataKey::Held(financier.clone());
+    let before = held(env, financier);
+    let total = held_total(env).checked_sub(before).and_then(|t| t.checked_add(amount)).expect("held overflow");
+    if amount == 0 {
+        env.storage().persistent().remove(&key);
+    } else {
+        env.storage().persistent().set(&key, &amount);
+        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+    env.storage().instance().set(&DataKey::HeldTotal, &total);
 }

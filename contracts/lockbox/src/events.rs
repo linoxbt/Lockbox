@@ -107,3 +107,24 @@ pub struct Withdrawn {
     pub to: Address,
     pub amount: i128,
 }
+
+/// The token refused a payout to the financier, so the amount stays in the
+/// lockbox, held for it, and still counts as repaid (D-039).
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Held {
+    #[topic]
+    pub financier: Address,
+    pub amount: i128,
+    /// Everything now held for this financier.
+    pub held: i128,
+}
+
+/// The financier collected what was held for it.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Claimed {
+    #[topic]
+    pub financier: Address,
+    pub amount: i128,
+}

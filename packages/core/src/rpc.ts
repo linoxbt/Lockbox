@@ -142,7 +142,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * for 120 s, which invited a second payment (audit bug 1).
  */
 export async function submit(server: rpc.Server, signed: Signed, opts: { pollMs?: number; marginMs?: number } = {}): Promise<Sent> {
-  const sent = await server.sendTransaction(signed);
+  let sent: Awaited<ReturnType<rpc.Server["sendTransaction"]>>;
+  try {
+    sent = await server.sendTransaction(signed);
+  } catch (e) {
+    // The request may have reached the network before the connection failed:
+    // the outcome is unknown, not failed, so never invite a blind retry.
+    throw new TxPendingError(Array.from(signed.hash(), (b) => b.toString(16).padStart(2, "0")).join(""), e instanceof Error ? e.message : String(e));
+  }
   if (sent.status === "ERROR") {
     throw new Error(`the network rejected the transaction: ${xdrKind(sent.errorResult)}`);
   }

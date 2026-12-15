@@ -80,3 +80,20 @@ test("saves wait for the interval unless forced, and refuse a non-SQLite backup"
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a 400 that isn't 'not found' is an error, not a first start; a corrupt file is refused and removed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lockbox-backup-"));
+  try {
+    const db = join(dir, "i.sqlite");
+    const answer = (status: number, body: BodyInit) => ({ url: "https://x/b", fetchImpl: (async () => new Response(body, { status })) as typeof fetch });
+    assert.equal(await restore(answer(400, '{"statusCode":"404","error":"not_found","message":"Object not found"}'), db), false);
+    await assert.rejects(restore(answer(400, '{"error":"InvalidJWT"}'), db), /HTTP 400/);
+    // A SQLite header followed by garbage.
+    const junk = new Uint8Array(8192);
+    junk.set(new TextEncoder().encode("SQLite format 3\0"));
+    await assert.rejects(restore(answer(200, new Blob([junk])), db), /corrupt/);
+    assert.equal(existsSync(db), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

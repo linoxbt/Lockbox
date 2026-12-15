@@ -16,7 +16,7 @@ import { Ingestor } from "./ingest.ts";
 import { Keeper, rpcKeeperChain } from "./keeper.ts";
 import { startApi } from "./api.ts";
 import { Backups, restore, type BackupTarget } from "./backup.ts";
-import { reconcile } from "./status.ts";
+import { reconcile, repayTxs } from "./status.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const { values: opt } = parseArgs({
@@ -72,17 +72,27 @@ if (backupTarget) {
 }
 
 let store = new Store(dbPath, cfg.lockbox);
-// A new deployment starts a new history: never mix two lockboxes' cursors.
-if (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox) {
-  if (!backupTarget) throw new Error(`${dbPath} indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: delete it or pass --db`);
-  // A backup left over from a previous deployment: start this one fresh.
-  log(`the backup indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: starting a new history`);
+// A new deployment starts a new history: never mix two lockboxes' (or tokens') cursors.
+const mismatch = (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox)
+  ? `indexes lockbox ${store.getMeta("lockbox")}, not ${cfg.lockbox}`
+  : (store.getMeta("usdcSac") && store.getMeta("usdcSac") !== cfg.usdcSac)
+    ? `follows token ${store.getMeta("usdcSac")}, not ${cfg.usdcSac}`
+    : null;
+let backupsAllowed = !!backupTarget;
+if (mismatch) {
+  if (!backupTarget) throw new Error(`${dbPath} ${mismatch}: delete it or pass --db`);
+  // A backup from another deployment: index this one from scratch, but never
+  // overwrite that backup (it may be the only copy of its history). Point
+  // INDEXER_BACKUP_URL at a new object to back this deployment up.
+  log(`the backup ${mismatch}: starting a new history; backups are OFF until INDEXER_BACKUP_URL names a new object`);
+  backupsAllowed = false;
   store.close();
   for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) rmSync(f, { force: true });
   store = new Store(dbPath, cfg.lockbox);
 }
 store.setMeta("lockbox", cfg.lockbox);
-const backups = backupTarget ? new Backups(backupTarget, store, dbPath) : null;
+store.setMeta("usdcSac", cfg.usdcSac);
+const backups = backupTarget && backupsAllowed ? new Backups(backupTarget, store, dbPath) : null;
 
 const ingestor = new Ingestor(server, store, cfg);
 const keeper = opt["no-keeper"]
@@ -101,11 +111,14 @@ const KEEPER_LOW_XLM = 50_000_000n; // 5 XLM
  * (remember that, and look again only when something new mentions them).
  */
 async function resolveMissingInvoices(): Promise<void> {
+  // Bounded per tick, so dust payments to many made-up ids can't stall the loop.
+  let lookups = 0;
   for (const id of store.idsWithoutInvoice()) {
     const marker = `checked:${id}`;
     const seen = store.getMeta(marker);
     const mentions = String(store.transfers("in", { muxedId: id }).length + store.events(id).length);
     if (seen === mentions) continue;
+    if (++lookups > 20) return;
     try {
       const inv = await view<Record<string, unknown>>(server, cfg.passphrase, cfg.lockbox, "get_invoice", [
         nativeToScVal(id, { type: "u64" }),
@@ -116,8 +129,12 @@ async function resolveMissingInvoices(): Promise<void> {
       }, "rpc");
       log(`invoice ${id}: created before indexed history, loaded from the contract`);
     } catch (e) {
-      if (!(e instanceof ContractError && e.code === 1)) throw e; // 1 = NotFound: really unknown
-      store.setMeta(marker, mentions);
+      if (!(e instanceof ContractError && e.code === 1)) {
+        // RPC trouble: try again next tick, without failing this one.
+        log(`invoice ${id}: lookup failed, will retry: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+      store.setMeta(marker, mentions); // 1 = NotFound: really unknown
     }
   }
 }
@@ -166,12 +183,14 @@ async function tick(): Promise<void> {
   if (r.inflows || r.outflows || r.events) {
     log(`ledger ${r.latestLedger}: +${r.inflows} inflows, +${r.outflows} outflows, +${r.events} lockbox events`);
   }
-  await runKeeper();
-  // Every tick, after the keeper's own events are in.
-  await resolveMissingInvoices();
+  // The history is current as soon as the poll succeeds: readiness doesn't
+  // wait for the keeper or invoice lookups (final review M3).
   state.ready = true;
   state.lastSuccessMs = Date.now();
   state.lastError = null;
+  await runKeeper();
+  // Every tick, after the keeper's own events are in.
+  await resolveMissingInvoices();
   if (backups) {
     try {
       const n = await backups.maybeSave();
@@ -212,7 +231,7 @@ function health(): Record<string, unknown> {
 }
 
 function summary(): void {
-  const r = reconcile(store.invoices(), store.transfers("in"));
+  const r = reconcile(store.invoices(), store.transfers("in"), repayTxs(store.events()));
   console.log(`\nlockbox ${cfg.lockbox}  cursor ledger ${cursorLedger(store.getMeta("cursor") ?? "")}`);
   if (store.getMeta("history_gap")) console.log(`history gap: ${store.getMeta("history_gap")}`);
   for (const i of r.invoices) {

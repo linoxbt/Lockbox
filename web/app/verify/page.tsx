@@ -142,8 +142,14 @@ export default function VerifyPage() {
             <div className="verdict-head">
               <span className="verdict-mark">{passed ? <Icon.Shield size={26} /> : <Icon.X size={26} />}</span>
               <div>
-                <h2>{passed ? (result.target.invoice !== null ? "Safe to pay" : "Genuine lockbox") : "Do not pay or lend"}</h2>
+                <h2>{passed ? (result.target.invoice !== null ? "Genuine Lockbox invoice" : "Genuine lockbox") : "Do not pay or lend"}</h2>
                 <p className="muted small">Checked a {result.target.via}: lockbox <Addr value={result.target.lockbox} />{result.target.invoice !== null ? `, invoice ${result.target.invoice}` : ""}.</p>
+                {passed ? (
+                  <p className="small" data-testid="identity-caveat" style={{ marginTop: 6 }}>
+                    This proves the contract is real Lockbox code using real USDC. It can&apos;t prove who the business is:
+                    check the business account below is the one you deal with, and that you still owe this invoice.
+                  </p>
+                ) : null}
               </div>
             </div>
             <ul className="checks">

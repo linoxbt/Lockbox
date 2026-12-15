@@ -10,6 +10,12 @@
 //! matter which invoice it was paid against. The contract never needs to know
 //! who paid what. It only looks at its own balance.
 //!
+//! A payout the token refuses (the financier removed its USDC trustline or
+//! is frozen) is held in the lockbox for the financier instead, still counts
+//! as repaid, and is collected later with `claim`. So a financier can never
+//! keep a financing open, and the business locked out, by refusing to be
+//! paid (D-039). Held USDC is never withdrawable by the business.
+//!
 //! Not upgradeable. No admin key over funds.
 #![no_std]
 
@@ -24,8 +30,8 @@ pub use types::{AdvanceRequest, Financing, Invoice, InvoiceStatus};
 use soroban_sdk::{contract, contractimpl, panic_with_error, token, Address, Env};
 
 use crate::events::{
-    Acknowledged, AdvanceRequested, Advanced, InvoiceCancelled, InvoiceCreated, Released, Repaid, RequestRevoked,
-    Settled, Swept, Withdrawn,
+    Acknowledged, AdvanceRequested, Advanced, Claimed, Held, InvoiceCancelled, InvoiceCreated, Released, Repaid,
+    RequestRevoked, Settled, Swept, Withdrawn,
 };
 use crate::storage::DataKey;
 
@@ -204,12 +210,13 @@ impl Lockbox {
     /// only make the correct payout happen sooner. Returns the amount paid;
     /// with no open financing or an empty lockbox it does nothing.
     pub fn sweep(env: Env) -> Result<i128, Error> {
-        sweep_balance(&env, false)
+        sweep_balance(&env)
     }
 
     /// The business pays the financier from its own wallet, to close early or
     /// cure a default. The lockbox balance is swept first, then at most what
-    /// is still owed is pulled. Returns the amount pulled from the business.
+    /// is still owed is pulled into the lockbox and paid on to the financier
+    /// (or held for it, D-039). Returns the amount pulled from the business.
     pub fn repay(env: Env, amount: i128) -> Result<i128, Error> {
         let business = storage::business(&env);
         business.require_auth();
@@ -219,18 +226,19 @@ impl Lockbox {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
-        sweep_balance(&env, false)?;
+        sweep_balance(&env)?;
         let Some(mut financing) = storage::active(&env) else {
             return Ok(0); // the sweep closed it
         };
         let pull = amount.min(owed_of(&financing));
+        // Into the lockbox first: a financier refusing USDC can't block this.
+        transfer(&env, &business, &env.current_contract_address(), pull)?;
+        pay_financier(&env, &financing.financier, pull);
         financing.repaid = financing.repaid.checked_add(pull).expect("repaid overflow");
         let id = financing.invoice_id;
-        let financier = financing.financier.clone();
         let repaid = financing.repaid;
         let owed = owed_of(&financing);
         let closed = record_repayment(&env, financing);
-        transfer(&env, &business, &financier, pull)?;
         Repaid { id, amount: pull, repaid, owed }.publish(&env);
         if closed {
             Settled { id }.publish(&env);
@@ -239,16 +247,13 @@ impl Lockbox {
     }
 
     /// The financier closes the financing (forgiveness or off-chain
-    /// settlement). The lockbox balance is swept to them first. The invoice
-    /// ends Released if anything is still owed, Settled if not.
-    ///
-    /// If the token refuses the sweep (the financier's USDC is frozen), the
-    /// release still goes through without it: otherwise a frozen financier
-    /// could never unlock the lockbox (D-033).
+    /// settlement). The lockbox balance is swept to them first (or held for
+    /// them if the token refuses, D-039). The invoice ends Released if
+    /// anything is still owed, Settled if not.
     pub fn release(env: Env) -> Result<(), Error> {
         let financing = storage::active(&env).ok_or(Error::NoActiveFinancing)?;
         financing.financier.require_auth();
-        sweep_balance(&env, true)?;
+        sweep_balance(&env)?;
         let Some(financing) = storage::active(&env) else {
             return Ok(()); // the sweep repaid it in full: Settled
         };
@@ -273,9 +278,8 @@ impl Lockbox {
         if storage::pending(&env).is_some() {
             return Err(Error::RequestPending);
         }
-        let usdc = usdc_client(&env);
-        if amount <= 0 || amount > usdc.balance(&env.current_contract_address()) {
-            return Err(Error::InvalidAmount);
+        if amount <= 0 || amount > free_balance(&env) {
+            return Err(Error::InvalidAmount); // held USDC is the financier's (D-039)
         }
         storage::extend_instance(&env);
         transfer(&env, &env.current_contract_address(), &to, amount)?;
@@ -283,7 +287,34 @@ impl Lockbox {
         Ok(())
     }
 
+    /// The financier collects the USDC held for it after the token refused a
+    /// payout (D-039). Fails with TransferFailed, keeping the funds held, if
+    /// the token still refuses.
+    pub fn claim(env: Env, financier: Address) -> Result<i128, Error> {
+        financier.require_auth();
+        let amount = storage::held(&env, &financier);
+        if amount <= 0 {
+            return Err(Error::NothingHeld);
+        }
+        storage::set_held(&env, &financier, 0);
+        storage::extend_instance(&env);
+        transfer(&env, &env.current_contract_address(), &financier, amount)?;
+        Claimed { financier, amount }.publish(&env);
+        Ok(amount)
+    }
+
     // ------------------------------------------------------------ views
+
+    /// USDC held in the lockbox for `financier`, collectable with `claim`.
+    pub fn held(env: Env, financier: Address) -> i128 {
+        storage::held(&env, &financier)
+    }
+
+    /// All USDC held for financiers. The business can withdraw only the
+    /// lockbox balance above this.
+    pub fn held_total(env: Env) -> i128 {
+        storage::held_total(&env)
+    }
 
     pub fn get_invoice(env: Env, id: u64) -> Result<Invoice, Error> {
         storage::load_invoice(&env, id)
@@ -384,40 +415,44 @@ fn check_terms(env: &Env, invoice: &Invoice, principal: i128, fee: i128) -> Resu
     }
 }
 
-/// The sweep waterfall: min(balance, owed) to the financier.
-///
-/// With `tolerant`, a transfer the token refuses (a frozen financier) is
-/// skipped instead of failing the caller; nothing is recorded and 0 is
-/// returned. Only `release` uses it.
-fn sweep_balance(env: &Env, tolerant: bool) -> Result<i128, Error> {
+/// The lockbox's USDC balance minus what is held for financiers.
+fn free_balance(env: &Env) -> i128 {
+    let balance = usdc_client(env).balance(&env.current_contract_address());
+    balance.checked_sub(storage::held_total(env)).expect("held above balance")
+}
+
+/// Pays `amount` from the lockbox to `financier`. If the token refuses (no
+/// trustline, frozen, limit reached), the amount stays in the lockbox, held
+/// for the financier, and the payment still counts (D-039). Never fails on
+/// the financier's account state.
+fn pay_financier(env: &Env, financier: &Address, amount: i128) {
+    if transfer(env, &env.current_contract_address(), financier, amount).is_ok() {
+        return;
+    }
+    let held = storage::held(env, financier).checked_add(amount).expect("held overflow");
+    storage::set_held(env, financier, held);
+    Held { financier: financier.clone(), amount, held }.publish(env);
+}
+
+/// The sweep waterfall: min(free balance, owed) to the financier.
+fn sweep_balance(env: &Env) -> Result<i128, Error> {
     let Some(mut financing) = storage::active(env) else {
         return Ok(0);
     };
-    let usdc = usdc_client(env);
-    let lockbox = env.current_contract_address();
-    let balance = usdc.balance(&lockbox);
-    let pay = balance.min(owed_of(&financing));
+    let pay = free_balance(env).min(owed_of(&financing));
     if pay <= 0 {
         return Ok(0);
     }
     let id = financing.invoice_id;
-    let financier = financing.financier.clone();
-    if tolerant {
-        // The token is the fixed USDC SAC, so calling it before writing state
-        // can't re-enter the lockbox.
-        if transfer(env, &lockbox, &financier, pay).is_err() {
-            return Ok(0);
-        }
-    }
+    // The token is the fixed USDC SAC, so calling it before writing state
+    // can't re-enter the lockbox.
+    pay_financier(env, &financing.financier, pay);
     financing.repaid = financing.repaid.checked_add(pay).expect("repaid overflow");
     let repaid = financing.repaid;
     let owed = owed_of(&financing);
     let closed = record_repayment(env, financing);
     // Keep the financed invoice's entry alive for as long as money flows.
     storage::extend_invoice(env, id);
-    if !tolerant {
-        transfer(env, &lockbox, &financier, pay)?;
-    }
     Swept { id, paid: pay, repaid, owed }.publish(env);
     if closed {
         Settled { id }.publish(env);

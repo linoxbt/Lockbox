@@ -18,7 +18,7 @@
 import { createServer, type Server } from "node:http";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { Store } from "./db.ts";
-import { reconcile, type Reconciliation } from "./status.ts";
+import { reconcile, repayTxs, type Reconciliation } from "./status.ts";
 
 const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2);
 const MAX_LIMIT = 5000;
@@ -49,7 +49,7 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
   let cache: { version: number; r: Reconciliation } | null = null;
   const reconciled = () => {
     if (!cache || cache.version !== store.version) {
-      cache = { version: store.version, r: reconcile(store.invoices(), store.transfers("in")) };
+      cache = { version: store.version, r: reconcile(store.invoices(), store.transfers("in"), repayTxs(store.events())) };
     }
     return cache.r;
   };

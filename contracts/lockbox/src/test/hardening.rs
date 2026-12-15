@@ -3,13 +3,16 @@
 //! audit and shows the contract now refuses it.
 
 use soroban_sdk::{
-    testutils::{storage::Persistent as _, Address as _, Events, IssuerFlags, Ledger, MuxedAddress as _},
+    testutils::{
+        storage::Persistent as _, Address as _, Events, IssuerFlags, Ledger, MockAuth, MockAuthInvoke,
+        MuxedAddress as _,
+    },
     token::{StellarAssetClient, TokenClient},
-    Address, Env, Event, MuxedAddress,
+    Address, Env, Event, IntoVal, MuxedAddress,
 };
 
-use super::harness::{DAY, NOW, T, USDC};
-use crate::events::{AdvanceRequested, Released, RequestRevoked};
+use super::harness::{assert_auth_rejected, DAY, NOW, T, USDC};
+use crate::events::{AdvanceRequested, Held, RequestRevoked, Swept};
 use crate::storage::{DataKey, TTL_EXTEND_TO};
 use crate::{Error, InvoiceStatus, Lockbox, LockboxClient};
 
@@ -170,29 +173,83 @@ fn financed_then_frozen<'a>() -> Frozen<'a> {
 }
 
 #[test]
-fn a_frozen_financier_can_still_release_and_unlock_the_lockbox() {
+fn a_financier_refusing_usdc_cannot_hold_the_business_hostage() {
+    // D-039 (final review): a frozen or trustline-less financier used to make
+    // every payout fail, keeping withdraw locked with no way out.
     let f = financed_then_frozen();
-    // While frozen, nothing can be paid to the financier...
-    assert_eq!(f.lockbox.try_sweep(), Err(Ok(Error::TransferFailed)));
-    f.admin.mint(&f.business, &USDC);
-    assert_eq!(f.lockbox.try_repay(&USDC), Err(Ok(Error::TransferFailed)));
-    assert_eq!(f.lockbox.try_withdraw(&f.business, &USDC), Err(Ok(Error::FinancingOpen)));
-
-    // ...but the financier can still close the financing. The sweep is
-    // skipped, so the full amount is recorded as unpaid.
-    f.lockbox.release();
+    // The sweep doesn't fail: the 5 USDC is held for the financier and counts.
+    assert_eq!(f.lockbox.sweep(), 5 * USDC);
     assert_eq!(
         f.env.events().all().filter_by_contract(&f.lockbox.address),
-        [Released { id: f.id, repaid: 0, unpaid: PRINCIPAL }.to_xdr(&f.env, &f.lockbox.address)]
+        [
+            Held { financier: f.financier.clone(), amount: 5 * USDC, held: 5 * USDC }
+                .to_xdr(&f.env, &f.lockbox.address),
+            Swept { id: f.id, paid: 5 * USDC, repaid: 5 * USDC, owed: PRINCIPAL - 5 * USDC }
+                .to_xdr(&f.env, &f.lockbox.address),
+        ]
     );
+    assert_eq!(f.lockbox.held(&f.financier), 5 * USDC);
+    assert_eq!(f.lockbox.held_total(), 5 * USDC);
+    // The business can always pay off the rest itself...
+    f.admin.mint(&f.business, &(PRINCIPAL - 5 * USDC));
+    assert_eq!(f.lockbox.repay(&PRINCIPAL), PRINCIPAL - 5 * USDC);
+    assert_eq!(f.lockbox.get_active(), None);
+    assert_eq!(f.lockbox.get_invoice(&f.id).status, InvoiceStatus::Settled);
+    assert_eq!(f.lockbox.held(&f.financier), PRINCIPAL);
+    // ...and is unlocked, but can never touch what is held for the financier.
+    assert_eq!(f.lockbox.try_withdraw(&f.business, &USDC), Err(Ok(Error::InvalidAmount)));
+    let payer = Address::generate(&f.env);
+    f.admin.mint(&payer, &(3 * USDC));
+    f.usdc.transfer(&payer, MuxedAddress::new(f.lockbox.address.clone(), 2u64), &(3 * USDC));
+    f.lockbox.withdraw(&f.business, &(3 * USDC));
+    assert_eq!(f.lockbox.try_withdraw(&f.business, &1), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(f.usdc.balance(&f.lockbox.address), PRINCIPAL);
+
+    // While still frozen, claim fails and keeps the funds held.
+    assert_eq!(f.lockbox.try_claim(&f.financier), Err(Ok(Error::TransferFailed)));
+    assert_eq!(f.lockbox.held(&f.financier), PRINCIPAL);
+    // Unfrozen, the financier collects everything it was owed, once.
+    f.admin.set_authorized(&f.financier, &true);
+    assert_eq!(f.lockbox.claim(&f.financier), PRINCIPAL);
+    assert_eq!(f.usdc.balance(&f.financier), PRINCIPAL);
+    assert_eq!(f.lockbox.held_total(), 0);
+    assert_eq!(f.usdc.balance(&f.lockbox.address), 0);
+    assert_eq!(f.lockbox.try_claim(&f.financier), Err(Ok(Error::NothingHeld)));
+}
+
+#[test]
+fn a_frozen_financier_can_still_release_and_its_balance_is_held() {
+    let f = financed_then_frozen();
+    f.lockbox.release();
     assert_eq!(f.lockbox.get_invoice(&f.id).status, InvoiceStatus::Released);
     assert_eq!(f.lockbox.get_active(), None);
-    assert_eq!(f.usdc.balance(&f.financier), 0);
+    assert_eq!(f.lockbox.held(&f.financier), 5 * USDC);
+    assert_eq!(f.lockbox.try_withdraw(&f.business, &1), Err(Ok(Error::InvalidAmount)));
+}
 
-    // The lockbox is unlocked again.
-    f.lockbox.withdraw(&f.business, &(5 * USDC));
-    // principal + the 1 USDC minted for the repay attempt + the withdrawal
-    assert_eq!(f.usdc.balance(&f.business), PRINCIPAL + USDC + 5 * USDC);
+#[test]
+fn only_the_financier_can_claim_what_is_held_for_it() {
+    let f = financed_then_frozen();
+    f.lockbox.sweep();
+    f.admin.set_authorized(&f.financier, &true);
+    let thief = Address::generate(&f.env);
+    let res = f
+        .lockbox
+        .mock_auths(&[MockAuth {
+            address: &thief,
+            invoke: &MockAuthInvoke {
+                contract: &f.lockbox.address,
+                fn_name: "claim",
+                args: (f.financier.clone(),).into_val(&f.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_claim(&f.financier);
+    assert_auth_rejected(res);
+    assert_eq!(f.lockbox.held(&f.financier), 5 * USDC);
+    // Someone with nothing held gets NothingHeld, not someone else's funds.
+    f.env.mock_all_auths();
+    assert_eq!(f.lockbox.try_claim(&thief), Err(Ok(Error::NothingHeld)));
 }
 
 #[test]

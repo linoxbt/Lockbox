@@ -585,7 +585,7 @@ fn repay_with_exactly_the_auth_a_wallet_signs() {
                 sub_invokes: &[MockAuthInvoke {
                     contract: &t.usdc.address,
                     fn_name: "transfer",
-                    args: (t.business.clone(), t.financier.clone(), USDC).into_val(&t.env),
+                    args: (t.business.clone(), t.lockbox.address.clone(), USDC).into_val(&t.env),
                     sub_invokes: &[],
                 }],
             },

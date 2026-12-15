@@ -12,6 +12,10 @@ export interface Snapshot {
   business: string;
   maxBps: number;
   balance: bigint;
+  /** USDC held for financiers whose payout the token refused (D-039); never withdrawable. */
+  held: bigint;
+  /** What the business may withdraw when unlocked: balance minus held. */
+  free: bigint;
   active: Financing | null;
   request: Request | null;
   owed: bigint;
@@ -22,7 +26,7 @@ export interface Snapshot {
 }
 
 export async function loadLockbox(limit: number): Promise<Snapshot> {
-  const [business, maxBps, balance, active, request, owed, nextId] = await Promise.all([
+  const [business, maxBps, balance, active, request, owed, nextId, heldTotal] = await Promise.all([
     read<string>(L, "business"),
     read<number>(L, "max_advance_bps"),
     usdcBalance(L),
@@ -30,7 +34,9 @@ export async function loadLockbox(limit: number): Promise<Snapshot> {
     read<Request | undefined>(L, "get_request"),
     read<bigint>(L, "owed"),
     read<bigint>(L, "next_id"),
+    read<bigint>(L, "held_total"),
   ]);
+  const held = BigInt(heldTotal);
   const total = Number(BigInt(nextId) - 1n);
   const ids: bigint[] = [];
   for (let i = BigInt(total); i >= 1n && ids.length < limit; i--) ids.push(i);
@@ -40,7 +46,7 @@ export async function loadLockbox(limit: number): Promise<Snapshot> {
   }
   const invoices = await Promise.all(ids.map(async (id) => ({ id, ...(await read<ChainInvoice>(L, "get_invoice", [sc.u64(id)])) })));
   return {
-    business, maxBps: Number(maxBps), balance, active: active ?? null, request: request ?? null, owed: BigInt(owed), total, invoices,
+    business, maxBps: Number(maxBps), balance, held, free: balance > held ? balance - held : 0n, active: active ?? null, request: request ?? null, owed: BigInt(owed), total, invoices,
   };
 }
 

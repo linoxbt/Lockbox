@@ -1,7 +1,8 @@
 // Decoding the Lockbox contract's own events (#[contractevent], D-012).
 //
-// topics: [Symbol name, u64 id]         for every event except `withdrawn`
+// topics: [Symbol name, u64 id]         for invoice events
 //         [Symbol "withdrawn", Address to]
+//         [Symbol "held" | "claimed", Address financier]   (D-039)
 // data:   Map of the remaining fields (i128 amounts come back as bigint)
 
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
@@ -18,14 +19,16 @@ export const LOCKBOX_EVENTS = [
   "settled",
   "released",
   "withdrawn",
+  "held",
+  "claimed",
 ] as const;
 export type LockboxEventName = (typeof LOCKBOX_EVENTS)[number];
 
 export interface LockboxEvent {
   name: LockboxEventName;
-  /** Invoice id; null for `withdrawn`. */
+  /** Invoice id; null for `withdrawn`, `held` and `claimed`. */
   id: bigint | null;
-  /** `withdrawn` only: the recipient. */
+  /** `withdrawn`: the recipient; `held` / `claimed`: the financier. */
   to: string | null;
   /** The data map, decoded to native values (bigint for i128/u64). */
   data: Record<string, unknown>;
@@ -49,7 +52,7 @@ export function decodeLockboxEvent(
   const raw = scValToNative(toScVal(value));
   const data: Record<string, unknown> =
     raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  if (name === "withdrawn") {
+  if (name === "withdrawn" || name === "held" || name === "claimed") {
     return { name, id: null, to: t[1] ? (scValToNative(t[1]) as string) : null, data };
   }
   const idVal = t[1];

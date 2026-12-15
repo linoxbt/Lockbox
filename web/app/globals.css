@@ -312,6 +312,8 @@ input:focus { outline: none; border-color: var(--text-2); box-shadow: 0 0 0 4px 
 .warnbox:has(> svg) { display: flex; gap: 10px; align-items: flex-start; }
 .warnbox > svg { flex: none; margin-top: 2px; color: var(--warn); }
 .warnbox b { color: var(--text); font-weight: 600; }
+.infobox { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); padding: 14px 16px; border-radius: 14px; font-size: 14px; color: var(--muted); }
+.infobox > svg { flex: none; margin-top: 2px; color: var(--text); }
 .bar { height: 4px; background: var(--line-2); border-radius: 2px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--text); transition: width 1.2s var(--ease); }
 .bar-row .top { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }

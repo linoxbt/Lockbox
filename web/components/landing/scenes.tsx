@@ -51,6 +51,8 @@ const EVENT_CHIP: Record<string, (e: IndexedEvent) => string> = {
   invoice_created: (e) => `Invoice ${e.invoiceId} issued`,
   settled: (e) => `Invoice ${e.invoiceId} settled`,
   withdrawn: (e) => `Business withdrew ${usdc(BigInt(e.data.amount ?? "0"))} USDC`,
+  held: (e) => `Held ${usdc(BigInt(e.data.amount ?? "0"))} USDC for the financier`,
+  claimed: (e) => `Financier claimed ${usdc(BigInt(e.data.amount ?? "0"))} USDC`,
   repaid: (e) => `Repaid by the business: ${usdc(BigInt(e.data.amount ?? "0"))} USDC`,
 };
 // Where the chips sit: Lagos, London, New York, Singapore, Sao Paulo, Nairobi.

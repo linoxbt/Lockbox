@@ -183,7 +183,7 @@ if [ "$KEEP_OPEN" = 0 ]; then
   say "10. The business closes the second financing early from its own wallet"
   OWED2="$(view --id "$L" --source keeper -- owed)"
   tx contract invoke --id "$L" --source business -- repay --amount "$OWED2"
-  record "\`repay($(usdc "$OWED2"))\`: business → financier, invoice $ID2 Settled" business
+  record "\`repay($(usdc "$OWED2"))\`: business → lockbox → financier, invoice $ID2 Settled" business
 fi
 reject "Create an invoice the business owes itself" InvalidDebtor \
   --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$BUSINESS"

@@ -2,7 +2,7 @@ use soroban_sdk::contracterror;
 
 /// Stable error codes (spec v2, section 3). The UI and README show these as
 /// `Error(Contract, #n) Name`; never renumber them. Codes 1-8 are from v1,
-/// 9-12 were added in v2, 13-15 during the build.
+/// 9-12 were added in v2, 13-16 during the build.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -41,4 +41,6 @@ pub enum Error {
     /// a frozen account. Replaces the token's own error, whose code would
     /// collide with these (D-033).
     TransferFailed = 15,
+    /// `claim` by a financier with nothing held for it (D-039).
+    NothingHeld = 16,
 }

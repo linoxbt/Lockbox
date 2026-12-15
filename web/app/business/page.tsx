@@ -64,7 +64,7 @@ export default function BusinessPage() {
         <div className="stat dark">
           <div className="label">{locked ? <Icon.Lock size={14} /> : <Icon.Unlock size={14} />} Lockbox balance</div>
           <div className="value" data-testid="balance">{s ? usdc(s.balance) : "…"} <small>USDC</small></div>
-          <div className="sub">{!s ? "…" : s.active ? "Locked: repaying the financier" : s.request ? "Locked: advance requested" : "Yours to withdraw"}</div>
+          <div className="sub">{!s ? "…" : s.active ? "Locked: repaying the financier" : s.request ? "Locked: advance requested" : s.held > 0n ? `${usdc(s.free)} yours to withdraw; ${usdc(s.held)} held for the financier` : "Yours to withdraw"}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Invoice size={14} /> Outstanding</div>
@@ -156,20 +156,20 @@ export default function BusinessPage() {
 function Withdraw({ s, notBusiness, onDone }: { s: Snapshot | null; notBusiness: string | null; onDone: () => void }) {
   const { address } = useWallet();
   const [amount, setAmount] = useState("");
-  const value = amount ? parse(amount) : s?.balance ?? null;
+  const value = amount ? parse(amount) : s?.free ?? null;
   const reason =
     notBusiness ??
     (!s ? "Loading…" :
       s.active ? "Locked: a financing is open (FinancingOpen)" :
       s.request ? "Locked: an advance request is pending (RequestPending)" :
-      s.balance <= 0n ? "Nothing to withdraw" :
+      s.free <= 0n ? (s.held > 0n ? "Nothing to withdraw: the rest is held for the financier" : "Nothing to withdraw") :
       value === null || value <= 0n ? "Enter an amount" :
-      value > s.balance ? "More than the lockbox holds" : null);
+      value > s.free ? `More than the ${usdc(s.free)} USDC you can withdraw` : null);
   return (
     <div className="card">
       <div className="card-h"><h2>Withdraw to your wallet</h2></div>
       <div className="form">
-        <label>Amount in USDC (blank = everything)<input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={s ? usdc(s.balance) : ""} inputMode="decimal" /></label>
+        <label>Amount in USDC (blank = everything)<input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={s ? usdc(s.free) : ""} inputMode="decimal" /></label>
       </div>
       <TxButton
         label="Withdraw"
@@ -213,7 +213,7 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
           testId="repay"
           variant="secondary"
           disabledReason={notBusiness ?? (value === null || value <= 0n ? "Enter an amount" : null)}
-          run={() => send(address!, L, "repay", [sc.i128(value!)], [usdcTransfer(address!, a.financier, (v) => v > 0n && v <= value!)])}
+          run={() => send(address!, L, "repay", [sc.i128(value!)], [usdcTransfer(address!, L, (v) => v > 0n && v <= value!)])}
           onDone={() => { setAmount(""); onDone(); }}
         />
       </div>
@@ -336,9 +336,9 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
           From the moment you request until the financing closes, <b>every inflow to this lockbox repays the financier
           first</b>, whichever invoice it was for, and withdrawals are locked.
         </div>
-        {s.balance > 0n && !s.active && !s.request ? (
+        {s.free > 0n && !s.active && !s.request ? (
           <div className="warnbox" data-testid="balance-warning">
-            The lockbox holds <b>{usdc(s.balance)} USDC</b> right now. Withdraw it first, or it goes to the financier.
+            The lockbox holds <b>{usdc(s.free)} USDC</b> of yours right now. Withdraw it first, or it goes to the financier.
           </div>
         ) : null}
         <form className="form" onSubmit={(e) => e.preventDefault()}>

@@ -1,7 +1,7 @@
 // Chain access for the browser: reads by simulation, writes are prepared
 // (simulated and their authorizations checked) here, signed by the connected
 // wallet, then submitted and followed until they land or expire.
-import { Address, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, rpc, scValToNative, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import {
   ContractError, errorName, errorText, FACTORY_ERRORS, fromStroops, LOCKBOX_ERRORS, prepareCall, SAC_ERRORS, submitXdr,
   TxExpiredError, TxFailedError, TxPendingError, view, type ExpectedCall, type Sent,
@@ -89,30 +89,49 @@ function rejection(contract: string, code: number): string {
  * Simulate, check what the wallet would authorize, sign with the wallet,
  * submit and wait. `allowed` lists the nested calls the signer may authorize
  * (normally none, or one USDC transfer); anything else is refused before the
- * wallet is asked (audit S3). Throws a readable message on every failure.
+ * wallet is asked (audit S3). Throws a SendError with a readable message on
+ * every failure; its `outcome` says whether the transaction may have landed.
+ * `onSigned` gets the signed transaction's hash just before it is submitted.
  */
 export async function send(
   signer: string, contract: string, method: string, args: xdr.ScVal[] = [], allowed: ExpectedCall[] = [],
+  hooks: { onSigned?: (hash: string) => void } = {},
 ): Promise<Sent> {
   let prepared: string;
   try {
     prepared = await prepareCall(server, CONFIG.passphrase, signer, contract, method, args, allowed);
   } catch (e) {
-    if (e instanceof ContractError) throw new Error(e.code !== null ? rejection(contract, e.code) : humanize(e.message));
-    throw new Error(humanize(errorText(e)));
+    if (e instanceof ContractError) throw new SendError(e.code !== null ? rejection(contract, e.code) : humanize(e.message), "not-sent");
+    throw new SendError(humanize(errorText(e)), "not-sent");
   }
   const signed = await signXdr(prepared, signer);
+  const hash = Array.from(TransactionBuilder.fromXDR(signed, CONFIG.passphrase).hash(), (b) => b.toString(16).padStart(2, "0")).join("");
+  hooks.onSigned?.(hash);
   try {
     return await submitXdr(server, CONFIG.passphrase, signed);
   } catch (e) {
     if (e instanceof TxFailedError) {
-      throw new Error(e.code !== null ? `${rejection(contract, e.code)} (tx ${e.hash.slice(0, 10)}…)` : e.message);
+      throw new SendError(e.code !== null ? `${rejection(contract, e.code)} (tx ${e.hash.slice(0, 10)}…)` : e.message, "failed");
     }
-    if (e instanceof TxExpiredError) throw new Error("The transaction expired before it was included. Nothing changed; you can try again.");
+    if (e instanceof TxExpiredError) throw new SendError("The transaction expired before it was included. Nothing changed; you can try again.", "failed");
     if (e instanceof TxPendingError) {
-      throw new Error(`Submitted, but the network hasn't confirmed it yet (tx ${e.hash}). Check it on the explorer before trying again.`);
+      throw new SendError(`Submitted, but the network hasn't confirmed it yet (tx ${e.hash}). Check it on the explorer before trying again.`, "unknown");
     }
-    throw new Error(humanize(errorText(e)));
+    // Rejected by the RPC before it was accepted (ERROR / TRY_AGAIN_LATER).
+    throw new SendError(humanize(errorText(e)), "failed");
+  }
+}
+
+/**
+ * A failed `send`. `not-sent`: refused before signing; `failed`: signed but
+ * certainly not applied; `unknown`: it may still land, so don't retry blindly.
+ */
+export class SendError extends Error {
+  readonly outcome: "not-sent" | "failed" | "unknown";
+  constructor(message: string, outcome: "not-sent" | "failed" | "unknown") {
+    super(message);
+    this.name = "SendError";
+    this.outcome = outcome;
   }
 }
 
