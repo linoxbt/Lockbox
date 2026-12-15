@@ -1,8 +1,8 @@
 "use client";
 // Page frames. The front page draws its own. /pay/... is a checkout: a client
-// sees an invoice, not the business's back office. /business and /financier
-// share the app frame: a top bar, then the state band, which says on every
-// screen whether the lockbox is open or locked to a financier.
+// sees an invoice, not the business's back office. Every other page shares the
+// app frame: a top bar, then the state band, which says on every screen
+// whether the lockbox is open or locked to a financier.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -38,11 +38,11 @@ export function SyncChip() {
   const h = usePoll(() => indexer.health(), 5000);
   const at = h.data?.lastPoll?.at ? Date.parse(h.data.lastPoll.at) : null;
   if (h.error || (h.data && h.data.lockbox !== L)) {
-    return <span className="sync off" title={h.error ?? "indexer follows another lockbox"}>Indexer offline</span>;
+    return <Link href="/status" className="sync off" title={h.error ?? "indexer follows another lockbox"}>Indexer offline</Link>;
   }
-  if (!at) return <span className="sync off">Syncing</span>;
+  if (!at) return <Link href="/status" className="sync off">Syncing</Link>;
   const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  return <span className="sync" title={`ledger ${h.data?.cursorLedger}`}>Synced {s < 60 ? `${s}s` : `${Math.round(s / 60)} min`} ago</span>;
+  return <Link href="/status" className="sync" title={`Indexed to ledger ${h.data?.cursorLedger}. Open system status.`}>Synced {s < 60 ? `${s}s` : `${Math.round(s / 60)} min`} ago</Link>;
 }
 
 export interface LockState {
@@ -84,8 +84,8 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const d = s ? describe(s) : null;
   const main = useRef<HTMLElement>(null);
   useEntrance(main, path);
-  const tab = (href: string, label: string, extra?: ReactNode) => (
-    <Link href={href} className={path.startsWith(href) ? "active" : ""}>{label} {extra}</Link>
+  const tab = (href: string, label: string, extra?: ReactNode, also: string[] = []) => (
+    <Link href={href} className={[href, ...also].some((p) => path.startsWith(p)) ? "active" : ""}>{label} {extra}</Link>
   );
 
   return (
@@ -94,8 +94,12 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
         <div className="topbar-in">
           <Brand />
           <nav className="tabs">
-            {tab("/business", "Invoices", s ? <span className="count">{s.invoices}</span> : null)}
+            {tab("/overview", "Overview")}
+            {tab("/business", "Invoices", s ? <span className="count">{s.invoices}</span> : null, ["/invoices"])}
             {tab("/financier", "Financier", s?.request ? <span className="badge" title="An advance request is waiting">1</span> : null)}
+            {tab("/activity", "Activity")}
+            {tab("/verify", "Verify")}
+            {tab("/protocol", "Protocol")}
           </nav>
           <div className="topbar-right">
             <SyncChip />
@@ -145,7 +149,9 @@ function CheckoutShell({ children }: { children: ReactNode }) {
     <>
       <div className="checkout-top">
         <Brand />
-        <span className="secure"><Icon.Shield size={15} /> Payment to a Lockbox contract on Stellar testnet</span>
+        <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Check this link against the Lockbox factory">
+          <Icon.Shield size={15} /> Payment to a Lockbox contract on Stellar testnet <u>Verify</u>
+        </Link>
       </div>
       <main className="checkout" ref={main}>
         {children}

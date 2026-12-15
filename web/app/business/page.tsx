@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { toStroops, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
@@ -122,7 +123,7 @@ export default function BusinessPage() {
                     const busy = (s.active && s.active.invoice_id !== inv.id) || (s.request && s.request.invoice_id !== inv.id);
                     return (
                       <tr key={String(inv.id)} className={selected === inv.id ? "selected" : ""} data-testid={`invoice-${inv.id}`}>
-                        <td><span className="idchip">{String(inv.id)}</span></td>
+                        <td><Link className="idchip" href={`/invoices/${inv.id}`} title={`Open invoice ${inv.id}`}>{String(inv.id)}</Link></td>
                         <td>
                           <Addr value={inv.debtor} />
                           <div className="cell-sub">{inv.acknowledged ? "acknowledged on-chain" : "not acknowledged yet"}</div>
@@ -317,7 +318,10 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
     <div className="card" data-testid="detail">
       <div className="card-h">
         <h2>Invoice {String(id)}: {usdc(inv.amount)} USDC</h2>
-        <Pill tone={financingTone(status ?? "")}>{status}</Pill>
+        <div className="pills">
+          <Pill tone={financingTone(status ?? "")}>{status}</Pill>
+          <Link className="link" href={`/invoices/${id}`}>Full history</Link>
+        </div>
       </div>
       <div className="paybox">
         <Qr text={w} />

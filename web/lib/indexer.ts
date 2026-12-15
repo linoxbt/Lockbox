@@ -6,9 +6,11 @@ export interface Payment {
   ledger: number;
   closedAt: string;
   txHash: string;
+  direction?: "in" | "out";
   from: string;
   to: string;
   muxedId: string | null;
+  memo?: string | null;
   amount: string;
 }
 export interface IndexedInvoice {
@@ -26,6 +28,7 @@ export interface IndexedInvoice {
 export interface IndexedEvent {
   eventId: string;
   ledger: number;
+  closedAt: string;
   txHash: string;
   name: string;
   invoiceId: string | null;
@@ -38,12 +41,25 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface Health {
+  lockbox: string;
+  usdcSac?: string;
+  startLedger?: number;
+  cursorLedger: number;
+  lastEventLedger?: number;
+  historyGap: string | null;
+  keeper: string;
+  lastPoll?: { at: string; latestLedger: number };
+}
+export interface KeeperRun { txHash: string; ledger: number; paid: string; at: string }
+
 export const indexer = {
-  health: () => get<{ lockbox: string; cursorLedger: number; historyGap: string | null; keeper: string; lastPoll?: { at: string; latestLedger: number } }>("/health"),
+  health: () => get<Health>("/health"),
   invoices: () => get<IndexedInvoice[]>("/invoices"),
   invoice: (id: string | bigint) => get<IndexedInvoice & { events: IndexedEvent[] }>(`/invoices/${id}`),
   events: () => get<IndexedEvent[]>("/events"),
   flags: () => get<{ unknownId: Payment[]; unattributed: Payment[]; totalIn: string }>("/flags"),
   payments: (from: string) => get<Payment[]>(`/payments?from=${from}`),
   outflows: () => get<Payment[]>("/outflows"),
+  keeper: () => get<KeeperRun[]>("/keeper"),
 };
