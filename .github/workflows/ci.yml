@@ -39,8 +39,16 @@ jobs:
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: cargo fmt --all --check
+      # soroban-sdk 30 refuses a plain `cargo build` of a contract: it must go
+      # through `stellar contract build`. Pinned CLI, checksum verified.
+      - name: stellar-cli 30.0.1
+        run: |
+          curl -fsSL -o /tmp/stellar.tgz https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz
+          echo "48c70074020e09af0a3ebbd2bf62d53c9aec47935e49a112d3cd90fb4e37658f  /tmp/stellar.tgz" | sha256sum -c -
+          sudo tar xzf /tmp/stellar.tgz -C /usr/local/bin stellar
+          stellar --version
       # The factory tests import the lockbox wasm, so build it first.
-      - run: cargo build --package lockbox --target wasm32v1-none --release
+      - run: stellar contract build --package lockbox
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
