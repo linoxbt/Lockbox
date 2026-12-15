@@ -33,11 +33,11 @@ export function Preloader({ ready, onDone, ledger }: { ready: boolean; onDone: (
     done.current = true;
     const el = root.current!;
     progress.current?.kill();
-    gsap.timeline({ delay: 0.5 })
-      .to(el.querySelector(".pre-bar span"), { scaleX: 1, duration: 0.5, ease: "power2.inOut" })
-      .to(el.querySelectorAll(".pre-in, .pre-corner, .pre-bar"), { autoAlpha: 0, y: -10, duration: 0.6, ease: "power2.in", stagger: 0.04 }, "+=0.1")
+    gsap.timeline({ delay: 0.15 })
+      .to(el.querySelector(".pre-bar span"), { scaleX: 1, duration: 0.35, ease: "power2.inOut" })
+      .to(el.querySelectorAll(".pre-in, .pre-corner, .pre-bar"), { autoAlpha: 0, y: -10, duration: 0.45, ease: "power2.in", stagger: 0.03 })
       .add(() => onDone(), "-=0.1")
-      .to(el, { autoAlpha: 0, duration: 0.9, ease: "power2.inOut" }, "-=0.1")
+      .to(el, { autoAlpha: 0, duration: 0.6, ease: "power2.inOut" }, "-=0.1")
       .set(el, { display: "none" });
   }, [ready, onDone]);
 

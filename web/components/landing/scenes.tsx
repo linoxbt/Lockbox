@@ -14,6 +14,35 @@ import type { Vault } from "../three/vault.ts";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-6)}`;
 
+/**
+ * Starts a scene and contains its failure. A device without WebGL (hardware
+ * acceleration off, some in-app browsers, too many contexts) makes three.js
+ * throw; the page then shows its plain backdrop instead of the canvas (D-044).
+ */
+function boot(canvas: HTMLCanvasElement | null, run: () => Promise<unknown>, onFail?: () => void) {
+  run().catch((e: unknown) => {
+    canvas?.classList.add("scene-off");
+    console.warn("Lockbox: 3D scene unavailable, showing the plain page.", e instanceof Error ? e.message : e);
+    onFail?.();
+  });
+}
+
+/**
+ * Like boot, but waits until the canvas is within about a screen of view.
+ * Building a scene compiles its shaders on the main thread; starting every
+ * scene at load froze slower devices for seconds (D-044).
+ */
+function bootNear(canvas: HTMLCanvasElement | null, run: () => Promise<unknown>): () => void {
+  if (!canvas) return () => {};
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    boot(canvas, run);
+  }, { rootMargin: "100% 0px" });
+  io.observe(canvas);
+  return () => io.disconnect();
+}
+
 /** Ties a 0..1 progress value to a section scrolling past (top hits top → bottom hits bottom). */
 function useProgress(section: RefObject<HTMLElement | null>, set: (p: number) => void, deps: unknown[] = []) {
   useEffect(() => {
@@ -24,19 +53,19 @@ function useProgress(section: RefObject<HTMLElement | null>, set: (p: number) =>
   }, deps);
 }
 
-export function HeroScene({ section, onReady }: { section: RefObject<HTMLElement | null>; onReady: (h: Hero) => void }) {
+export function HeroScene({ section, onReady, onFail }: { section: RefObject<HTMLElement | null>; onReady: (h: Hero) => void; onFail: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hero = useRef<Hero | null>(null);
   useEffect(() => {
     let dead = false;
-    void (async () => {
+    boot(canvas.current, async () => {
       const { createHero } = await import("../three/hero.ts");
       if (dead || !canvas.current) return;
       const h = await createHero(canvas.current);
       if (dead) return h.dispose();
       hero.current = h;
       onReady(h);
-    })();
+    }, () => { if (!dead) onFail(); });
     return () => { dead = true; hero.current?.dispose(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -66,12 +95,12 @@ export function GlobeScene({ section, events }: { section: RefObject<HTMLElement
 
   useEffect(() => {
     let dead = false;
-    void (async () => {
+    const stop = bootNear(canvas.current, async () => {
       const { createGlobe } = await import("../three/globe.ts");
       if (dead || !canvas.current) return;
       globe.current = createGlobe(canvas.current);
-    })();
-    return () => { dead = true; globe.current?.dispose(); };
+    });
+    return () => { dead = true; stop(); globe.current?.dispose(); };
   }, []);
   useEffect(() => {
     const els = [...(chipsRef.current?.querySelectorAll<HTMLElement>(".chip") ?? [])];
@@ -112,7 +141,7 @@ export function FieldScene({ section, invoices, children }: { section: RefObject
   };
   useEffect(() => {
     let dead = false;
-    void (async () => {
+    const stop = bootNear(canvas.current, async () => {
       const { createField } = await import("../three/field.ts");
       if (dead || !canvas.current) return;
       await document.fonts.ready;
@@ -120,8 +149,8 @@ export function FieldScene({ section, invoices, children }: { section: RefObject
       if (dead) return f.dispose();
       field.current = f;
       apply.current();
-    })();
-    return () => { dead = true; field.current?.dispose(); field.current = null; };
+    });
+    return () => { dead = true; stop(); field.current?.dispose(); field.current = null; };
   }, []);
   useEffect(() => apply.current(), [key]);
   useProgress(section, (p) => field.current?.setScroll(p));
@@ -140,15 +169,15 @@ export function VaultScene({ section, locked }: { section: RefObject<HTMLElement
   lockedNow.current = locked;
   useEffect(() => {
     let dead = false;
-    void (async () => {
+    const stop = bootNear(canvas.current, async () => {
       const { createVault } = await import("../three/vault.ts");
       if (dead || !canvas.current) return;
       const v = await createVault(canvas.current);
       if (dead) return v.dispose();
       vault.current = v;
       v.setLocked(lockedNow.current);
-    })();
-    return () => { dead = true; vault.current?.dispose(); vault.current = null; };
+    });
+    return () => { dead = true; stop(); vault.current?.dispose(); vault.current = null; };
   }, []);
   useEffect(() => vault.current?.setLocked(locked), [locked]);
   useProgress(section, (p) => vault.current?.setScroll(p));

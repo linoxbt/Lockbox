@@ -954,3 +954,29 @@ A second review, by reviewers given only the code, found these:
 - **Verified:** reproduced locally by injecting Netlify's exact comment into
   the production build's HTML: #418 before the fix, none after, with and
   without the HUD script; then on the live Netlify site (below).
+
+## D-044 The front page no longer waits on its 3D scenes (Dec 16)
+
+- **Finding:** the opening screen lifted only once the 3D hero had been built,
+  with no time limit. In a browser without WebGL (hardware acceleration off,
+  some in-app and privacy browsers) three.js throws, the hero never reports
+  ready and the page stayed on the opening screen for good; verified on the
+  live site with WebGL disabled. With software rendering the page took about
+  7.6 s, because all four scenes compiled their shaders at load and froze the
+  main thread for 3.3 s.
+- **Fix:**
+  - Each scene starts inside a guard (`boot` in
+    `web/components/landing/scenes.tsx`). A scene that fails is hidden and the
+    section keeps its plain backdrop; a failed hero lifts the opening screen
+    at once.
+  - The opening screen lifts after at most 3 s (`HERO_WAIT_MS` in
+    `web/app/page.tsx`). A hero that arrives later still plays its intro.
+  - The globe, invoice field and vault start only when the page scrolls within
+    a screen of them (`bootNear`), not at load.
+  - The opening screen's exit is shorter (about 1.2 s instead of 2.4 s).
+- **Verified** (production build, headless Chromium, software rendering):
+  without WebGL the page appears at 1.9 s with every 3D scene hidden and no
+  errors; with WebGL it appears at 4.1 s on desktop and phone sizes (was 7.6 s)
+  and the worst main-thread stall is 1.3 s (was 3.3 s). Scrolling the whole
+  page starts all five scenes with no errors. A device with a real GPU builds
+  the scenes faster; not measured here.

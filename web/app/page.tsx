@@ -17,6 +17,7 @@ import { indexer } from "@/lib/indexer.ts";
 import { gsap, reducedMotion, ScrollTrigger, useReveal } from "@/lib/motion.tsx";
 
 const L = CONFIG.lockbox;
+const HERO_WAIT_MS = 3000;
 
 export default function Home() {
   const [hero, setHero] = useState<Hero | null>(null);
@@ -35,11 +36,21 @@ export default function Home() {
   const numbersRef = useRef<HTMLElement>(null);
   const vaultRef = useRef<HTMLElement>(null);
 
-  const start = useCallback(() => {
-    setEntered(true);
-    if (!hero) return;
+  // The opening screen waits for the 3D hero, but never for long: a slow
+  // device or one without WebGL gets the page after HERO_WAIT_MS, and a hero
+  // that turns up later still plays its intro (D-044).
+  const [heroDown, setHeroDown] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setHeroDown(true), HERO_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  const start = useCallback(() => setEntered(true), []);
+  const introduced = useRef(false);
+  useEffect(() => {
+    if (!entered || !hero || introduced.current) return;
+    introduced.current = true;
     if (reducedMotion()) hero.settle(); else hero.intro();
-  }, [hero]);
+  }, [entered, hero]);
 
   // The hero copy waits for the intro; everything else reveals on scroll.
   useReveal(heroRef, { delay: 1.5, deps: [entered], immediate: true });
@@ -81,7 +92,7 @@ export default function Home() {
 
   return (
     <div className="m" ref={page}>
-      <Preloader ready={!!hero} onDone={start} ledger={ledger} />
+      <Preloader ready={!!hero || heroDown} onDone={start} ledger={ledger} />
 
       <header className={`m-nav${entered ? " in" : ""}`}>
         <Link href="/" aria-label="Lockbox home"><Logo size={22} /></Link>
@@ -98,7 +109,7 @@ export default function Home() {
 
       <section className="m-hero" ref={heroRef}>
         <div className="sticky">
-          <HeroScene section={heroRef} onReady={setHero} />
+          <HeroScene section={heroRef} onReady={setHero} onFail={() => setHeroDown(true)} />
           {entered ? (
             <div className="m-hero-copy">
               <h1 className="h1" data-lines>Invoices that repay<br />the lender first</h1>
