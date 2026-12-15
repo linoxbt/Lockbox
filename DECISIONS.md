@@ -439,7 +439,7 @@ Two findings from live runs:
 - **Asked for:** run the servers, or deploy them on Railway. The connected
   Railway account's trial had expired (`create-project` refused), so with the
   user's choice the two services run on **Render** instead, free plan,
-  Frankfurt, auto-deploying from this branch:
+  Frankfurt, auto-deploying from `main`:
   - `lockbox-indexer` → https://lockbox-indexer.onrender.com
     (`deploy/indexer.Dockerfile`: indexer, keeper and read-only API)
   - `lockbox-web` → https://lockbox-web.onrender.com

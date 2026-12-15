@@ -207,7 +207,7 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 | USDC (Circle testnet, Stellar Asset Contract) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Lockbox wasm hash | `44824986e0d51ce2b9ba29ae50581665c077bc3d4c5ad4afed0aa0a589474698` |
 
-**Hosted services** (Render, auto-deployed from this branch):
+**Hosted services** (Render, auto-deployed from `main`):
 
 | Service | URL |
 |---|---|
