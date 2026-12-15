@@ -4,41 +4,15 @@ import { useState } from "react";
 import { toStroops, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, WalletBar } from "@/components/ui.tsx";
-import { read, sc, send, STATUS, usdc, usdcBalance, type ChainInvoice, type Financing, type Request } from "@/lib/chain.ts";
+import { sc, send, STATUS, usdc, usdcTransfer } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedInvoice } from "@/lib/indexer.ts";
+import { isAccount, isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
-const L = CONFIG.lockbox;
 const DAY = 86_400;
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-
-interface Snapshot {
-  business: string;
-  maxBps: number;
-  balance: bigint;
-  active: Financing | null;
-  request: Request | null;
-  owed: bigint;
-  invoices: Array<{ id: bigint } & ChainInvoice>;
-}
-
-async function load(): Promise<Snapshot> {
-  const [business, maxBps, balance, active, request, owed, nextId] = await Promise.all([
-    read<string>(L, "business"),
-    read<number>(L, "max_advance_bps"),
-    usdcBalance(L),
-    read<Financing | undefined>(L, "get_active"),
-    read<Request | undefined>(L, "get_request"),
-    read<bigint>(L, "owed"),
-    read<bigint>(L, "next_id"),
-  ]);
-  const ids = [];
-  for (let i = BigInt(nextId) - 1n; i >= 1n && ids.length < 50; i--) ids.push(i);
-  const invoices = await Promise.all(ids.map(async (id) => ({ id, ...(await read<ChainInvoice>(L, "get_invoice", [sc.u64(id)])) })));
-  return { business, maxBps: Number(maxBps), balance, active: active ?? null, request: request ?? null, owed: BigInt(owed), invoices };
-}
 
 const parse = (v: string): bigint | null => {
   try {
@@ -50,11 +24,15 @@ const parse = (v: string): bigint | null => {
 
 export default function BusinessPage() {
   const { address } = useWallet();
-  const chain = usePoll(load, 5000);
+  const [limit, setLimit] = useState(PAGE);
+  const chain = usePoll(() => loadLockbox(limit), 5000, [limit]);
+  const [shown, setShown] = useState<Snapshot | null>(null);
+  // Keep the last snapshot on screen while a bigger page loads.
+  if (chain.data && chain.data !== shown) setShown(chain.data);
   const idx = usePoll(() => indexer.invoices(), 5000);
-  const s = chain.data;
+  const s = chain.data ?? shown;
   const isBusiness = !!address && !!s && address === s.business;
-  const notBusiness = !address ? "Connect the business wallet first" : s && !isBusiness ? "Only the business can do this" : null;
+  const notBusiness = !address ? "Connect the business wallet first" : !s ? "Loading the lockbox…" : !isBusiness ? "Only the business can do this" : null;
   const refresh = () => {
     void chain.reload();
     void idx.reload();
@@ -151,6 +129,14 @@ export default function BusinessPage() {
                 </tbody>
               </table>
             </div>
+            {s && s.total > limit ? (
+              <div className="table-more">
+                <span className="muted small">Showing the newest {Math.min(limit, s.total)} of {s.total} invoices.</span>
+                <button type="button" className="link" disabled={chain.loading} onClick={() => setLimit((n) => n + PAGE)}>
+                  {chain.loading ? "Loading…" : "Load older"}
+                </button>
+              </div>
+            ) : null}
           </div>
           {s && selected !== null && s.invoices.some((i) => i.id === selected) ? (
             <InvoiceDetail key={String(selected)} s={s} id={selected} notBusiness={notBusiness} onDone={refresh} />
@@ -227,7 +213,7 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
           testId="repay"
           variant="secondary"
           disabledReason={notBusiness ?? (value === null || value <= 0n ? "Enter an amount" : null)}
-          run={() => send(address!, L, "repay", [sc.i128(value!)])}
+          run={() => send(address!, L, "repay", [sc.i128(value!)], [usdcTransfer(address!, a.financier, (v) => v > 0n && v <= value!)])}
           onDone={() => { setAmount(""); onDone(); }}
         />
       </div>
@@ -265,14 +251,19 @@ function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; on
   const [days, setDays] = useState("30");
   const [debtor, setDebtor] = useState(CONFIG.demo.client);
   const value = parse(amount);
-  const reason = notBusiness ?? (value === null || value <= 0n ? "Enter an amount" : !/^G[A-Z2-7]{55}$/.test(debtor) ? "Enter the client's G address" : null);
+  const dueDays = /^\d{1,4}$/.test(days.trim()) ? Number(days) : NaN;
+  const reason = notBusiness ?? (
+    value === null || value <= 0n ? "Enter an amount" :
+    !(dueDays >= 1 && dueDays <= 3650) ? "Due in 1 to 3650 days" :
+    !isAccount(debtor) ? "Enter the client's G address" :
+    debtor === address ? "The client can't be the business itself (InvalidDebtor)" : null);
   return (
     <div className="card">
       <div className="card-h"><h2>New invoice</h2><Icon.Plus /></div>
       <form className="form" onSubmit={(e) => e.preventDefault()}>
         <div className="row">
           <label>Amount (USDC)<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" data-testid="new-amount" /></label>
-          <label>Due in (days)<input value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" /></label>
+          <label>Due in (days)<input value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" data-testid="new-days" /></label>
         </div>
         <label>Client&apos;s Stellar account<input className="mono" value={debtor} onChange={(e) => setDebtor(e.target.value.trim())} data-testid="new-debtor" /></label>
       </form>
@@ -281,7 +272,7 @@ function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; on
         testId="create"
         disabledReason={reason}
         run={() => send(address!, L, "create_invoice", [
-          sc.i128(value!), sc.u64(Math.floor(Date.now() / 1000) + Number(days || 30) * DAY), sc.addr(debtor),
+          sc.i128(value!), sc.u64(Math.floor(Date.now() / 1000) + dueDays * DAY), sc.addr(debtor),
         ])}
         onDone={(sent) => onDone(BigInt(sent.result as bigint))}
       />
@@ -310,9 +301,12 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
       Number(inv.due) <= Date.now() / 1000 ? "Past due (PastDue)" :
       s.active ? "Another financing is open (FinancingOpen)" :
       s.request ? "A request is already pending (RequestPending)" :
-      !/^G[A-Z2-7]{55}$|^C[A-Z2-7]{55}$/.test(financier) ? "Enter the financier's address" :
-      p === null || p <= 0n || f === null ? "Enter the terms" :
-      p > cap ? `Above the ${s.maxBps / 100}% cap of ${usdc(cap)} USDC (AdvanceTooLarge)` : null);
+      !isAddress(financier) ? "Enter the financier's address" :
+      financier === s.business || financier === L ? "The financier can't be the business or the lockbox (InvalidFinancier)" :
+      financier === inv.debtor ? "The financier can't be the invoice's client (InvalidFinancier)" :
+      p === null || p <= 0n || f === null || f < 0n ? "Enter the terms" :
+      p > cap ? `Above the ${s.maxBps / 100}% cap of ${usdc(cap)} USDC (AdvanceTooLarge)` :
+      p + f > inv.amount ? `Advance plus fee can't exceed the invoice's ${usdc(inv.amount)} USDC (AdvanceTooLarge)` : null);
 
   return (
     <div className="card" data-testid="detail">

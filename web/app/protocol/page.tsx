@@ -3,7 +3,7 @@
 // points with who signs and what can reject them, error codes, events and
 // the financier's pre-advance checklist. Kept in step with contracts/.
 import Link from "next/link";
-import { FACTORY_ERRORS, LOCKBOX_ERRORS } from "@lockbox/core";
+import { CHECK_LABELS, FACTORY_ERRORS, LOCKBOX_ERRORS } from "@lockbox/core";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
 
 const ERROR_MEANING: Record<number, string> = {
@@ -12,14 +12,16 @@ const ERROR_MEANING: Record<number, string> = {
   3: "The client has not acknowledged the invoice on-chain.",
   4: "The invoice was financed once already. An invoice is never financed twice.",
   5: "A financing is open. Withdrawals and new requests wait until it closes.",
-  6: "The principal is above the lockbox's cap as a share of the invoice.",
+  6: "The principal is above the lockbox's cap as a share of the invoice, or principal plus fee is more than the invoice.",
   7: "An amount is zero or negative, a fee is negative, a sum overflows, or a withdrawal is more than the balance.",
   8: "There is no open financing to repay or release.",
   9: "There is no open advance request.",
-  10: "The terms signed by the financier differ from the open request.",
+  10: "The terms or request number signed by the financier differ from the open request.",
   11: "The due date has passed (or, when creating, is not in the future).",
   12: "An advance request is open. Withdrawals and cancelling that invoice wait.",
-  13: "The financier named is the business itself or the lockbox.",
+  13: "The financier named is the business itself, the lockbox, or the invoice's own client.",
+  14: "The client named on an invoice is the business itself or the lockbox.",
+  15: "A USDC transfer was refused by the token: not enough balance, no trustline, or a frozen account.",
 };
 const FACTORY_MEANING: Record<number, string> = {
   1: "This business already has a lockbox; there is one per business.",
@@ -27,39 +29,40 @@ const FACTORY_MEANING: Record<number, string> = {
 };
 
 const ENTRY: Array<{ fn: string; who: string; does: string; errors: number[] }> = [
-  { fn: "create_invoice(amount, due, debtor)", who: "Business", does: "Issues an invoice with the next id. Its payment address is W(lockbox, id).", errors: [7, 11] },
+  { fn: "create_invoice(amount, due, debtor)", who: "Business", does: "Issues an invoice with the next id. Its payment address is W(lockbox, id).", errors: [7, 11, 14] },
   { fn: "acknowledge(id)", who: "Client", does: "The client's notice of assignment: they will pay this invoice to its address. Repeating it is a no-op.", errors: [1, 2] },
   { fn: "cancel_invoice(id)", who: "Business", does: "Withdraws an invoice that was never financed and is not under an open request.", errors: [1, 4, 2, 12] },
   { fn: "request_advance(id, financier, principal, fee)", who: "Business", does: "Names a financier and the terms. Locks withdrawals until the request is revoked or the financing closes.", errors: [1, 4, 2, 3, 11, 5, 12, 7, 6, 13] },
   { fn: "revoke_request()", who: "Business", does: "Withdraws the open request and unlocks withdrawals.", errors: [9] },
-  { fn: "advance(id, principal, fee)", who: "Financier named in the request", does: "Accepts the request with the same terms. The principal moves from the financier straight to the business.", errors: [9, 10, 1, 4, 2, 3, 11, 5] },
-  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner.", errors: [] },
-  { fn: "repay(amount)", who: "Business", does: "Sweeps first, then pays the financier up to what is still owed from the business's own wallet.", errors: [8, 7] },
-  { fn: "release()", who: "Financier of the open financing", does: "Sweeps first, then closes the financing. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8] },
-  { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open.", errors: [5, 12, 7] },
+  { fn: "advance(id, principal, fee, seq)", who: "Financier named in the request", does: "Accepts the request, repeating its terms and request number, so the signature covers exactly the request that was checked. The principal moves from the financier straight to the business.", errors: [9, 10, 1, 4, 2, 3, 11, 5, 15] },
+  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner.", errors: [15] },
+  { fn: "repay(amount)", who: "Business", does: "Sweeps first, then pays the financier up to what is still owed from the business's own wallet.", errors: [8, 7, 15] },
+  { fn: "release()", who: "Financier of the open financing", does: "Tries a sweep first, then closes the financing even if the token refuses the sweep. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8] },
+  { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open.", errors: [5, 12, 7, 15] },
+  { fn: "extend(id)", who: "Anyone", does: "Keeps an invoice's storage and the lockbox alive on the ledger (Soroban storage expires unless extended).", errors: [1] },
 ];
 
 const EVENTS: Array<[string, string, string]> = [
   ["invoice_created", "id", "amount, due, debtor"],
   ["acknowledged", "id", "debtor"],
   ["invoice_cancelled", "id", "none"],
-  ["advance_requested", "id", "financier, principal, fee"],
-  ["request_revoked", "id", "none"],
+  ["advance_requested", "id", "financier, principal, fee, seq"],
+  ["request_revoked", "id", "seq"],
   ["advanced", "id", "financier, principal, fee"],
   ["swept", "id", "paid, repaid, owed"],
-  ["repaid", "id", "amount"],
+  ["repaid", "id", "amount, repaid, owed"],
   ["settled", "id", "none"],
   ["released", "id", "repaid, unpaid"],
   ["withdrawn", "to", "amount"],
 ];
 
 const CHECKLIST: Array<[string, string]> = [
-  ["Lockbox was created by the factory", "factory.is_lockbox(lockbox) is true, so the contract runs the published code."],
-  ["Lockbox pays in the known USDC", "lockbox.usdc() is the USDC contract the factory fixes."],
-  ["Open request matches these terms", "The request names this financier, this invoice, this principal and this fee."],
-  ["Invoice is acknowledged, open, never financed, not past due", "The same conditions advance() re-checks on-chain."],
-  ["No earlier payment to this invoice or from the debtor (RPC)", "Read straight from Stellar RPC events: a partly paid invoice is worth less than its face value."],
-  ["No earlier payment to this invoice or from the debtor (indexer)", "The same question asked of the indexer's full history, which outlives RPC retention."],
+  [CHECK_LABELS.factory, "factory.is_lockbox(lockbox) is true, so the contract runs the published code."],
+  [CHECK_LABELS.usdc, "lockbox.usdc() is the USDC contract the factory fixes."],
+  [CHECK_LABELS.terms, "The request names this financier, this invoice, this principal, this fee and the request number about to be signed."],
+  [CHECK_LABELS.invoice, "The same conditions advance() re-checks on-chain."],
+  [CHECK_LABELS.rpc, "From Stellar RPC events: what already reached this invoice, plus the client's payments with no or an unknown invoice id, is subtracted from the invoice amount. What is left must cover principal plus fee. Fails if RPC no longer holds the invoice's whole history."],
+  [CHECK_LABELS.indexer, "The same sum from the indexer's history, which outlives RPC retention. Fails if the indexer is not ready, has a gap, is behind, or doesn't cover the invoice from its creation."],
 ];
 
 export default function ProtocolPage() {

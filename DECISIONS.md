@@ -613,7 +613,7 @@ Two findings from live runs:
   it again immediately before signing.
 - **Interface change:** `advance` takes a fourth argument; both events have
   a new `seq` field. Error codes and event names are unchanged. This needs a
-  fresh factory and lockbox on testnet (deployed in D-036).
+  fresh factory and lockbox on testnet (deployed in D-038).
 - **Tests:** `hardening::revoke_withdraw_rerequest_cannot_reuse_a_checked_request`
   reproduces the attack and shows it now fails; a second property test
   (`fuzz::request_lifecycle_invariants`) interleaves requests, revokes,
@@ -713,3 +713,48 @@ Two findings from live runs:
   and shows build errors; `demo.sh` waits for the invoice's `swept` event
   (whichever keeper sends it) instead of counting this keeper's runs;
   `load_env` no longer exports the keeper's secret to child processes.
+
+## D-036 Web app hardening (Dec 15, audit fixes)
+
+- **What the wallet signs (S3):** every write is simulated first and its
+  authorization entries checked before the wallet sees it. The root must be
+  the call the page meant to make, and the only nested call allowed is the
+  one expected USDC transfer: financier to business for exactly the
+  principal on `advance`, business to financier for at most the amount on
+  `repay`. A contract asking for anything else is refused with a message.
+- **After signing:** the signed transaction must be byte-for-byte the one
+  prepared and carry a valid signature from the connected account for the
+  testnet passphrase, so a wallet set to another account or network gets a
+  clear message instead of a network rejection.
+- **Advance:** passes the request's `seq` (D-032), and the checklist runs
+  again against that exact request immediately before signing.
+- **Pay page:** the link is validated (contract id, invoice id 1 to u64 max);
+  Acknowledge and Pay both need the lockbox to pass the factory, token and
+  `lockbox_of` checks; Pay is refused for a fully paid invoice, above the
+  amount still due, and with no explicit amount when payment history is
+  unavailable; after a payment it stays off until the indexer shows that
+  transaction (up to 90 s), so a slow update can't invite a second payment.
+- **Errors:** codes are named from the contract that raised them (lockbox,
+  factory or the USDC token), with plain hints for the token's balance,
+  trustline and frozen-account errors. Submission distinguishes failed
+  on-chain, expired (safe to retry) and unconfirmed (check the hash first).
+- **Polling:** one load at a time per view, stale answers dropped, data reset
+  when the subject changes, paused in hidden tabs, backing off on errors.
+  The lock state and identical indexer requests are shared between views.
+- **Paging:** the desks read the newest 25 invoices with "Load older"
+  (they stopped at 50 before), always including the invoice behind an open
+  request or financing.
+- **Config:** a production build fails on missing contract ids or a
+  non-testnet passphrase or RPC URL; empty values count as unset; only the
+  listed public keys reach the browser. Security headers are set.
+- **Test wallet hook:** `window.__lockboxTestSecret` works only in a dev
+  build or a build made with `NEXT_PUBLIC_TEST_WALLET=1`; production builds
+  compile it out (checked: absent from `.next/static`).
+- **Also:** error and not-found pages, `aria-live` transaction results,
+  `aria-describedby` on disabled buttons, a focus trap in the open menu,
+  stricter form checks (due days, client and financier rules matching
+  errors 13 and 14, principal plus fee within the invoice), the swept amount
+  shown from `paid` (it showed the running total), WebGL environment
+  textures disposed and contexts released on unmount, unused exports removed.
+- **Unverified:** real browser wallets (Freighter, xBull, Albedo) are still
+  untested; the signature check is tested with the SDK directly.

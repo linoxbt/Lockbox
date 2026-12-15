@@ -45,7 +45,7 @@ export function HeroScene({ section, onReady }: { section: RefObject<HTMLElement
 }
 
 const EVENT_CHIP: Record<string, (e: IndexedEvent) => string> = {
-  swept: (e) => `Swept to the financier: ${usdc(BigInt(e.data.repaid ?? "0"))} USDC`,
+  swept: (e) => `Swept to the financier: ${usdc(BigInt(e.data.paid ?? "0"))} USDC`,
   advanced: (e) => `Advance paid: ${usdc(BigInt(e.data.principal ?? "0"))} USDC`,
   acknowledged: (e) => `Invoice ${e.invoiceId} acknowledged`,
   invoice_created: (e) => `Invoice ${e.invoiceId} issued`,

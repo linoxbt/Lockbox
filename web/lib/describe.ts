@@ -9,7 +9,7 @@ const tail = (a: string | undefined) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}`
 
 export type Kind = "invoice" | "financing" | "payment" | "withdrawal";
 
-export const EVENT_INFO: Record<string, { title: string; kind: Kind; tone: "neutral" | "good" | "warn" | "bad" | "info" }> = {
+const EVENT_INFO: Record<string, { title: string; kind: Kind; tone: "neutral" | "good" | "warn" | "bad" | "info" }> = {
   invoice_created: { title: "Invoice issued", kind: "invoice", tone: "neutral" },
   acknowledged: { title: "Acknowledged", kind: "invoice", tone: "good" },
   invoice_cancelled: { title: "Cancelled", kind: "invoice", tone: "bad" },
@@ -24,7 +24,7 @@ export const EVENT_INFO: Record<string, { title: string; kind: Kind; tone: "neut
 };
 
 /** One sentence for one contract event. */
-export function sentence(e: IndexedEvent): string {
+function sentence(e: IndexedEvent): string {
   const d = e.data, id = e.invoiceId;
   switch (e.name) {
     case "invoice_created": return `Invoice ${id} issued for ${amt(d.amount)} USDC, billed to ${tail(d.debtor)}.`;
@@ -34,7 +34,7 @@ export function sentence(e: IndexedEvent): string {
     case "request_revoked": return `The business withdrew its advance request on invoice ${id}. Withdrawals are unlocked.`;
     case "advanced": return `${tail(d.financier)} paid the business ${amt(d.principal)} USDC against invoice ${id}. Every payment now repays them first.`;
     case "swept": return `${amt(d.paid)} USDC moved from the lockbox to the financier. ${d.owed === "0" ? "Nothing more is owed." : `${amt(d.owed)} USDC still owed.`}`;
-    case "repaid": return `The business paid the financier ${amt(d.amount)} USDC from its own wallet on invoice ${id}.`;
+    case "repaid": return `The business paid the financier ${amt(d.amount)} USDC from its own wallet on invoice ${id}. ${d.owed === "0" ? "Nothing more is owed." : d.owed ? `${amt(d.owed)} USDC still owed.` : ""}`.trim();
     case "settled": return `The financing on invoice ${id} is repaid in full, fee included. Withdrawals are unlocked.`;
     case "released": return `The financier closed the financing on invoice ${id} with ${amt(d.unpaid)} USDC unpaid.`;
     case "withdrawn": return `The business withdrew ${amt(d.amount)} USDC to ${tail(d.to)}.`;
@@ -135,7 +135,7 @@ export function financings(events: IndexedEvent[]): FinancingRecord[] {
     const r = open.get(id);
     if (!r) continue;
     if (e.name === "swept") r.repaid = BigInt(e.data.repaid ?? 0);
-    if (e.name === "repaid") r.repaid += BigInt(e.data.amount ?? 0);
+    if (e.name === "repaid") r.repaid = BigInt(e.data.repaid ?? r.repaid + BigInt(e.data.amount ?? 0)); // running total (D-033)
     if (e.name === "settled") { r.outcome = "Settled"; r.repaid = r.principal + r.fee; r.closedTx = e.txHash; open.delete(id); }
     if (e.name === "released") { r.outcome = "Released"; r.repaid = BigInt(e.data.repaid ?? r.repaid); r.closedTx = e.txHash; open.delete(id); }
   }

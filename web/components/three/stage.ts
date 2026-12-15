@@ -82,7 +82,13 @@ export class Stage {
         mat.dispose();
       }
     });
+    // The PMREM environment and any background texture belong to the scene, not a material.
+    for (const t of [this.scene.environment, this.scene.background]) if (t instanceof THREE.Texture) t.dispose();
+    this.scene.environment = null;
     this.renderer.dispose();
+    // Hand the GL context back now: browsers cap live contexts, and a few visits
+    // to the front page would otherwise use them up.
+    this.renderer.forceContextLoss();
   }
 }
 

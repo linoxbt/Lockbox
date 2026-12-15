@@ -272,6 +272,7 @@ button.link:hover { color: var(--text); }
 a.link { color: var(--text-2); font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; }
 a.link:hover { color: var(--text); }
 .txbutton { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.txstatus { display: contents; }
 .reason { font-size: 13.5px; color: var(--warn); }
 .ok { font-size: 13.5px; color: var(--good); }
 .err { font-size: 13.5px; color: var(--bad); }
@@ -288,6 +289,7 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-wrap { margin: 0 -24px -24px; overflow-x: auto; }
 .table-wrap th:first-child, .table-wrap td:first-child { padding-left: 24px; }
 .table-wrap th:last-child, .table-wrap td:last-child { padding-right: 24px; }
+.table-more { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 34px; }
 tbody tr { transition: background 0.3s var(--ease); }
 tbody tr:hover td { background: var(--bg-3); }
 .cell-main { font-size: 16px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }

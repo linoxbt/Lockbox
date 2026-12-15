@@ -75,7 +75,7 @@ export default function Home() {
   }, [entered]);
 
   const amounts = (events.data ?? [])
-    .map((e) => e.data.amount ?? e.data.repaid ?? e.data.principal)
+    .map((e) => e.data.amount ?? e.data.paid ?? e.data.principal)
     .filter((a): a is string => !!a && a !== "0")
     .map((a) => usdc(BigInt(a)));
 

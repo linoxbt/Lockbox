@@ -1,7 +1,11 @@
 // Chain access for the browser: reads by simulation, writes are prepared
-// (simulated) here, signed by the connected wallet, then submitted.
-import { Address, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
-import { ContractError, errorName, FACTORY_ERRORS, fromStroops, prepareCall, submitXdr, view, type Sent } from "@lockbox/core";
+// (simulated and their authorizations checked) here, signed by the connected
+// wallet, then submitted and followed until they land or expire.
+import { Address, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import {
+  ContractError, errorName, errorText, FACTORY_ERRORS, fromStroops, LOCKBOX_ERRORS, prepareCall, SAC_ERRORS, submitXdr,
+  TxExpiredError, TxFailedError, TxPendingError, view, type ExpectedCall, type Sent,
+} from "@lockbox/core";
 import { CONFIG } from "./config.ts";
 import { signXdr } from "./wallet.tsx";
 
@@ -36,6 +40,8 @@ export interface Request {
   financier: string;
   principal: bigint;
   fee: bigint;
+  /** The request's sequence number; `advance` must quote it (D-032). */
+  seq: bigint;
 }
 export const STATUS = ["Open", "Financed", "Settled", "Released", "Cancelled"] as const;
 
@@ -43,32 +49,78 @@ export async function usdcBalance(who: string): Promise<bigint> {
   return BigInt(await read<bigint>(CONFIG.usdcSac, "balance", [sc.addr(who)]));
 }
 
-/** Simulate, sign with the wallet, submit. Throws a readable message on rejection. */
-export async function send(signer: string, contract: string, method: string, args: xdr.ScVal[] = []): Promise<Sent> {
+/**
+ * A USDC transfer the signer may authorize inside another call, e.g. the
+ * financier's payment inside `advance`. `amount` is exact, or a test.
+ */
+export function usdcTransfer(from: string, to: string, amount: bigint | ((v: bigint) => boolean)): ExpectedCall {
+  return {
+    contract: CONFIG.usdcSac,
+    fn: "transfer",
+    args: [
+      sc.addr(from),
+      sc.addr(to),
+      typeof amount === "bigint" ? sc.i128(amount) : (v: xdr.ScVal) => {
+        try { return amount(BigInt(scValToNative(v) as bigint)); } catch { return false; }
+      },
+    ],
+  };
+}
+
+/** The error table for codes raised by `contract`: the same number means different things per contract. */
+function errorsOf(contract: string): Record<number, string> {
+  if (contract === CONFIG.factory) return FACTORY_ERRORS;
+  if (contract === CONFIG.usdcSac) return SAC_ERRORS;
+  return LOCKBOX_ERRORS;
+}
+
+const SAC_HINTS: Record<number, string> = {
+  10: "Not enough USDC in this wallet.",
+  11: "This wallet's USDC is frozen by the issuer.",
+  13: "This wallet has no USDC trustline. Add USDC to the wallet first.",
+};
+
+function rejection(contract: string, code: number): string {
+  if (contract === CONFIG.usdcSac && SAC_HINTS[code]) return `${SAC_HINTS[code]} (${errorName(code, SAC_ERRORS)})`;
+  return `Rejected by the contract: ${errorName(code, errorsOf(contract))}`;
+}
+
+/**
+ * Simulate, check what the wallet would authorize, sign with the wallet,
+ * submit and wait. `allowed` lists the nested calls the signer may authorize
+ * (normally none, or one USDC transfer); anything else is refused before the
+ * wallet is asked (audit S3). Throws a readable message on every failure.
+ */
+export async function send(
+  signer: string, contract: string, method: string, args: xdr.ScVal[] = [], allowed: ExpectedCall[] = [],
+): Promise<Sent> {
   let prepared: string;
   try {
-    prepared = await prepareCall(server, CONFIG.passphrase, signer, contract, method, args);
+    prepared = await prepareCall(server, CONFIG.passphrase, signer, contract, method, args, allowed);
   } catch (e) {
-    if (e instanceof ContractError) {
-      const table = contract === CONFIG.factory ? FACTORY_ERRORS : undefined;
-      throw new Error(e.code !== null ? `Rejected by the contract: ${errorName(e.code, table)}` : humanize(e.message));
-    }
+    if (e instanceof ContractError) throw new Error(e.code !== null ? rejection(contract, e.code) : humanize(e.message));
     throw new Error(humanize(errorText(e)));
   }
   const signed = await signXdr(prepared, signer);
-  return submitXdr(server, CONFIG.passphrase, signed);
-}
-
-function errorText(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
-  return String(e);
+  try {
+    return await submitXdr(server, CONFIG.passphrase, signed);
+  } catch (e) {
+    if (e instanceof TxFailedError) {
+      throw new Error(e.code !== null ? `${rejection(contract, e.code)} (tx ${e.hash.slice(0, 10)}…)` : e.message);
+    }
+    if (e instanceof TxExpiredError) throw new Error("The transaction expired before it was included. Nothing changed; you can try again.");
+    if (e instanceof TxPendingError) {
+      throw new Error(`Submitted, but the network hasn't confirmed it yet (tx ${e.hash}). Check it on the explorer before trying again.`);
+    }
+    throw new Error(humanize(errorText(e)));
+  }
 }
 
 function humanize(msg: string): string {
+  if (/refusing to sign/.test(msg)) return `Lockbox refused to send this to your wallet: ${msg.replace(/^.*refusing to sign: /, "")}.`;
   if (/Error\(Auth/.test(msg)) return "Not authorized: this wallet can't sign for that call.";
   if (/Account not found/i.test(msg)) return "This account doesn't exist on testnet yet (fund it with friendbot).";
-  if (/trustline|balance is not sufficient|Error\(Contract, #10\)/.test(msg) && /transfer/.test(msg)) return "Not enough USDC.";
+  if (/insufficient.?balance|txInsufficientBalance/i.test(msg)) return "Not enough XLM in this wallet for the network fee.";
   return msg.length > 300 ? msg.slice(0, 300) + "…" : msg;
 }
 
@@ -77,4 +129,3 @@ export const usdc = (v: bigint) => {
   const [i, f = ""] = fromStroops(v).split(".");
   return `${i}.${f.padEnd(2, "0")}`;
 };
-export { errorText };

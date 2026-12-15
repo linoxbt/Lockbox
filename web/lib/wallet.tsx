@@ -7,7 +7,10 @@
 //
 // Automated browser tests inject a testnet secret as
 // `window.__lockboxTestSecret` before the page loads; that adds a local
-// keypair module. Nothing in the app ever reads or stores a secret otherwise.
+// keypair module. The hook exists only in development builds, or in a
+// production build made with NEXT_PUBLIC_TEST_WALLET=1 for testing: a normal
+// production build compiles it out. Nothing in the app ever reads or stores
+// a secret otherwise.
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { CONFIG } from "./config.ts";
@@ -21,6 +24,8 @@ declare global {
 type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
 let kitPromise: Promise<Kit> | null = null;
 const TEST_MODULE_ID = "lockbox-test-keypair";
+const TEST_HOOK = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_TEST_WALLET === "1";
+const testSecret = () => (TEST_HOOK && typeof window !== "undefined" ? window.__lockboxTestSecret : undefined);
 
 async function kit(): Promise<Kit> {
   kitPromise ??= (async () => {
@@ -35,7 +40,7 @@ async function kit(): Promise<Kit> {
     const modules: import("@creit.tech/stellar-wallets-kit/types").ModuleInterface[] = [
       new FreighterModule(), new xBullModule(), new AlbedoModule(),
     ];
-    const secret = window.__lockboxTestSecret;
+    const secret = testSecret();
     if (secret) {
       const kp = sdk.Keypair.fromSecret(secret);
       modules.unshift({
@@ -69,13 +74,35 @@ function walletError(e: unknown): Error {
   return new Error(String(e));
 }
 
+/**
+ * Signs with the connected wallet, then checks the result: the transaction
+ * must be the one we prepared, signed by `address` for this network. A wallet
+ * set to another account or network produces a signature that doesn't verify
+ * here, and the user gets a clear message instead of a network rejection.
+ */
 export async function signXdr(xdr: string, address: string): Promise<string> {
+  let signedTxXdr: string;
   try {
-    const { signedTxXdr } = await (await kit()).signTransaction(xdr, { networkPassphrase: CONFIG.passphrase, address });
-    return signedTxXdr;
+    ({ signedTxXdr } = await (await kit()).signTransaction(xdr, { networkPassphrase: CONFIG.passphrase, address }));
   } catch (e) {
     throw walletError(e);
   }
+  const sdk = await import("@stellar/stellar-sdk");
+  const sent = sdk.TransactionBuilder.fromXDR(xdr, CONFIG.passphrase);
+  let signed: ReturnType<typeof sdk.TransactionBuilder.fromXDR>;
+  try {
+    signed = sdk.TransactionBuilder.fromXDR(signedTxXdr, CONFIG.passphrase);
+  } catch {
+    throw new Error("The wallet returned something that isn't a testnet transaction.");
+  }
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  const hash = signed.hash();
+  if (hex(hash) !== hex(sent.hash())) throw new Error("The wallet changed the transaction before signing it. Nothing was sent.");
+  const kp = sdk.Keypair.fromPublicKey(address);
+  if (!signed.signatures.some((sig) => kp.verify(hash, sig.signature))) {
+    throw new Error("The wallet didn't sign as the connected account on Stellar testnet. Check the wallet's account and network.");
+  }
+  return signedTxXdr;
 }
 
 interface WalletState {
@@ -99,7 +126,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     try {
       const k = await kit();
       let a: string;
-      if (window.__lockboxTestSecret) {
+      if (testSecret()) {
         k.setWallet(TEST_MODULE_ID);
         ({ address: a } = await k.fetchAddress());
       } else {

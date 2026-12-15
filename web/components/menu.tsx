@@ -10,7 +10,7 @@ import { getLenis, gsap, reducedMotion } from "@/lib/motion.tsx";
 
 interface Item { href: string; label: string; note: string; also?: string[] }
 
-export const MENU: { title: string; items: Item[] }[] = [
+const MENU: { title: string; items: Item[] }[] = [
   {
     title: "Work",
     items: [
@@ -44,7 +44,13 @@ export function SiteMenu() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); button.current?.focus(); }
+      if (e.key === "Escape") { setOpen(false); button.current?.focus(); return; }
+      // Keep Tab inside the menu and its button while it is open.
+      if (e.key !== "Tab" || !panel.current) return;
+      const stops = [button.current, ...panel.current.querySelectorAll<HTMLElement>("a[href], button")].filter(Boolean) as HTMLElement[];
+      const first = stops[0]!, last = stops[stops.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     const onDown = (e: PointerEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);

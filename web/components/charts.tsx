@@ -5,7 +5,7 @@
 // uses the text tokens, never a series colour.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-export const SERIES = ["#338ced", "#e76624"] as const;
+const SERIES = ["#338ced", "#e76624"] as const;
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -57,7 +57,7 @@ function Tip({ x, y, w, children }: { x: number; y: number; w: number; children:
   return <div className="chart-tip" style={{ left, top: y }}>{children}</div>;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return <div className="chart-empty">{children}</div>;
 }
 

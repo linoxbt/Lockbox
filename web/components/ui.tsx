@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import type { Sent } from "@lockbox/core";
 import { explorerTx } from "@/lib/config.ts";
@@ -70,6 +70,7 @@ export function TxButton({
 }) {
   const activity = useActivity();
   const [busy, setBusy] = useState(false);
+  const reasonId = useId();
   const [result, setResult] = useState<{ ok: true; sent: Sent } | { ok: false; error: string } | null>(null);
   return (
     <div className="txbutton">
@@ -77,6 +78,8 @@ export function TxButton({
         type="button"
         className={`btn btn-${variant}`}
         disabled={busy || !!disabledReason}
+        aria-describedby={disabledReason ? reasonId : undefined}
+        aria-busy={busy}
         data-testid={testId}
         onClick={async () => {
           setBusy(true);
@@ -95,9 +98,11 @@ export function TxButton({
       >
         {busy ? "Waiting for wallet / network…" : label}
       </button>
-      {disabledReason ? <span className="reason" data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
-      {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Confirmed <TxLink hash={result.sent.hash} /></span> : null}
-      {result && !result.ok ? <span className="err" data-testid={testId ? `${testId}-err` : undefined}>{result.error}</span> : null}
+      {disabledReason ? <span className="reason" id={reasonId} data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
+      <span aria-live="polite" role="status" className="txstatus">
+        {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Confirmed <TxLink hash={result.sent.hash} /></span> : null}
+        {result && !result.ok ? <span className="err" role="alert" data-testid={testId ? `${testId}-err` : undefined}>{result.error}</span> : null}
+      </span>
     </div>
   );
 }

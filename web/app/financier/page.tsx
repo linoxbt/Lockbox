@@ -6,43 +6,26 @@ import { useEffect, useState } from "react";
 import { preAdvanceChecklist, type Check } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
-import { read, sc, send, server, STATUS, usdc, usdcBalance, type ChainInvoice, type Financing, type Request } from "@/lib/chain.ts";
+import { sc, send, server, STATUS, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
+import { L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
-const L = CONFIG.lockbox;
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-interface Snapshot {
-  business: string;
-  maxBps: number;
-  balance: bigint;
-  active: Financing | null;
-  request: Request | null;
-  owed: bigint;
-  invoices: Map<string, ChainInvoice>;
-}
-
-async function load(): Promise<Snapshot> {
-  const [business, maxBps, balance, active, request, owed, nextId] = await Promise.all([
-    read<string>(L, "business"),
-    read<number>(L, "max_advance_bps"),
-    usdcBalance(L),
-    read<Financing | undefined>(L, "get_active"),
-    read<Request | undefined>(L, "get_request"),
-    read<bigint>(L, "owed"),
-    read<bigint>(L, "next_id"),
-  ]);
-  const ids: bigint[] = [];
-  for (let i = BigInt(nextId) - 1n; i >= 1n && ids.length < 50; i--) ids.push(i);
-  const rows = await Promise.all(ids.map(async (id) => [String(id), await read<ChainInvoice>(L, "get_invoice", [sc.u64(id)])] as const));
-  return { business, maxBps: Number(maxBps), balance, active: active ?? null, request: request ?? null, owed: BigInt(owed), invoices: new Map(rows) };
-}
+/** Runs the pre-advance checklist for `r` as `financier`. */
+const checklistFor = (r: Request, financier: string) =>
+  preAdvanceChecklist({
+    server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: L,
+    invoiceId: BigInt(r.invoice_id), financier, principal: BigInt(r.principal), fee: BigInt(r.fee), seq: BigInt(r.seq),
+    indexerUrl: CONFIG.indexerUrl, fromLedger: CONFIG.deployLedger,
+  });
 
 export default function FinancierPage() {
-  const chain = usePoll(load, 5000);
+  const [limit, setLimit] = useState(PAGE);
+  const chain = usePoll(() => loadLockbox(limit), 5000, [limit]);
   const idx = usePoll(() => indexer.invoices(), 5000);
   const events = usePoll(() => indexer.events(), 6000);
   const s = chain.data;
@@ -100,7 +83,7 @@ export default function FinancierPage() {
             </p>
           </div>
         ) : null}
-        <Book s={s} idx={idx.data ?? null} idxError={idx.error} />
+        <Book s={s} idx={idx.data ?? null} idxError={idx.error} more={s && s.total > limit ? { loading: chain.loading, next: () => setLimit((n) => n + PAGE) } : null} />
         <History events={ev} />
       </div>
     </>
@@ -110,8 +93,8 @@ export default function FinancierPage() {
 function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
   const { address } = useWallet();
   const r = s.request!;
-  const inv = s.invoices.get(String(r.invoice_id));
-  const key = `${r.invoice_id}-${r.financier}-${r.principal}-${r.fee}-${address ?? ""}`;
+  const inv = s.invoices.find((i) => i.id === BigInt(r.invoice_id));
+  const key = `${r.invoice_id}-${r.seq}-${r.financier}-${r.principal}-${r.fee}-${address ?? ""}`;
   const [checks, setChecks] = useState<{ key: string; list: Check[] } | null>(null);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -121,11 +104,7 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
     setRunning(true);
     setRunError(null);
     try {
-      const list = await preAdvanceChecklist({
-        server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: L,
-        invoiceId: BigInt(r.invoice_id), financier: address ?? r.financier, principal: BigInt(r.principal), fee: BigInt(r.fee),
-        indexerUrl: CONFIG.indexerUrl, fromLedger: CONFIG.deployLedger,
-      });
+      const list = await checklistFor(r, address ?? r.financier);
       setChecks({ key, list });
     } catch (e) {
       setRunError(e instanceof Error ? e.message : String(e));
@@ -189,14 +168,26 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
       </div>
       <div className="req-foot">
         <span className="muted small" style={{ maxWidth: "62ch" }}>
-          Both history checks look for an earlier payment to this invoice, or a debtor payment with no or an unknown
-          invoice id. Either could mean the money already went to the business.
+          Both history checks add up what already reached this invoice, including the client&apos;s payments that carry
+          no invoice id or an unknown one. What is still to come must cover the advance plus its fee.
         </span>
         <TxButton
           label={`Advance ${usdc(BigInt(r.principal))} USDC`}
           testId="advance"
           disabledReason={reason}
-          run={() => send(address!, L, "advance", [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee))])}
+          run={async () => {
+            // The chain may have moved since the list above was drawn: check again
+            // against the exact request about to be signed.
+            const again = await checklistFor(r, address!);
+            setChecks({ key, list: again });
+            const failed = again.filter((c) => !c.ok);
+            if (failed.length) throw new Error(`Not sent: ${failed.map((c) => c.label).join("; ")} failed on a final check.`);
+            return send(
+              address!, L, "advance",
+              [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee)), sc.u64(BigInt(r.seq))],
+              [usdcTransfer(address!, s.business, BigInt(r.principal))],
+            );
+          }}
           onDone={onDone}
         />
       </div>
@@ -240,7 +231,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
                 {trail.map((e) => (
                   <tr key={e.eventId}>
                     <td><Pill tone={e.name === "advanced" ? "info" : "good"}>{e.name === "advanced" ? "advanced" : e.name === "swept" ? "swept from lockbox" : "repaid by business"}</Pill></td>
-                    <td className="num cell-main">{usdc(BigInt(e.name === "advanced" ? e.data.principal ?? "0" : e.name === "swept" ? e.data.repaid ?? "0" : e.data.amount ?? "0"))}</td>
+                    <td className="num cell-main">{usdc(BigInt(e.name === "advanced" ? e.data.principal ?? "0" : e.name === "swept" ? e.data.paid ?? "0" : e.data.amount ?? "0"))}</td>
                     <td className="num"><TxLink hash={e.txHash} /></td>
                   </tr>
                 ))}
@@ -269,9 +260,13 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
   );
 }
 
-function Book({ s, idx, idxError }: { s: Snapshot | null; idx: IndexedInvoice[] | null; idxError: string | null }) {
+function Book({ s, idx, idxError, more }: {
+  s: Snapshot | null; idx: IndexedInvoice[] | null; idxError: string | null; more: { loading: boolean; next: () => void } | null;
+}) {
   if (!s) return null;
-  const rows = [...s.invoices.entries()].filter(([, inv]) => STATUS[inv.status] === "Open" && inv.acknowledged && !inv.ever_financed);
+  const rows = s.invoices
+    .filter((inv) => STATUS[inv.status] === "Open" && inv.acknowledged && !inv.ever_financed)
+    .map((inv) => [String(inv.id), inv] as const);
   const pay = (id: string) => idx?.find((i) => i.id === id);
   const debtorHistory = (debtor: string) => {
     if (!idx) return null;
@@ -312,6 +307,12 @@ function Book({ s, idx, idxError }: { s: Snapshot | null; idx: IndexedInvoice[] 
           </tbody>
         </table>
       </div>
+      {more ? (
+        <div className="table-more">
+          <span className="muted small">Checked the newest {s.invoices.length} of {s.total} invoices.</span>
+          <button type="button" className="link" disabled={more.loading} onClick={more.next}>{more.loading ? "Loading…" : "Load older"}</button>
+        </div>
+      ) : null}
       <p className="muted small" style={{ margin: "26px 0 0" }}>The business chooses which invoice to request an advance on.</p>
     </div>
   );

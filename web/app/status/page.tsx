@@ -49,8 +49,8 @@ export default function StatusPage() {
 
   const rpcTone: Tone = rpc.error ? "bad" : rpc.data?.status === "healthy" ? "good" : "warn";
   const idxTone: Tone = idx.error || (idx.data && idx.data.lockbox !== CONFIG.lockbox) ? "bad"
-    : idx.data?.historyGap || (lag !== null && lag > 60) || (pollAge !== null && pollAge > 120) ? "warn" : "good";
-  const keeperTone: Tone = idx.error ? "bad" : idx.data?.keeper === "on" ? "good" : "warn";
+    : idx.data?.ready === false || idx.data?.historyGap || (lag !== null && lag > 60) || (pollAge !== null && pollAge > 120) ? "warn" : "good";
+  const keeperTone: Tone = idx.error ? "bad" : idx.data?.keeper === "on" && !idx.data.keeperLowBalance ? "good" : "warn";
   const chainTone: Tone = contracts.error ? "bad" : contracts.data ? (contracts.data.genuine && contracts.data.token === CONFIG.usdcSac ? "good" : "bad") : "warn";
   const tones = [rpcTone, idxTone, keeperTone, chainTone];
   const overall: Tone = tones.includes("bad") ? "bad" : tones.includes("warn") ? "warn" : "good";
@@ -82,7 +82,8 @@ export default function StatusPage() {
           <dt>Response</dt><dd>{rpc.data ? `${rpc.data.ms} ms` : "…"}</dd>
         </Service>
 
-        <Service title="Indexer" tone={idxTone} detail={idx.error ?? (idx.data && idx.data.lockbox !== CONFIG.lockbox ? "It follows a different lockbox." : idx.data?.historyGap ?? undefined)}>
+        <Service title="Indexer" tone={idxTone} detail={idx.error ?? (idx.data && idx.data.lockbox !== CONFIG.lockbox ? "It follows a different lockbox." :
+          idx.data?.historyGap ?? (idx.data?.ready === false ? `Not ready: ${idx.data.lastError ?? "catching up"}` : undefined))}>
           <dt>Endpoint</dt><dd className="mono small">{CONFIG.indexerUrl}</dd>
           <dt>Indexed to</dt><dd>{idx.data ? `ledger ${idx.data.cursorLedger.toLocaleString("en-US")}` : "…"}</dd>
           <dt>Behind RPC</dt><dd>{lag !== null ? `${lag} ledger${lag === 1 ? "" : "s"}` : "…"}</dd>
@@ -91,8 +92,11 @@ export default function StatusPage() {
           <dt>Response</dt><dd>{idx.data ? `${idx.data.ms} ms` : "…"}</dd>
         </Service>
 
-        <Service title="Sweep keeper" tone={keeperTone} detail={idx.data?.keeper !== "on" && idx.data ? "The keeper is off. Payments still wait safely in the lockbox; anyone can call sweep()." : undefined}>
+        <Service title="Sweep keeper" tone={keeperTone} detail={!idx.data ? undefined :
+          idx.data.keeper !== "on" ? "The keeper is off. Payments still wait safely in the lockbox; anyone can call sweep()." :
+          idx.data.keeperLowBalance ? "The keeper account is low on XLM for fees. Top it up, or it will stop sweeping." : undefined}>
           <dt>State</dt><dd>{idx.data ? (idx.data.keeper === "on" ? "running beside the indexer" : idx.data.keeper) : "…"}</dd>
+          <dt>Fee balance</dt><dd>{idx.data?.keeperXlm != null ? `${Number(idx.data.keeperXlm).toFixed(2)} XLM` : "…"}</dd>
           <dt>Sweeps</dt><dd>{ev.data ? `${sweeps.length}, ${usdc(swept)} USDC to financiers` : "…"}</dd>
           <dt>Last sweep</dt><dd>{lastSweep ? <>{when(lastSweep.closedAt)} <TxLink hash={lastSweep.txHash} /></> : ev.data ? "none yet" : "…"}</dd>
         </Service>

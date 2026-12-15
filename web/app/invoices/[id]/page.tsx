@@ -4,7 +4,7 @@
 // the business and financier desks.
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { toW } from "@lockbox/core";
+import { toW, U64_MAX } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { TiltCard } from "@/components/invoice-card.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxLink } from "@/components/ui.tsx";
@@ -18,7 +18,7 @@ const L = CONFIG.lockbox;
 
 export default function InvoicePage() {
   const params = useParams<{ id: string }>();
-  const valid = /^\d+$/.test(params.id) && BigInt(params.id) > 0n;
+  const valid = /^[1-9]\d{0,19}$/.test(params.id) && BigInt(params.id) <= U64_MAX;
   const id = valid ? BigInt(params.id) : 0n;
 
   const chain = usePoll(async () => {

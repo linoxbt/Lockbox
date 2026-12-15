@@ -27,7 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return <AppShell path={path}>{children}</AppShell>;
 }
 
-export function Brand() {
+function Brand() {
   return (
     <Link href="/" className="brand" aria-label="Lockbox home">
       <Logo size={22} />
@@ -36,7 +36,7 @@ export function Brand() {
 }
 
 /** "Synced 4s ago" from the indexer's last poll; amber when it can't be reached. */
-export function SyncChip() {
+function SyncChip() {
   const h = usePoll(() => indexer.health(), 5000);
   const at = h.data?.lastPoll?.at ? Date.parse(h.data.lastPoll.at) : null;
   if (h.error || (h.data && h.data.lockbox !== L)) {
@@ -55,7 +55,21 @@ export interface LockState {
   owed: bigint;
 }
 
-export async function loadLockState(): Promise<LockState> {
+let lockCache: { at: number; p: Promise<LockState> } | null = null;
+
+/**
+ * The lockbox's state, shared: the header, the overview and the front page
+ * all ask for it, so calls within 3 seconds of each other share one read.
+ */
+export function loadLockState(): Promise<LockState> {
+  if (lockCache && Date.now() - lockCache.at < 3000) return lockCache.p;
+  const p = readLockState();
+  lockCache = { at: Date.now(), p };
+  p.catch(() => { if (lockCache?.p === p) lockCache = null; });
+  return p;
+}
+
+async function readLockState(): Promise<LockState> {
   const [balance, nextId, active, request, owed] = await Promise.all([
     usdcBalance(L),
     read<bigint>(L, "next_id"),

@@ -1,25 +1,78 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Loads `fn` now and every `everyMs`; `reload()` refreshes on demand. */
+/**
+ * Loads `fn` now and every `everyMs`; `reload()` refreshes on demand.
+ *
+ * - One load at a time: a tick that comes while a load is running is skipped.
+ * - A result that arrives after `deps` changed (or after a newer load) is dropped,
+ *   so a slow answer for the previous page never overwrites the current one.
+ * - Data resets when `deps` change, so the previous subject is never shown as this one.
+ * - Polling pauses while the tab is hidden and resumes with a load when it is shown.
+ * - After an error the interval doubles, up to a minute, until a load succeeds.
+ */
 export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const fnRef = useRef(fn);
   fnRef.current = fn;
-  const reload = useCallback(async () => {
+  const gen = useRef(0); // bumps when deps change
+  const seq = useRef(0); // bumps per load
+  const inFlight = useRef(false);
+  const failures = useRef(0);
+
+  const load = useCallback(async (force: boolean) => {
+    if (inFlight.current && !force) return;
+    inFlight.current = true;
+    const g = gen.current;
+    const n = ++seq.current;
     try {
-      setData(await fnRef.current());
+      const v = await fnRef.current();
+      if (g !== gen.current || n !== seq.current) return;
+      setData(v);
       setError(null);
+      failures.current = 0;
     } catch (e) {
+      if (g !== gen.current || n !== seq.current) return;
       setError(e instanceof Error ? e.message : String(e));
+      failures.current++;
+    } finally {
+      if (n === seq.current) {
+        inFlight.current = false;
+        setLoading(false);
+      }
     }
   }, []);
+  const reload = useCallback(() => load(true), [load]);
+
+  const depKey = JSON.stringify(deps, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
   useEffect(() => {
-    void reload();
-    const t = setInterval(() => void reload(), everyMs);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reload, everyMs, ...deps]);
-  return { data, error, reload };
+    gen.current++;
+    inFlight.current = false;
+    failures.current = 0;
+    setData(null);
+    setError(null);
+    setLoading(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      const wait = Math.min(60_000, everyMs * 2 ** Math.min(failures.current, 4));
+      timer = setTimeout(async () => {
+        if (document.visibilityState === "visible") await load(false);
+        schedule();
+      }, wait);
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") void load(false); };
+    void load(true).then(schedule);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [load, everyMs, depKey]);
+
+  return { data, error, loading, reload };
 }
