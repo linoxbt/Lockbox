@@ -9,7 +9,7 @@ use soroban_sdk::{
     Address, Event, IntoVal, Symbol,
 };
 
-use super::harness::{DAY, MAX_BPS, NOW, T, USDC};
+use super::harness::{assert_auth_rejected, DAY, MAX_BPS, NOW, T, USDC};
 use crate::events::{Acknowledged, InvoiceCancelled, InvoiceCreated};
 use crate::storage::{DataKey, TTL_EXTEND_TO};
 use crate::{Error, Invoice, InvoiceStatus, Lockbox};
@@ -103,7 +103,7 @@ fn create_invoice_rejects_other_callers() {
             },
         }])
         .try_create_invoice(&USDC, &due, &t.debtor);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox.next_id(), 1);
 }
 
@@ -182,7 +182,7 @@ fn acknowledge_rejects_anyone_but_the_debtor() {
             },
         }])
         .try_acknowledge(&id);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert!(!t.lockbox.get_invoice(&id).acknowledged);
 }
 
@@ -258,7 +258,7 @@ fn cancel_rejects_anyone_but_the_business() {
             },
         }])
         .try_cancel_invoice(&id);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox.get_invoice(&id).status, InvoiceStatus::Open);
 }
 

@@ -2,11 +2,11 @@
 //! builds it first (`stellar contract build --package lockbox`).
 
 use soroban_sdk::{
-    testutils::{Address as _, Events, MockAuth, MockAuthInvoke},
+    testutils::{storage::Persistent as _, Address as _, Events, Ledger, MockAuth, MockAuthInvoke},
     Address, BytesN, Env, Event, IntoVal,
 };
 
-use crate::{Error, LockboxDeployed, LockboxFactory, LockboxFactoryClient};
+use crate::{DataKey, Error, LockboxDeployed, LockboxFactory, LockboxFactoryClient};
 
 mod lockbox {
     soroban_sdk::contractimport!(file = "../../target/wasm32v1-none/release/lockbox.wasm");
@@ -89,7 +89,8 @@ fn deploy_requires_the_business_signature() {
             },
         }])
         .try_deploy(&business, &8_000);
-    assert!(res.is_err());
+    // Rejected by the host's auth check, not by a factory error code.
+    assert!(matches!(res, Err(Err(soroban_sdk::InvokeError::Abort))), "{res:?}");
     assert_eq!(t.factory.lockbox_of(&business), None);
 }
 
@@ -130,4 +131,46 @@ fn unknown_addresses_are_not_lockboxes() {
     let rogue = t.env.register(lockbox::WASM, (&business, &t.usdc, 8_000u32));
     assert!(!t.factory.is_lockbox(&rogue));
     assert_eq!(t.factory.lockbox_of(&business), None);
+}
+
+#[test]
+fn imported_lockbox_wasm_is_current() {
+    // The factory tests run against target/.../lockbox.wasm. This calls the
+    // newest entry points through the imported client, so a stale wasm (one
+    // built before `advance` took a request seq) fails here instead of
+    // passing silently. `pnpm test:contracts` rebuilds it first.
+    let t = setup();
+    let business = Address::generate(&t.env);
+    let debtor = Address::generate(&t.env);
+    let financier = Address::generate(&t.env);
+    let lb = lockbox::Client::new(&t.env, &t.factory.deploy(&business, &8_000));
+    let id = lb.create_invoice(&100, &(t.env.ledger().timestamp() + 86_400), &debtor);
+    lb.acknowledge(&id);
+    lb.request_advance(&id, &financier, &80, &1);
+    assert_eq!(lb.get_request().unwrap().seq, 1);
+    soroban_sdk::token::StellarAssetClient::new(&t.env, &t.usdc).mint(&financier, &80);
+    lb.advance(&id, &80, &1, &1);
+    lb.extend(&id);
+    assert_eq!(
+        lb.try_create_invoice(&100, &(t.env.ledger().timestamp() + 86_400), &business),
+        Err(Ok(lockbox::Error::InvalidDebtor))
+    );
+}
+
+#[test]
+fn extend_is_permissionless_and_refreshes_the_registry() {
+    let t = setup();
+    let business = Address::generate(&t.env);
+    let addr = t.factory.deploy(&business, &8_000);
+    let ttl = |key: DataKey| t.env.as_contract(&t.factory.address, || t.env.storage().persistent().get_ttl(&key));
+    let full = ttl(DataKey::LockboxOf(business.clone()));
+    let start = t.env.ledger().sequence();
+    t.env.ledger().with_mut(|l| l.sequence_number = start + 100 * 17_280);
+    assert!(ttl(DataKey::LockboxOf(business.clone())) < full);
+
+    t.env.set_auths(&[]); // no one signs
+    assert_eq!(t.factory.extend(&business), Some(addr.clone()));
+    assert_eq!(ttl(DataKey::LockboxOf(business.clone())), full);
+    assert_eq!(ttl(DataKey::IsLockbox(addr)), full);
+    assert_eq!(t.factory.extend(&Address::generate(&t.env)), None);
 }

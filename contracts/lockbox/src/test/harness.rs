@@ -91,3 +91,13 @@ impl<'a> T<'a> {
         self.usdc.balance(&self.lockbox.address)
     }
 }
+
+/// Asserts that a `try_` call was rejected by the host's authorization check
+/// (`Error(Auth, InvalidAction)`), not by one of the contract's own error
+/// codes or anything else. A bare `is_err()` would also pass if the call
+/// failed for an unrelated reason.
+pub fn assert_auth_rejected<T: core::fmt::Debug, C: core::fmt::Debug, E: core::fmt::Debug>(
+    res: Result<Result<T, C>, Result<E, soroban_sdk::InvokeError>>,
+) {
+    assert!(matches!(res, Err(Err(soroban_sdk::InvokeError::Abort))), "expected an auth rejection, got {res:?}");
+}

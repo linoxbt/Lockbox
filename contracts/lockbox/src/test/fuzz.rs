@@ -7,6 +7,9 @@
 //!    exactly min(pre-existing + inflows + repay amounts, principal + fee).
 //! 3. The lockbox never pays out more than it has received.
 //! 4. Withdraw never succeeds while a financing or a request is open.
+//!
+//! A second property test covers the request lifecycle before an advance
+//! (invariants 5-7, D-032).
 
 use proptest::prelude::*;
 
@@ -61,7 +64,7 @@ proptest! {
             Err(Ok(Error::RequestPending))
         );
         t.fund(&t.financier, principal);
-        t.lockbox.advance(&id, &principal, &fee);
+        t.lockbox.advance(&id, &principal, &fee, &1);
         prop_assert_eq!(t.balance(&t.financier), 0);
         t.fund(&t.business, 1_000 * USDC); // enough to cover any repay sequence
 
@@ -148,6 +151,113 @@ proptest! {
         } else {
             prop_assert!(status == InvoiceStatus::Released || status == InvoiceStatus::Settled);
             prop_assert_eq!(t.lockbox.get_active(), None);
+        }
+    }
+}
+
+/// Steps before an advance: the business requests, revokes, withdraws and
+/// requests again while the client pays at random points; the financier
+/// signs `advance` for the request it checked (D-032).
+#[derive(Clone, Debug)]
+enum Pre {
+    Inflow(i128),
+    Request,
+    Revoke,
+    Withdraw(i128),
+    /// The financier "checks" the open request now: remembers its seq and
+    /// the lockbox balance at that moment.
+    Check,
+    /// The financier signs `advance` for the request it last checked.
+    Advance,
+}
+
+fn pre() -> impl Strategy<Value = Pre> {
+    prop_oneof![
+        3 => (1..=30 * USDC).prop_map(Pre::Inflow),
+        3 => Just(Pre::Request),
+        2 => Just(Pre::Revoke),
+        3 => (1..=30 * USDC).prop_map(Pre::Withdraw),
+        2 => Just(Pre::Check),
+        2 => Just(Pre::Advance),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+
+    /// 5. A financier's signed advance only ever opens the exact request it
+    ///    checked: never one created after a revoke.
+    /// 6. Money paid in after the check can't leave the lockbox before the
+    ///    advance, except to the financier: at the advance, the lockbox holds
+    ///    at least what it held at the check.
+    /// 7. Withdraw succeeds exactly when no request and no financing is open.
+    #[test]
+    fn request_lifecycle_invariants(steps in proptest::collection::vec(pre(), 0..30)) {
+        let t = T::new();
+        let id = t.acknowledged_invoice(INVOICE);
+        let (principal, fee) = (50 * USDC, USDC);
+        t.fund(&t.financier, principal);
+        let mut checked: Option<(u64, i128)> = None;
+        let mut advanced = false;
+
+        for step in steps {
+            if advanced { break; }
+            let pending = t.lockbox.get_request();
+            match step {
+                Pre::Inflow(a) => t.pay(id, a),
+                Pre::Request => {
+                    let res = t.lockbox.try_request_advance(&id, &t.financier, &principal, &fee);
+                    if pending.is_some() {
+                        prop_assert_eq!(res, Err(Ok(Error::RequestPending)));
+                    } else {
+                        prop_assert_eq!(res, Ok(Ok(())));
+                    }
+                }
+                Pre::Revoke => {
+                    let res = t.lockbox.try_revoke_request();
+                    if pending.is_some() {
+                        prop_assert_eq!(res, Ok(Ok(())));
+                    } else {
+                        prop_assert_eq!(res, Err(Ok(Error::NoRequest)));
+                    }
+                }
+                Pre::Withdraw(a) => {
+                    let balance = t.lockbox_balance();
+                    let res = t.lockbox.try_withdraw(&t.business, &a);
+                    if pending.is_some() {
+                        // (7)
+                        prop_assert_eq!(res, Err(Ok(Error::RequestPending)));
+                    } else if a <= balance {
+                        prop_assert_eq!(res, Ok(Ok(())));
+                    } else {
+                        prop_assert_eq!(res, Err(Ok(Error::InvalidAmount)));
+                    }
+                }
+                Pre::Check => {
+                    checked = pending.map(|r| (r.seq, t.lockbox_balance()));
+                }
+                Pre::Advance => {
+                    let Some((seq, balance_at_check)) = checked else { continue };
+                    let res = t.lockbox.try_advance(&id, &principal, &fee, &seq);
+                    match pending {
+                        Some(r) if r.seq == seq => {
+                            prop_assert_eq!(res, Ok(Ok(())));
+                            // (6) nothing left the lockbox since the check.
+                            prop_assert!(t.lockbox_balance() >= balance_at_check);
+                            advanced = true;
+                        }
+                        // (5) a later request, or none at all, never matches.
+                        Some(_) => prop_assert_eq!(res, Err(Ok(Error::RequestMismatch))),
+                        None => prop_assert_eq!(res, Err(Ok(Error::NoRequest))),
+                    }
+                }
+            }
+        }
+        if advanced {
+            prop_assert_eq!(t.lockbox.try_withdraw(&t.business, &1), Err(Ok(Error::FinancingOpen)));
+            let held = t.lockbox_balance();
+            t.lockbox.sweep();
+            prop_assert_eq!(t.balance(&t.financier), held.min(principal + fee));
         }
     }
 }

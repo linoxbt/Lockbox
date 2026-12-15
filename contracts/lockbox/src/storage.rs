@@ -19,6 +19,8 @@ pub enum DataKey {
     MaxAdvanceBps,
     Active,
     Pending,
+    /// Sequence number of the last advance request (D-032).
+    RequestSeq,
     // persistent
     Invoice(u64),
 }
@@ -76,6 +78,14 @@ pub fn set_pending(env: &Env, r: &Option<AdvanceRequest>) {
     }
 }
 
+/// Issues the next request sequence number.
+pub fn next_request_seq(env: &Env) -> u64 {
+    let seq: u64 = env.storage().instance().get(&DataKey::RequestSeq).unwrap_or(0);
+    let seq = seq.checked_add(1).expect("request seq overflow");
+    env.storage().instance().set(&DataKey::RequestSeq, &seq);
+    seq
+}
+
 pub fn invoice(env: &Env, id: u64) -> Option<Invoice> {
     env.storage().persistent().get(&DataKey::Invoice(id))
 }
@@ -89,4 +99,15 @@ pub fn save_invoice(env: &Env, id: u64, inv: &Invoice) {
     let key = DataKey::Invoice(id);
     env.storage().persistent().set(&key, inv);
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+/// Extends an invoice entry's TTL without writing it. Returns false if the
+/// id was never issued.
+pub fn extend_invoice(env: &Env, id: u64) -> bool {
+    let key = DataKey::Invoice(id);
+    if !env.storage().persistent().has(&key) {
+        return false;
+    }
+    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    true
 }

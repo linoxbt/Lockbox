@@ -86,6 +86,19 @@ impl LockboxFactory {
         Ok(lockbox)
     }
 
+    /// Permissionless upkeep: extends the factory instance and the business's
+    /// two registry entries (`lockbox_of`, `is_lockbox`), so the origin check
+    /// keeps working as long as someone pays for it. Returns the lockbox, or
+    /// None if the business has none.
+    pub fn extend(env: Env, business: Address) -> Option<Address> {
+        env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+        let key = DataKey::LockboxOf(business);
+        let lockbox: Address = env.storage().persistent().get(&key)?;
+        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+        env.storage().persistent().extend_ttl(&DataKey::IsLockbox(lockbox.clone()), TTL_THRESHOLD, TTL_EXTEND_TO);
+        Some(lockbox)
+    }
+
     pub fn lockbox_of(env: Env, business: Address) -> Option<Address> {
         env.storage().persistent().get(&DataKey::LockboxOf(business))
     }

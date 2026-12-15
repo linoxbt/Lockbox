@@ -7,7 +7,7 @@ use soroban_sdk::{
     Address, Event, IntoVal,
 };
 
-use super::harness::{DAY, NOW, T, USDC};
+use super::harness::{assert_auth_rejected, DAY, NOW, T, USDC};
 use crate::events::{
     AdvanceRequested, Advanced, InvoiceCancelled, Released, Repaid, RequestRevoked, Settled, Swept, Withdrawn,
 };
@@ -31,8 +31,13 @@ impl T<'_> {
     fn financed(&self) -> u64 {
         let id = self.requested();
         self.fund(&self.financier, PRINCIPAL);
-        self.lockbox.advance(&id, &PRINCIPAL, &FEE);
+        self.lockbox.advance(&id, &PRINCIPAL, &FEE, &self.seq());
         id
+    }
+
+    /// The open request's sequence number.
+    fn seq(&self) -> u64 {
+        self.lockbox.get_request().expect("a request is open").seq
     }
 
     fn lockbox_events(&self) -> soroban_sdk::testutils::ContractEvents {
@@ -77,12 +82,12 @@ fn request_advance_stores_request_and_emits_event() {
     assert_eq!(t.env.auths()[0].0, t.business);
     assert_eq!(
         t.lockbox_events(),
-        [AdvanceRequested { id, financier: t.financier.clone(), principal: PRINCIPAL, fee: FEE }
+        [AdvanceRequested { id, financier: t.financier.clone(), principal: PRINCIPAL, fee: FEE, seq: 1 }
             .to_xdr(&t.env, &t.lockbox.address)]
     );
     assert_eq!(
         t.lockbox.get_request(),
-        Some(AdvanceRequest { invoice_id: id, financier: t.financier.clone(), principal: PRINCIPAL, fee: FEE })
+        Some(AdvanceRequest { invoice_id: id, financier: t.financier.clone(), principal: PRINCIPAL, fee: FEE, seq: 1 })
     );
     assert_eq!(t.lockbox.get_invoice(&id).status, InvoiceStatus::Open, "nothing financed yet");
 }
@@ -113,7 +118,7 @@ fn request_advance_requires_business_auth() {
             },
         }])
         .try_request_advance(&id, &t.financier, &PRINCIPAL, &FEE);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox.get_request(), None);
 }
 
@@ -230,15 +235,16 @@ fn revoke_then_request_new_terms() {
     let id = t.requested();
     t.lockbox.revoke_request();
     assert_eq!(t.env.auths()[0].0, t.business);
-    assert_eq!(t.lockbox_events(), [RequestRevoked { id }.to_xdr(&t.env, &t.lockbox.address)]);
+    assert_eq!(t.lockbox_events(), [RequestRevoked { id, seq: 1 }.to_xdr(&t.env, &t.lockbox.address)]);
     assert_eq!(t.lockbox.get_request(), None);
 
     let cheaper = USDC / 10;
     t.lockbox.request_advance(&id, &t.financier, &PRINCIPAL, &cheaper);
     // The financier must sign the new terms, not the old ones.
     t.fund(&t.financier, PRINCIPAL);
-    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE), Err(Ok(Error::RequestMismatch)));
-    t.lockbox.advance(&id, &PRINCIPAL, &cheaper);
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE, &1), Err(Ok(Error::RequestMismatch)));
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &cheaper, &1), Err(Ok(Error::RequestMismatch)));
+    t.lockbox.advance(&id, &PRINCIPAL, &cheaper, &2);
     assert_eq!(t.lockbox.owed(), PRINCIPAL + cheaper);
 }
 
@@ -259,7 +265,7 @@ fn revoke_request_requires_business_auth() {
             },
         }])
         .try_revoke_request();
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert!(t.lockbox.get_request().is_some());
 }
 
@@ -270,7 +276,7 @@ fn advance_opens_financing_and_emits_event() {
     let t = T::new();
     let id = t.requested();
     t.fund(&t.financier, PRINCIPAL);
-    t.lockbox.advance(&id, &PRINCIPAL, &FEE);
+    t.lockbox.advance(&id, &PRINCIPAL, &FEE, &1);
 
     assert_eq!(t.env.auths()[0].0, t.financier);
     assert_eq!(
@@ -303,7 +309,7 @@ fn advance_with_exactly_the_auth_a_wallet_signs() {
             invoke: &MockAuthInvoke {
                 contract: &t.lockbox.address,
                 fn_name: "advance",
-                args: (id, PRINCIPAL, FEE).into_val(&t.env),
+                args: (id, PRINCIPAL, FEE, 1u64).into_val(&t.env),
                 sub_invokes: &[MockAuthInvoke {
                     contract: &t.usdc.address,
                     fn_name: "transfer",
@@ -312,7 +318,7 @@ fn advance_with_exactly_the_auth_a_wallet_signs() {
                 }],
             },
         }])
-        .advance(&id, &PRINCIPAL, &FEE);
+        .advance(&id, &PRINCIPAL, &FEE, &1);
     assert_eq!(t.balance(&t.business), PRINCIPAL);
 }
 
@@ -330,12 +336,12 @@ fn advance_by_anyone_but_the_named_financier_fails() {
             invoke: &MockAuthInvoke {
                 contract: &t.lockbox.address,
                 fn_name: "advance",
-                args: (id, PRINCIPAL, FEE).into_val(&t.env),
+                args: (id, PRINCIPAL, FEE, 1u64).into_val(&t.env),
                 sub_invokes: &[],
             },
         }])
-        .try_advance(&id, &PRINCIPAL, &FEE);
-    assert!(res.is_err());
+        .try_advance(&id, &PRINCIPAL, &FEE, &1);
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox.get_active(), None);
 }
 
@@ -343,7 +349,7 @@ fn advance_by_anyone_but_the_named_financier_fails() {
 fn advance_without_request() {
     let t = T::new();
     let id = t.acknowledged_invoice(AMOUNT);
-    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE), Err(Ok(Error::NoRequest)));
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE, &1), Err(Ok(Error::NoRequest)));
 }
 
 #[test]
@@ -352,9 +358,9 @@ fn advance_request_mismatch() {
     let id = t.requested();
     let other = t.acknowledged_invoice(AMOUNT);
     t.fund(&t.financier, PRINCIPAL);
-    assert_eq!(t.lockbox.try_advance(&other, &PRINCIPAL, &FEE), Err(Ok(Error::RequestMismatch)));
-    assert_eq!(t.lockbox.try_advance(&id, &(PRINCIPAL - 1), &FEE), Err(Ok(Error::RequestMismatch)));
-    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &(FEE + 1)), Err(Ok(Error::RequestMismatch)));
+    assert_eq!(t.lockbox.try_advance(&other, &PRINCIPAL, &FEE, &1), Err(Ok(Error::RequestMismatch)));
+    assert_eq!(t.lockbox.try_advance(&id, &(PRINCIPAL - 1), &FEE, &1), Err(Ok(Error::RequestMismatch)));
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &(FEE + 1), &1), Err(Ok(Error::RequestMismatch)));
 }
 
 #[test]
@@ -363,7 +369,7 @@ fn advance_rechecks_due_date() {
     let id = t.requested();
     t.fund(&t.financier, PRINCIPAL);
     t.env.ledger().with_mut(|l| l.timestamp = NOW + 30 * DAY);
-    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE), Err(Ok(Error::PastDue)));
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE, &1), Err(Ok(Error::PastDue)));
     // The business can revoke the stale request and unlock withdraw.
     t.lockbox.revoke_request();
 }
@@ -373,7 +379,9 @@ fn advance_fails_whole_if_financier_cannot_pay() {
     let t = T::new();
     let id = t.requested();
     t.fund(&t.financier, PRINCIPAL - 1);
-    assert!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE).is_err());
+    // The token's BalanceError (#10) would read as the lockbox's #10
+    // RequestMismatch; the lockbox reports its own TransferFailed instead.
+    assert_eq!(t.lockbox.try_advance(&id, &PRINCIPAL, &FEE, &1), Err(Ok(Error::TransferFailed)));
     assert_eq!(t.lockbox.get_active(), None);
     assert!(t.lockbox.get_request().is_some());
     assert_eq!(t.lockbox.get_invoice(&id).status, InvoiceStatus::Open);
@@ -519,7 +527,10 @@ fn repay_partially_from_business_wallet() {
     let t = T::new();
     let id = t.financed();
     assert_eq!(t.lockbox.repay(&(2 * USDC)), 2 * USDC);
-    assert_eq!(t.lockbox_events(), [Repaid { id, amount: 2 * USDC }.to_xdr(&t.env, &t.lockbox.address)]);
+    assert_eq!(
+        t.lockbox_events(),
+        [Repaid { id, amount: 2 * USDC, repaid: 2 * USDC, owed: OWED - 2 * USDC }.to_xdr(&t.env, &t.lockbox.address)]
+    );
     assert_eq!(t.balance(&t.financier), 2 * USDC);
     assert_eq!(t.balance(&t.business), PRINCIPAL - 2 * USDC);
     assert_eq!(t.lockbox.owed(), OWED - 2 * USDC);
@@ -538,7 +549,7 @@ fn repay_sweeps_first_and_caps_at_what_is_owed() {
         t.lockbox_events(),
         [
             Swept { id, paid: 3 * USDC, repaid: 3 * USDC, owed: OWED - 3 * USDC }.to_xdr(&t.env, &t.lockbox.address),
-            Repaid { id, amount: OWED - 3 * USDC }.to_xdr(&t.env, &t.lockbox.address),
+            Repaid { id, amount: OWED - 3 * USDC, repaid: OWED, owed: 0 }.to_xdr(&t.env, &t.lockbox.address),
             Settled { id }.to_xdr(&t.env, &t.lockbox.address),
         ]
     );
@@ -600,7 +611,7 @@ fn repay_by_financier_fails() {
             },
         }])
         .try_repay(&USDC);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox.owed(), OWED);
 }
 
@@ -670,7 +681,7 @@ fn release_by_business_fails() {
             },
         }])
         .try_release();
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert!(t.lockbox.get_active().is_some());
 }
 
@@ -737,6 +748,6 @@ fn withdraw_requires_business_auth() {
             },
         }])
         .try_withdraw(&thief, &AMOUNT);
-    assert!(res.is_err());
+    assert_auth_rejected(res);
     assert_eq!(t.lockbox_balance(), AMOUNT);
 }

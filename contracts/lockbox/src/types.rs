@@ -55,4 +55,8 @@ pub struct AdvanceRequest {
     pub financier: Address,
     pub principal: i128,
     pub fee: i128,
+    /// Number of this request on the lockbox (1, 2, ...), never reused.
+    /// `advance` must name it, so a financier's signature covers this exact
+    /// request and not a later one with the same terms (D-032).
+    pub seq: u64,
 }

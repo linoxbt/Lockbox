@@ -37,6 +37,8 @@ pub struct AdvanceRequested {
     pub financier: Address,
     pub principal: i128,
     pub fee: i128,
+    /// The request's sequence number, which `advance` must name (D-032).
+    pub seq: u64,
 }
 
 #[contractevent]
@@ -44,6 +46,7 @@ pub struct AdvanceRequested {
 pub struct RequestRevoked {
     #[topic]
     pub id: u64,
+    pub seq: u64,
 }
 
 #[contractevent]
@@ -67,13 +70,16 @@ pub struct Swept {
     pub owed: i128,
 }
 
-/// The business paid the financier from its own wallet.
+/// The business paid the financier from its own wallet. `repaid` is the
+/// running total and `owed` what remains after it, as in `Swept`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Repaid {
     #[topic]
     pub id: u64,
     pub amount: i128,
+    pub repaid: i128,
+    pub owed: i128,
 }
 
 /// The financing was repaid in full.

@@ -595,3 +595,60 @@ Two findings from live runs:
   settle in order); reduced motion skips it.
 - **Checked:** desktop and phone screenshots, Esc and link navigation in a
   browser, and the end-to-end test on testnet (35 steps, PASS).
+
+## D-032 Advance requests carry a sequence number (Dec 15, audit fix, Critical)
+
+- **The hole:** the financier checks request *R* (payment history, balance),
+  then signs `advance(id, principal, fee)`. Between the check and the
+  signature, the business could revoke *R*, withdraw a payment that arrived
+  after the check, and ask again with identical terms. The signed
+  `advance` still matched, so the financier advanced against an invoice whose
+  money had already left. A proof-of-concept unit test showed it.
+- **Fix:** every `request_advance` takes the next number from an instance
+  counter (`RequestSeq`, starting at 1, never reused). `AdvanceRequest.seq`
+  holds it, `advance_requested` and `request_revoked` emit it, and
+  `advance(id, principal, fee, seq)` fails with 10 RequestMismatch unless
+  `seq` names the open request. A financier's signature therefore covers the
+  exact request they checked. The UI keys its checklist on the seq and runs
+  it again immediately before signing.
+- **Interface change:** `advance` takes a fourth argument; both events have
+  a new `seq` field. Error codes and event names are unchanged. This needs a
+  fresh factory and lockbox on testnet (deployed in D-036).
+- **Tests:** `hardening::revoke_withdraw_rerequest_cannot_reuse_a_checked_request`
+  reproduces the attack and shows it now fails; a second property test
+  (`fuzz::request_lifecycle_invariants`) interleaves requests, revokes,
+  withdraws, payments, checks and advances and asserts that an advance only
+  opens the request that was checked and that nothing left the lockbox
+  since the check.
+
+## D-033 Contract hardening from the audit (Dec 15)
+
+- **New error 14 InvalidDebtor:** `create_invoice` rejects the business or
+  the lockbox itself as debtor (checked after InvalidAmount and PastDue).
+  Either would let the business "acknowledge" and "pay" its own invoice.
+- **InvalidFinancier (13) also covers the debtor:** the client who owes the
+  invoice can't be the one financing it.
+- **AdvanceTooLarge (6) also caps principal + fee at the invoice amount.** The
+  financier can never be owed more than the client was billed.
+- **New error 15 TransferFailed:** every USDC transfer goes through
+  `try_transfer`. A refused transfer (balance too low, no trustline, frozen
+  account) now fails with the lockbox's own code. Before, the token's error
+  escaped and its numbers collide with ours: the SAC's #10 BalanceError read
+  as our #10 RequestMismatch, its #13 TrustlineMissing as our #13.
+  `sweep` now returns `Result<i128, Error>`.
+- **A frozen financier can still release.** If the token refuses the sweep
+  inside `release` (Circle can freeze an account), `release` skips the sweep
+  and closes the financing as Released with the whole amount unpaid. Before,
+  the lockbox stayed locked forever. **Residual risk:** a frozen financier who
+  never calls `release` still keeps the lockbox locked; that is the lock
+  working as designed, and only the financier can lift it.
+- **`repaid` event:** now carries `repaid` (running total) and `owed`, like
+  `swept`, so the indexer doesn't have to reconstruct them.
+- **TTL upkeep:** every sweep extends the financed invoice's entry; a new
+  permissionless `extend(id)` on the lockbox and `extend(business)` on the
+  factory refresh the instance and the entries the origin check reads, so a
+  keeper (or anyone) can keep them from being archived.
+- **Tests:** 15 new (`src/test/hardening.rs`, factory tests), wrong-caller
+  tests now assert the host's auth rejection specifically instead of any
+  error, and a factory test calls the newest entry points through the
+  imported wasm so a stale build fails loudly.
