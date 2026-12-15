@@ -2,6 +2,7 @@
 
 import {
   Account,
+  Address,
   BASE_FEE,
   Contract,
   Keypair,
@@ -71,6 +72,7 @@ export async function invoke(
   contractId: string,
   method: string,
   args: xdr.ScVal[] = [],
+  allowedSubcalls: ExpectedCall[] = [],
 ): Promise<Sent> {
   const account = await server.getAccount(signer.publicKey());
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
@@ -81,28 +83,153 @@ export async function invoke(
   if (rpc.Api.isSimulationError(sim)) {
     throw new ContractError(`${method}: ${sim.error}`, contractErrorCode(sim.error));
   }
+  // The signer here is one of our own keys (CLI tools, the keeper) signing
+  // a call it chose; it still never signs a nested call it didn't expect.
+  checkAuthEntries(sim.result?.auth ?? [], { contract: contractId, fn: method, args }, allowedSubcalls);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   prepared.sign(signer);
   return submit(server, prepared);
 }
 
-export async function submit(server: rpc.Server, signed: Parameters<rpc.Server["sendTransaction"]>[0]): Promise<Sent> {
+/** The transaction was never applied and can no longer be: nothing changed, retrying is safe. */
+export class TxExpiredError extends Error {
+  readonly hash: string;
+  constructor(hash: string) {
+    super(`transaction ${hash} expired without being applied: nothing changed, it is safe to try again`);
+    this.name = "TxExpiredError";
+    this.hash = hash;
+  }
+}
+
+/** The network accepted the transaction but its outcome couldn't be confirmed: check the hash before retrying. */
+export class TxPendingError extends Error {
+  readonly hash: string;
+  constructor(hash: string, why: string) {
+    super(`transaction ${hash} was submitted but not confirmed (${why}): check it before trying again`);
+    this.name = "TxPendingError";
+    this.hash = hash;
+  }
+}
+
+/** The transaction was applied and failed on-chain. */
+export class TxFailedError extends Error {
+  readonly hash: string;
+  readonly code: number | null;
+  constructor(hash: string, detail: string) {
+    super(`transaction ${hash} failed on-chain${detail ? `: ${detail}` : ""}`);
+    this.name = "TxFailedError";
+    this.hash = hash;
+    this.code = contractErrorCode(detail);
+  }
+}
+
+type Signed = Parameters<rpc.Server["sendTransaction"]>[0];
+
+/** The result code inside a TransactionResult, e.g. "txFailed", for messages. */
+function xdrKind(r: unknown): string {
+  const inner = (r as { result?: { type?: string } } | undefined)?.result;
+  return inner?.type ?? "error";
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Submits a signed transaction and waits for its outcome. It keeps polling
+ * until the transaction's own time bound has passed (plus a margin), so a
+ * slow ledger never reads as a failure: the caller either gets the result,
+ * a TxFailedError (applied and failed), a TxExpiredError (can no longer be
+ * applied, safe to retry) or a TxPendingError (outcome unknown, do not
+ * blindly retry). Before, polling gave up after 30 s on a transaction valid
+ * for 120 s, which invited a second payment (audit bug 1).
+ */
+export async function submit(server: rpc.Server, signed: Signed, opts: { pollMs?: number; marginMs?: number } = {}): Promise<Sent> {
   const sent = await server.sendTransaction(signed);
-  if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
-    throw new Error(`send failed: ${sent.status} ${sent.errorResult?.toXDR("base64") ?? ""}`);
+  if (sent.status === "ERROR") {
+    throw new Error(`the network rejected the transaction: ${xdrKind(sent.errorResult)}`);
   }
-  const done = await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: () => 1000 });
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(`tx ${sent.hash} ${done.status}`);
+  if (sent.status === "TRY_AGAIN_LATER") throw new Error("the network is busy and did not accept the transaction: try again");
+  const maxTime = Number((signed as { timeBounds?: { maxTime: string } }).timeBounds?.maxTime ?? 0);
+  const deadline = (maxTime > 0 ? maxTime * 1000 : Date.now() + 120_000) + (opts.marginMs ?? 15_000);
+  let lastError = "";
+  for (;;) {
+    try {
+      const r = await server.getTransaction(sent.hash);
+      if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return { hash: sent.hash, ledger: r.ledger, result: r.returnValue ? scValToNative(r.returnValue) : undefined };
+      }
+      if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
+        throw new TxFailedError(sent.hash, xdrKind(r.resultXdr));
+      }
+      if (Date.now() > deadline) throw new TxExpiredError(sent.hash);
+      lastError = "";
+    } catch (e) {
+      if (e instanceof TxFailedError || e instanceof TxExpiredError) throw e;
+      lastError = e instanceof Error ? e.message : String(e);
+      if (Date.now() > deadline) throw new TxPendingError(sent.hash, lastError);
+    }
+    await sleep(opts.pollMs ?? 1000);
   }
-  return { hash: sent.hash, ledger: done.ledger, result: done.returnValue ? scValToNative(done.returnValue) : undefined };
+}
+
+// ------------------------------------------------------------ what a signer authorizes
+
+/** One contract call an auth entry may authorize, matched exactly or by predicate per argument. */
+export interface ExpectedCall {
+  contract: string;
+  fn: string;
+  args: Array<xdr.ScVal | ((v: xdr.ScVal) => boolean)>;
+}
+
+const scEq = (a: xdr.ScVal, b: xdr.ScVal) => a.toXDR("base64") === b.toXDR("base64");
+
+function contractFn(inv: xdr.SorobanAuthorizedInvocation): xdr.InvokeContractArgs | null {
+  const f = inv.function;
+  return f.type === "sorobanAuthorizedFunctionTypeContractFn" ? f.contractFn : null;
+}
+
+function matches(inv: xdr.SorobanAuthorizedInvocation, want: ExpectedCall): boolean {
+  const c = contractFn(inv);
+  if (!c) return false;
+  if (Address.fromScAddress(c.contractAddress).toString() !== want.contract) return false;
+  if (c.functionName.toString() !== want.fn) return false;
+  const args = c.args;
+  if (args.length !== want.args.length) return false;
+  return want.args.every((w, k) => (typeof w === "function" ? w(args[k]!) : scEq(args[k]!, w)));
 }
 
 /**
- * Builds and simulates a call with `source` as the transaction source, and
- * returns the prepared transaction XDR for a wallet to sign. Throws
- * ContractError if simulation fails, so a call that would be rejected never
- * reaches the wallet.
+ * Checks every authorization entry a simulation asks the signer to sign
+ * (audit S3). The root must be exactly the call being made, and every nested
+ * call must be one of `allowed`, each used at most once. A contract that
+ * isn't what it claims to be (a forged lockbox) can't slip a USDC transfer
+ * out of the signer's account into an innocent-looking call.
+ */
+export function checkAuthEntries(entries: xdr.SorobanAuthorizationEntry[], root: ExpectedCall, allowed: ExpectedCall[] = []): void {
+  const left = [...allowed];
+  const walk = (inv: xdr.SorobanAuthorizedInvocation) => {
+    for (const sub of inv.subInvocations) {
+      const k = left.findIndex((w) => matches(sub, w));
+      if (k < 0) {
+        const c = contractFn(sub);
+        const what = c
+          ? `${c.functionName.toString()} on ${Address.fromScAddress(c.contractAddress).toString()}`
+          : `${sub.function.type} (creating a contract)`;
+        throw new Error(`refusing to sign: the call also asks you to authorize ${what}`);
+      }
+      left.splice(k, 1);
+      walk(sub);
+    }
+  };
+  for (const e of entries) {
+    if (!matches(e.rootInvocation, root)) throw new Error("refusing to sign: the authorization is not for the call you made");
+    walk(e.rootInvocation);
+  }
+}
+
+/**
+ * Builds and simulates a call with \`source\` as the transaction source, checks
+ * what it would authorize (\`checkAuthEntries\`), and returns the prepared
+ * transaction XDR for a wallet to sign. Throws ContractError if simulation
+ * fails, so a call that would be rejected never reaches the wallet.
  */
 export async function prepareCall(
   server: rpc.Server,
@@ -111,6 +238,7 @@ export async function prepareCall(
   contractId: string,
   method: string,
   args: xdr.ScVal[] = [],
+  allowedSubcalls: ExpectedCall[] = [],
 ): Promise<string> {
   const account = await server.getAccount(source);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
@@ -121,10 +249,11 @@ export async function prepareCall(
   if (rpc.Api.isSimulationError(sim)) {
     throw new ContractError(`${method}: ${sim.error}`, contractErrorCode(sim.error));
   }
+  checkAuthEntries(sim.result?.auth ?? [], { contract: contractId, fn: method, args }, allowedSubcalls);
   return rpc.assembleTransaction(tx, sim).build().toXDR();
 }
 
-/** Submits a signed transaction XDR and waits for it. */
+/** Submits a signed transaction XDR and waits for it (see \`submit\`). */
 export async function submitXdr(server: rpc.Server, passphrase: string, signedXdr: string): Promise<Sent> {
-  return submit(server, TransactionBuilder.fromXDR(signedXdr, passphrase) as Parameters<rpc.Server["sendTransaction"]>[0]);
+  return submit(server, TransactionBuilder.fromXDR(signedXdr, passphrase) as Signed);
 }

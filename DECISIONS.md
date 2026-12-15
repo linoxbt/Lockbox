@@ -652,3 +652,64 @@ Two findings from live runs:
   tests now assert the host's auth rejection specifically instead of any
   error, and a factory test calls the newest entry points through the
   imported wasm so a stale build fails loudly.
+
+## D-034 The pre-advance checklist fails closed and is amount-based (Dec 15, audit fix)
+
+- **Fails closed (audit S2, High):** the indexer check used to pass on an
+  empty or incomplete history. It now fails when the indexer follows another
+  lockbox, hasn't finished its first full poll (`ready: false`), has a
+  recorded history gap, is more than 24 ledgers (about 2 minutes) behind RPC,
+  hasn't seen the invoice, or started indexing after the invoice was created.
+  The RPC scan throws instead of stopping quietly if it can't reach the
+  latest ledger. Any error is a failed check.
+- **Amount-based (S5, Medium):** before, any earlier payment to the invoice
+  blocked financing forever, so a 0.0000001 USDC "dust" payment from anyone
+  could block it. Now the rule is: the money the client is still expected
+  to pay to this invoice must cover principal + fee, where
+  *still expected = amount − paid to this invoice − unexplained debtor money*.
+  A partly paid invoice can still be financed, for what is left on it. The
+  browser test's partly paid case (6 USDC invoice, 2 paid, 4 + 0.2 asked)
+  still fails: 4 < 4.2.
+- **Unexplained debtor money (S6, Medium):** a payment from the debtor is
+  explained only if it went to another issued invoice that names the same
+  debtor, isn't cancelled and isn't overpaid. Payments with no id, to an
+  unknown id, to a cancelled invoice, to another debtor's invoice, or beyond
+  another invoice's amount all count against this one.
+- **Request number:** the terms check also compares the request's `seq`
+  (D-032), and the financier signs `advance` with that number.
+- **[unverified]** RPC keeps about 7 days of events, so the RPC check covers
+  only that window; its detail says which ledgers it covered. Older history
+  rests on the indexer check, which must have full coverage to pass.
+
+## D-035 Indexer and keeper hardening (Dec 15, audit fixes)
+
+- **`/health` tells the truth:** `cursorLedger` is where the event cursor
+  really is (it used to report RPC's latest ledger), plus `rpcLatestLedger`,
+  `lagLedgers`, `ready` and `lastError`. `GET /ready` answers 503 until the
+  first full poll and whenever the last good poll is stale, for platform
+  health checks.
+- **Invoices the indexer hasn't seen created** are looked up on-chain every
+  poll, for ids mentioned by payments *or* lockbox events, after the keeper.
+- **Expired cursor:** only a cursor older than RPC's oldest ledger restarts
+  the scan (recorded as a history gap); every other RPC error is retried
+  with backoff. Before, any message containing "range" or "cursor" did it.
+- **Mint and clawback** to/from the lockbox are indexed as inflow/outflow,
+  and every event's contract id is checked, not just the RPC filter.
+- **Keeper (S7):** skips payouts under 0.1 USDC unless they settle the
+  financing (`KEEPER_MIN_SWEEP`), submits at most once per 30 s, only
+  simulates when something changed (or once a minute), and reports its XLM
+  balance on `/health` with a low-balance flag under 5 XLM. A sweep sent but
+  not confirmed is recorded as `pending` and settled by its `swept` event.
+- **Transactions:** `submit` polls until the transaction's own time bound
+  has passed, then reports expired (safe to retry) or pending (check first);
+  it used to give up after 30 s on a 120 s transaction. Every call checks
+  the authorization entries it would sign (`checkAuthEntries`).
+- **API:** `limit`/`offset` with `X-Total-Count` on lists, derived views
+  cached per store version, input validated (400s), internal errors never
+  echoed, SQLite `busy_timeout`, a server `error` handler, and refusing to
+  start with a non-testnet passphrase or RPC URL.
+- **Scripts:** `deploy.sh` no longer redeploys when an RPC read fails, stops
+  if `.env` and the CLI identities disagree, resumes a half-finished deploy,
+  and shows build errors; `demo.sh` waits for the invoice's `swept` event
+  (whichever keeper sends it) instead of counting this keeper's runs;
+  `load_env` no longer exports the keeper's secret to child processes.

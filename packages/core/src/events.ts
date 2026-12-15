@@ -68,3 +68,45 @@ export function decodeSacTransfer(
   if (amount === null) return null;
   return { from, to, asset, amount, toMuxedId, memo };
 }
+
+/**
+ * A SAC `mint` to, or `clawback` from, an address (CAP-67 shape):
+ *   topics: [Symbol "mint" | "clawback", Address account, String asset]
+ *   data:   i128 amount, or Map { amount, to_muxed_id } for a muxed mint
+ * The counterparty is the asset's issuer, read from the SEP-11 asset string.
+ * Both change the lockbox's balance without a transfer, so the indexer
+ * counts them as an inflow and an outflow (audit: mint events were missed).
+ */
+export interface SacSupplyChange {
+  kind: "mint" | "clawback";
+  account: string;
+  issuer: string;
+  amount: bigint;
+  toMuxedId: bigint | null;
+}
+
+export function decodeSacSupplyChange(
+  topics: ReadonlyArray<xdr.ScVal | string>,
+  value: xdr.ScVal | string,
+): SacSupplyChange | null {
+  if (topics.length !== 3) return null;
+  const t = topics.map(toScVal);
+  const kind = t[0]!;
+  if (kind.type !== "scvSymbol" || (kind.value !== "mint" && kind.value !== "clawback")) return null;
+  const account = scValToNative(t[1]!) as string;
+  const asset = String(scValToNative(t[2]!));
+  const issuer = asset.includes(":") ? asset.split(":")[1]! : asset;
+  const data = toScVal(value);
+  let amount: bigint | null = null;
+  let toMuxedId: bigint | null = null;
+  if (data.type === "scvI128") amount = BigInt(scValToNative(data));
+  else if (data.type === "scvMap") {
+    for (const entry of data.map ?? []) {
+      const key = scValToNative(entry.key);
+      if (key === "amount") amount = BigInt(scValToNative(entry.val));
+      if (key === "to_muxed_id" && entry.val.type === "scvU64") toMuxedId = entry.val.u64;
+    }
+  }
+  if (amount === null) return null;
+  return { kind: kind.value as "mint" | "clawback", account, issuer, amount, toMuxedId };
+}

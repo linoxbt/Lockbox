@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { Keypair } from "@stellar/stellar-sdk";
+import { Store } from "./db.ts";
+import { startApi } from "./api.ts";
+import { STATUS_AFTER } from "./status.ts";
+
+const DEBTOR = Keypair.random().publicKey();
+
+async function withApi(fn: (get: (p: string) => Promise<{ status: number; body: any; total: string | null }>, store: Store) => Promise<void>, ready = true) {
+  const store = new Store(":memory:", "CLOCKBOX");
+  const logs: unknown[] = [];
+  const server = startApi(store, 0, { health: () => ({ ok: 1 }), ready: () => ready, log: (...a) => logs.push(a) });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    await fn(async (p) => {
+      const res = await fetch(`http://127.0.0.1:${port}${p}`);
+      return { status: res.status, body: await res.json(), total: res.headers.get("x-total-count") };
+    }, store);
+  } finally {
+    server.close();
+  }
+}
+
+const seed = (s: Store) => {
+  s.addEvent({ eventId: "e1", ledger: 5, closedAt: "t", txHash: "t1", name: "invoice_created", invoiceId: 1n,
+    data: { amount: 100n, due: 9, debtor: DEBTOR } }, STATUS_AFTER);
+  for (let k = 0; k < 3; k++) {
+    s.addTransfer({ eventId: `p${k}`, ledger: 6 + k, closedAt: "t", txHash: `x${k}`, direction: "in", from: DEBTOR, to: "CLOCKBOX",
+      amount: 10n, muxedId: 1n, memo: null });
+  }
+};
+
+test("lists page with limit/offset and report the total", async () => {
+  await withApi(async (get, s) => {
+    seed(s);
+    const r = await get(`/payments?from=${DEBTOR}&limit=2&offset=1`);
+    assert.equal(r.status, 200);
+    assert.equal(r.total, "3");
+    assert.deepEqual(r.body.map((p: { eventId: string }) => p.eventId), ["p1", "p2"]);
+  });
+});
+
+test("invoice views come from the cache and update when the store changes", async () => {
+  await withApi(async (get, s) => {
+    seed(s);
+    assert.equal((await get("/invoices/1")).body.paid, "30");
+    s.addTransfer({ eventId: "p9", ledger: 20, closedAt: "t", txHash: "x9", direction: "in", from: DEBTOR, to: "CLOCKBOX",
+      amount: 70n, muxedId: 1n, memo: null });
+    const r = await get("/invoices/1");
+    assert.deepEqual([r.body.paid, r.body.paymentStatus], ["100", "Paid"]);
+    assert.equal((await get("/invoices/2")).status, 404);
+  });
+});
+
+test("bad input is a 400, not a 500, and nothing internal leaks", async () => {
+  await withApi(async (get) => {
+    assert.equal((await get("/payments")).status, 400);
+    assert.equal((await get("/payments?from=not-an-address")).status, 400);
+    assert.equal((await get("/events?limit=-1")).status, 400);
+    assert.equal((await get("/invoices/abc")).status, 400);
+    assert.equal((await get("/invoices/99999999999999999999")).status, 400);
+  });
+});
+
+test("/ready is 503 until the indexer has caught up", async () => {
+  await withApi(async (get) => assert.equal((await get("/ready")).status, 503), false);
+  await withApi(async (get) => assert.equal((await get("/ready")).status, 200), true);
+});
+
+test("pending keeper runs are settled by their swept event", async () => {
+  await withApi(async (get, s) => {
+    s.addKeeperRun("txk", 0, 5n, "pending");
+    assert.equal((await get("/keeper")).body[0].status, "pending");
+    s.addEvent({ eventId: "sw", ledger: 30, closedAt: "t", txHash: "txk", name: "swept", invoiceId: 1n,
+      data: { paid: 4n, repaid: 4n, owed: 0n } }, STATUS_AFTER);
+    const run = (await get("/keeper")).body[0];
+    assert.deepEqual([run.status, run.ledger, String(run.paid)], ["confirmed", 30, "4"]);
+  });
+});

@@ -53,14 +53,16 @@ reject() {
   if [[ "$got" == *"#"* ]]; then
     local code="${got##*#}"; code="${code%)}"
     local name; name="$(node scripts/tools/errname.ts "$code")"
-    printf '   \033[31mrejected\033[0m %s -> %s\n' "$got" "$name" >&2
+    printf '   \033[31mrejected\033[0m %s %s\n' "$got" "$name" >&2
     echo "| – | $step | – | rejected: \`$got\` $name |" >> "$WALK"
-    [[ "$name" == "$expected"* ]] || die "expected $expected, got $name"
+    [ "$name" = "$expected" ] || die "expected $expected, got $name"
   else
     die "$step: expected $expected, but the call would succeed"
   fi
 }
 bal() { usdc "$(usdc_balance "$1")"; }
+# The open request's sequence number (D-032).
+request_seq() { view --id "$L" --source keeper -- get_request | grep -oE 'seq:[0-9]+' | cut -d: -f2; }
 inv() { node scripts/tools/w.ts "$L" "$1"; }
 
 # ---------------------------------------------------------------- indexer + keeper
@@ -71,7 +73,9 @@ elif curl -fsS "$INDEXER_URL/health" >/dev/null 2>&1; then
   die "$INDEXER_URL is serving an indexer for another lockbox. Stop it, or run with INDEXER_URL=http://localhost:8788"
 else
   say "Starting the indexer and keeper in the background"
-  PORT="${INDEXER_URL##*:}"
+  PORT="$(node -e 'const u=new URL(process.argv[1]);if(!/^(localhost|127\.0\.0\.1)$/.test(u.hostname))process.exit(1);console.log(u.port||(u.protocol==="https:"?443:80))' "$INDEXER_URL")" ||
+    die "INDEXER_URL=$INDEXER_URL is not a local URL and nothing answers there"
+
   node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > demo-out/indexer.log 2>&1 &
   INDEXER_PID=$!; STARTED_INDEXER=1
   trap '[ "$STARTED_INDEXER" = 1 ] && kill $INDEXER_PID 2>/dev/null || true' EXIT
@@ -79,19 +83,20 @@ else
   curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" || die "indexer did not start (demo-out/indexer.log)"
   info "indexer on $INDEXER_URL (log: demo-out/indexer.log)"
 fi
-# Waits until the keeper has swept at least $1 times; prints the last sweep's hash.
+# Waits for the first `swept` event on invoice $1 and prints its tx hash and
+# amount. It watches the lockbox's own events, not this keeper's run list, so
+# it also works when another keeper (the hosted one) sweeps first.
 wait_for_sweep() {
-  local want="$1"
+  local id="$1"
   for _ in $(seq 60); do
-    local runs; runs="$(curl -fsS "$INDEXER_URL/keeper")"
-    if [ "$(node -e 'console.log(JSON.parse(process.argv[1]).length)' "$runs")" -ge "$want" ]; then
-      node -e 'const r=JSON.parse(process.argv[1]).at(-1);console.log(r.txHash, r.paid)' "$runs"; return 0
-    fi
+    local found
+    found="$(curl -fsS "$INDEXER_URL/invoices/$id" 2>/dev/null |
+      node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const e=(JSON.parse(s).events||[]).find(e=>e.name==="swept");if(e)console.log(e.txHash,e.data.paid)})' || true)"
+    if [ -n "$found" ]; then echo "$found"; return 0; fi
     sleep 2
   done
   return 1
 }
-SWEEPS_BEFORE="$(curl -fsS "$INDEXER_URL/keeper" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).length))')"
 
 # ---------------------------------------------------------------- clean slate
 say "Preflight: a clean lockbox"
@@ -126,18 +131,19 @@ record "\`acknowledge($ID)\`" client
 say "3. The business requests an advance of $(usdc "$PRINCIPAL") + $(usdc "$FEE") fee"
 tx contract invoke --id "$L" --source business -- request_advance --id "$ID" --financier "$FINANCIER" --principal "$PRINCIPAL" --fee "$FEE"
 record "\`request_advance($ID, financier, $(usdc "$PRINCIPAL"), $(usdc "$FEE"))\`" business
+SEQ="$(request_seq)"; info "request #$SEQ"
 reject "Withdraw while the request is open" RequestPending --id "$L" --source business -- withdraw --to "$BUSINESS" --amount 1
 
 say "4. The financier's pre-advance checklist"
 sleep 4   # let the indexer catch up to the request
-node scripts/tools/checklist.ts --id "$ID" --principal "$PRINCIPAL" --fee "$FEE" --indexer "$INDEXER_URL" ||
+node scripts/tools/checklist.ts --id "$ID" --principal "$PRINCIPAL" --fee "$FEE" --seq "$SEQ" --indexer "$INDEXER_URL" ||
   die "checklist failed: the financier would not advance"
 echo "| – | Pre-advance checklist | financier | all green |" >> "$WALK"
 
 say "5. The financier advances $(usdc "$PRINCIPAL") USDC"
 B0="$(bal "$BUSINESS")"
-tx contract invoke --id "$L" --source financier -- advance --id "$ID" --principal "$PRINCIPAL" --fee "$FEE"
-record "\`advance($ID, $(usdc "$PRINCIPAL"), $(usdc "$FEE"))\`: $(usdc "$PRINCIPAL") USDC financier → business" financier
+tx contract invoke --id "$L" --source financier -- advance --id "$ID" --principal "$PRINCIPAL" --fee "$FEE" --seq "$SEQ"
+record "\`advance($ID, $(usdc "$PRINCIPAL"), $(usdc "$FEE"), request #$SEQ)\`: $(usdc "$PRINCIPAL") USDC financier → business" financier
 info "business balance $B0 -> $(bal "$BUSINESS") USDC; owed $(usdc "$(view --id "$L" --source keeper -- owed)")"
 
 say "6. The client pays $(usdc "$INVOICE") USDC to the W address (plain SAC transfer)"
@@ -146,7 +152,7 @@ tx contract invoke --id "$USDC_SAC" --source client -- transfer --from client --
 record "USDC \`transfer(client → W, $(usdc "$INVOICE"))\`: event has \`to_muxed_id = $ID\`" client
 
 say "7. The keeper sweeps: the financier is repaid first"
-read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep $((SWEEPS_BEFORE + 1))) || die "no keeper sweep within 2 minutes (demo-out/indexer.log)"
+read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep "$ID") || die "no keeper sweep within 2 minutes (demo-out/indexer.log)"
 LAST_TX="$SWEEP_TX"; record "\`sweep()\` by the keeper: $(usdc "$SWEEP_PAID") USDC lockbox → financier" keeper
 info "financier $F0 -> $(bal "$FINANCIER") USDC; lockbox holds $(bal "$L") USDC"
 S="$(view --id "$L" --source keeper -- get_invoice --id "$ID" | grep -oE 'status:[0-9]+' | cut -d: -f2)"
@@ -166,8 +172,11 @@ ID2="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE2") USDC)\` → id $ID2"
 tx contract invoke --id "$L" --source client -- acknowledge --id "$ID2"; record "\`acknowledge($ID2)\`" client
 tx contract invoke --id "$L" --source business -- request_advance --id "$ID2" --financier "$FINANCIER" --principal "$PRINCIPAL2" --fee "$FEE2"
 record "\`request_advance($ID2, financier, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"))\`" business
-tx contract invoke --id "$L" --source financier -- advance --id "$ID2" --principal "$PRINCIPAL2" --fee "$FEE2"
-record "\`advance($ID2, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"))\`" financier
+SEQ2="$(request_seq)"
+reject "Advance with the earlier request's number (#$SEQ)" RequestMismatch \
+  --id "$L" --source financier -- advance --id "$ID2" --principal "$PRINCIPAL2" --fee "$FEE2" --seq "$SEQ"
+tx contract invoke --id "$L" --source financier -- advance --id "$ID2" --principal "$PRINCIPAL2" --fee "$FEE2" --seq "$SEQ2"
+record "\`advance($ID2, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"), request #$SEQ2)\`" financier
 reject "Withdraw while invoice $ID2 is financed" FinancingOpen --id "$L" --source business -- withdraw --to "$BUSINESS" --amount 1
 
 if [ "$KEEP_OPEN" = 0 ]; then
@@ -176,6 +185,8 @@ if [ "$KEEP_OPEN" = 0 ]; then
   tx contract invoke --id "$L" --source business -- repay --amount "$OWED2"
   record "\`repay($(usdc "$OWED2"))\`: business → financier, invoice $ID2 Settled" business
 fi
+reject "Create an invoice the business owes itself" InvalidDebtor \
+  --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$BUSINESS"
 
 say "Indexer view"
 sleep 4

@@ -11,4 +11,4 @@ for (const i of invoices) {
 }
 if (flags.unknownId.length) console.log(`unknown id: ${flags.unknownId.map((p: any) => `#${p.muxedId} ${fromStroops(BigInt(p.amount))}`).join(", ")}`);
 if (flags.unattributed.length) console.log(`unattributed: ${flags.unattributed.map((p: any) => fromStroops(BigInt(p.amount))).join(", ")} USDC`);
-console.log(`keeper sweeps so far: ${keeper.length}`);
+console.log(`keeper sweeps so far: ${keeper.length}${keeper.some((k: any) => k.status === "pending") ? " (some pending)" : ""}`);

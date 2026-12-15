@@ -61,7 +61,11 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[]): Reconcilia
     totalIn += f.amount;
     if (f.muxedId === null) unattributed.push(f);
     else if (!known.has(f.muxedId)) unknownId.push(f);
-    else byId.set(f.muxedId, [...(byId.get(f.muxedId) ?? []), f]);
+    else {
+      const list = byId.get(f.muxedId);
+      if (list) list.push(f);
+      else byId.set(f.muxedId, [f]);
+    }
   }
 
   return {

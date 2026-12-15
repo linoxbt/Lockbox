@@ -38,8 +38,16 @@ tx() {
   TX_OUT="$(tr -d '"' <"$out")"; rm -f "$err" "$out"
 }
 
-# Read-only contract call (simulation only, nothing is sent).
-view() { st contract invoke --network "$NETWORK" --send=no "$@" 2>/dev/null | tr -d '"'; }
+# Read-only contract call (simulation only, nothing is sent). Fails, with the
+# CLI's error on stderr, if the simulation fails: an RPC hiccup must never
+# read as "not deployed" or "no request".
+view() {
+  local out err; err="$(mktemp)"
+  if ! out="$(st contract invoke --network "$NETWORK" --send=no "$@" 2>"$err")"; then
+    cat "$err" >&2; rm -f "$err"; return 1
+  fi
+  rm -f "$err"; tr -d '"' <<<"$out"
+}
 
 # Simulates a contract call and prints the error code it would fail with
 # (e.g. "Error(Contract, #5)"), or nothing if it would succeed.
@@ -61,11 +69,19 @@ ensure_identity() {
   st keys address "$name"
 }
 
-has_trustline() { curl -fsS "$HORIZON/accounts/$1" | grep -q "\"asset_issuer\": \"$USDC_ISSUER\""; }
+# Exit status: 0 has the USDC trustline, 1 doesn't, 2 couldn't tell (Horizon
+# unreachable or the account doesn't exist yet).
+has_trustline() {
+  local body
+  body="$(curl -fsS "$HORIZON/accounts/$1" 2>/dev/null)" || return 2
+  node -e 'const a=JSON.parse(process.argv[1]);process.exit((a.balances||[]).some(b=>b.asset_code==="USDC"&&b.asset_issuer===process.argv[2])?0:1)' "$body" "$USDC_ISSUER"
+}
 
 ensure_trustline() {
   local name="$1" addr; addr="$(st keys address "$name")"
-  if ! has_trustline "$addr"; then
+  local rc=0; has_trustline "$addr" || rc=$?
+  if [ "$rc" = 2 ]; then die "could not read $name's account from Horizon"; fi
+  if [ "$rc" = 1 ]; then
     tx tx new change-trust --source "$name" --line "$USDC_ASSET" || die "trustline for $name failed"
     info "$name: USDC trustline added"
   fi
@@ -93,9 +109,12 @@ latest_ledger() {
     node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result.sequence))'
 }
 
+# Loads .env into the environment, except the keeper's secret key: the
+# scripts never need it, and exporting it would hand it to every child
+# process (the indexer reads it from .env itself).
 load_env() {
   [ -f "$ROOT/.env" ] || die ".env not found: run scripts/deploy.sh first"
-  set -a; . "$ROOT/.env"; set +a
+  set -a; . <(grep -v '^KEEPER_SECRET=' "$ROOT/.env"); set +a
 }
 
 # "12.5" -> 125000000 (7 decimals)

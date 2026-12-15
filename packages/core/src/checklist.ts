@@ -1,13 +1,24 @@
-// The financier's pre-advance checklist (spec v2: gap 1 and gap 9).
+// The financier's pre-advance checklist (spec v2: gap 1 and gap 9; D-034).
 //
-// Advance stays disabled unless every check passes. "No inflow" is checked
-// twice, against RPC directly and against the indexer, so neither source alone
-// can hide an earlier payment. Used by scripts/demo.sh and the /financier page.
+// Advance stays disabled unless every check passes. The payment history is
+// checked twice, against RPC directly and against the indexer, so neither
+// source alone can hide an earlier payment. Every check fails closed: a
+// source that is unreachable, behind, missing history or doesn't know the
+// invoice is a failed check, never a pass.
+//
+// The history checks are amount-based (D-034): an invoice may already have
+// received some money, as long as what the client still owes covers
+// principal + fee. A dust payment can't block financing, and a partly paid
+// invoice can only be financed for what is left on it.
+//
+// Used by scripts/demo.sh (through scripts/tools/checklist.ts) and the
+// /financier page.
 
 import { Address, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import { decodeSacTransfer } from "./events.ts";
 import { ContractError, view } from "./rpc.ts";
 import { errorName } from "./errors.ts";
+import { fromStroops } from "./config.ts";
 
 export interface ChecklistInput {
   server: rpc.Server;
@@ -20,12 +31,16 @@ export interface ChecklistInput {
   financier: string;
   principal: bigint;
   fee: bigint;
+  /** The open request's sequence number the financier will sign (D-032). */
+  seq: bigint;
   /** Base URL of the indexer API, e.g. http://localhost:8787. */
   indexerUrl: string;
   /** The lockbox's deploy ledger: the RPC scan starts here (or at the oldest retained ledger). */
   fromLedger?: number;
   /** Ledger time to compare the due date with; defaults to the wall clock. */
   nowSeconds?: number;
+  /** How far behind RPC's latest ledger the indexer may be (default 24, about 2 minutes). */
+  maxIndexerLag?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -50,29 +65,25 @@ interface ChainRequest {
   financier: string;
   principal: bigint;
   fee: bigint;
+  seq: bigint;
 }
 
 const u64 = (v: bigint) => nativeToScVal(v, { type: "u64" });
-const STATUS = ["Open", "Financed", "Settled", "Released", "Cancelled"];
+export const INVOICE_STATUS = ["Open", "Financed", "Settled", "Released", "Cancelled"] as const;
+
+export const CHECK_LABELS = {
+  factory: "Lockbox was created by the factory",
+  usdc: "Lockbox pays in the known USDC",
+  terms: "Open request matches these terms",
+  invoice: "Invoice is acknowledged, open, never financed, not past due",
+  rpc: "Payment history leaves room for the advance (RPC)",
+  indexer: "Payment history leaves room for the advance (indexer)",
+} as const;
 
 /** The ledger an RPC events cursor ("<toid>-<index>") points into. */
 export function cursorLedger(cursor: string): number {
   const toid = cursor.split("-")[0];
   return toid && /^\d+$/.test(toid) ? Number(BigInt(toid) >> 32n) : 0;
-}
-
-/**
- * Debtor payments that could be for this invoice: to this id, with no id, or
- * to an id that was never issued. Payments the debtor made to *other* issued
- * invoices are explained by those invoices and don't block a repeat customer
- * (D-021). Overpayments on other invoices are caught on the indexer side.
- */
-export function suspiciousFromDebtor<T extends { toMuxedId: bigint | null }>(
-  fromDebtor: T[],
-  invoiceId: bigint,
-  isIssued: (id: bigint) => boolean,
-): T[] {
-  return fromDebtor.filter((f) => f.toMuxedId === null || f.toMuxedId === invoiceId || !isIssued(f.toMuxedId));
 }
 
 /** Error text from an Error or a plain RPC error object ({code, message}). */
@@ -82,8 +93,121 @@ export function errorText(e: unknown): string {
   return String(e);
 }
 
+// ------------------------------------------------------------ the rule
+
+export interface PaymentFact {
+  from: string;
+  amount: bigint;
+  /** null: no u64 muxed id (plain transfer to the lockbox, or a classic memo). */
+  toMuxedId: bigint | null;
+}
+
+/** What is known about an invoice other than the one being financed. */
+export interface OtherInvoice {
+  debtor: string;
+  status: string;
+  amount: bigint;
+}
+
+export interface HistoryAssessment {
+  ok: boolean;
+  /** Paid to W(lockbox, id) by anyone. */
+  paidToInvoice: bigint;
+  /** Debtor money that isn't explained by another of their invoices. */
+  unexplained: bigint;
+  /** amount - paidToInvoice - unexplained, floored at 0. */
+  stillExpected: bigint;
+  explainedPayments: number;
+  detail: string;
+}
+
+/**
+ * The rule both history checks apply (D-034). `payments` are inflows to the
+ * lockbox: every payment to this invoice, plus every payment from its debtor.
+ *
+ * A debtor payment is *explained* when it went to another issued invoice
+ * that names the same debtor, isn't cancelled and isn't overpaid. Anything
+ * else from the debtor (no id, an unknown id, a cancelled invoice, someone
+ * else's invoice, the excess over another invoice's amount) may be money for
+ * this invoice paid the wrong way, so it counts against it.
+ *
+ * The check passes when what the client is still expected to pay to this
+ * invoice covers principal + fee.
+ */
+export function assessHistory(a: {
+  invoiceId: bigint;
+  amount: bigint;
+  debtor: string;
+  principal: bigint;
+  fee: bigint;
+  payments: PaymentFact[];
+  /** Other invoices by id; undefined means never issued. */
+  invoice: (id: bigint) => OtherInvoice | undefined;
+}): HistoryAssessment {
+  let paidToInvoice = 0n;
+  let unexplained = 0n;
+  let explainedPayments = 0;
+  const paidToOther = new Map<bigint, bigint>();
+  const reasons = new Set<string>();
+
+  for (const p of a.payments) {
+    if (p.toMuxedId === a.invoiceId) {
+      paidToInvoice += p.amount;
+      continue;
+    }
+    if (p.from !== a.debtor) continue;
+    if (p.toMuxedId === null) {
+      unexplained += p.amount;
+      reasons.add("no invoice id");
+      continue;
+    }
+    const other = a.invoice(p.toMuxedId);
+    if (!other) {
+      unexplained += p.amount;
+      reasons.add("an id that was never issued");
+    } else if (other.status === "Cancelled") {
+      unexplained += p.amount;
+      reasons.add("a cancelled invoice");
+    } else if (other.debtor !== a.debtor) {
+      unexplained += p.amount;
+      reasons.add("another debtor's invoice");
+    } else {
+      // Count toward the other invoice; only what exceeds it is unexplained.
+      const before = paidToOther.get(p.toMuxedId) ?? 0n;
+      const after = before + p.amount;
+      paidToOther.set(p.toMuxedId, after);
+      const excessBefore = before > other.amount ? before - other.amount : 0n;
+      const excessAfter = after > other.amount ? after - other.amount : 0n;
+      if (excessAfter > excessBefore) {
+        unexplained += excessAfter - excessBefore;
+        reasons.add("overpaying another invoice");
+      }
+      if (excessAfter === 0n) explainedPayments++;
+    }
+  }
+
+  const left = a.amount - paidToInvoice - unexplained;
+  const stillExpected = left > 0n ? left : 0n;
+  const needed = a.principal + a.fee;
+  const ok = needed <= stillExpected;
+  const parts: string[] = [];
+  if (paidToInvoice > 0n) parts.push(`${fromStroops(paidToInvoice)} USDC already paid to this invoice`);
+  if (unexplained > 0n) parts.push(`${fromStroops(unexplained)} USDC from the debtor via ${[...reasons].join(", ")}`);
+  const head = parts.length ? parts.join("; ") : "no earlier payment to this invoice or unexplained debtor payment";
+  const tail = ok
+    ? `${fromStroops(stillExpected)} USDC still expected covers principal + fee ${fromStroops(needed)}`
+    : `only ${fromStroops(stillExpected)} USDC still expected, less than principal + fee ${fromStroops(needed)}`;
+  const other = explainedPayments ? `; ${explainedPayments} debtor payment(s) to their other invoices` : "";
+  return { ok, paidToInvoice, unexplained, stillExpected, explainedPayments, detail: `${head}; ${tail}${other}` };
+}
+
+// ------------------------------------------------------------ RPC side
+
 /** getEvents, retried with smaller pages when RPC reports its processing limit (-32001). */
-async function getEventsAdaptive(server: rpc.Server, req: rpc.Api.GetEventsRequest): Promise<rpc.Api.GetEventsResponse> {
+export async function getEventsAdaptive(
+  server: rpc.Server,
+  req: rpc.Api.GetEventsRequest,
+): Promise<rpc.Api.GetEventsResponse> {
   let limit = req.limit ?? 200;
   for (;;) {
     try {
@@ -98,7 +222,8 @@ async function getEventsAdaptive(server: rpc.Server, req: rpc.Api.GetEventsReque
 /**
  * USDC transfers into `lockbox` that RPC still holds, from `fromLedger` (the
  * lockbox's deploy ledger) or the oldest retained ledger, whichever is later.
- * Scanning all of USDC's traffic for the full window exceeds RPC limits.
+ * Throws if the scan can't reach the latest ledger, so a partial history is
+ * never mistaken for a complete one.
  */
 export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: string, fromLedger = 0) {
   const health = await server.getHealth();
@@ -108,60 +233,90 @@ export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: s
     contractIds: [usdcSac],
     topics: [[xdr.ScVal.scvSymbol("transfer").toXDR("base64"), "*", new Address(lockbox).toScVal().toXDR("base64"), "*"]],
   }];
-  const out: Array<{ from: string; amount: bigint; toMuxedId: bigint | null; txHash: string }> = [];
+  const out: Array<PaymentFact & { txHash: string }> = [];
   // RPC scans a bounded ledger range per call, so a short page is not the
   // end: keep going until the cursor reaches the latest ledger.
   let page = await getEventsAdaptive(server, { filters, startLedger: start, limit: 200 });
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; ; i++) {
     for (const ev of page.events) {
+      if (ev.contractId?.contractId() !== usdcSac) continue;
       const t = decodeSacTransfer(ev.topic, ev.value);
       if (t && t.to === lockbox) out.push({ from: t.from, amount: t.amount, toMuxedId: t.toMuxedId, txHash: ev.txHash });
     }
-    if (page.events.length === 0 && cursorLedger(page.cursor) >= page.latestLedger) break;
-    if (page.events.length < 200 && cursorLedger(page.cursor) >= page.latestLedger) break;
+    if (cursorLedger(page.cursor) >= page.latestLedger) break;
+    if (i >= 2000) throw new Error(`RPC scan did not reach the latest ledger (stopped at ${cursorLedger(page.cursor)})`);
     page = await getEventsAdaptive(server, { filters, cursor: page.cursor, limit: 200 });
   }
-  return { inflows: out, oldestLedger: start };
+  return { inflows: out, oldestLedger: start, latestLedger: page.latestLedger };
 }
 
-function describe(toId: number, elsewhere: number): string {
-  const parts = [];
-  if (toId) parts.push(`${toId} payment(s) to this invoice`);
-  if (elsewhere > 0) parts.push(`${elsewhere} debtor payment(s) with no id, an unknown id, or overpaying another invoice`);
-  return parts.join("; ") || "suspicious payments found";
+// ------------------------------------------------------------ indexer side
+
+/** The indexer's /health body (indexer/src/main.ts). */
+export interface IndexerHealth {
+  lockbox?: string;
+  ready?: boolean;
+  startLedger?: number;
+  cursorLedger?: number;
+  rpcLatestLedger?: number;
+  historyGap?: string | null;
 }
+
+/** Why the indexer can't vouch for an invoice's history, or null if it can. */
+export function indexerCoverageProblem(
+  h: IndexerHealth,
+  lockbox: string,
+  createdLedger: number | null,
+  rpcLatest: number,
+  maxLag: number,
+): string | null {
+  if (h.lockbox !== lockbox) return `indexer follows ${h.lockbox ?? "nothing"}, not this lockbox`;
+  if (!h.ready) return "indexer is still catching up";
+  if (h.historyGap) return `indexer history has a gap: ${h.historyGap}`;
+  const lag = rpcLatest - (h.cursorLedger ?? 0);
+  if (lag > maxLag) return `indexer is ${lag} ledgers behind the network`;
+  if (createdLedger === null) return "the invoice's creation is not in the indexed history";
+  if (h.startLedger === undefined || createdLedger < h.startLedger) {
+    return `invoice created at ledger ${createdLedger}, before the indexed history (from ${h.startLedger ?? "?"})`;
+  }
+  return null;
+}
+
+// ------------------------------------------------------------ the checklist
 
 export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
-  const fetchJson = async (path: string) => {
-    const res = await (i.fetchImpl ?? fetch)(`${i.indexerUrl}${path}`);
-    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  const doFetch = i.fetchImpl ?? fetch;
+  const fetchJson = async (path: string, allow404 = false) => {
+    const res = await doFetch(`${i.indexerUrl}${path}`);
+    if (allow404 && res.status === 404) return null;
+    if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
     return res.json() as Promise<unknown>;
   };
   const v = <T>(contract: string, method: string, args: xdr.ScVal[] = []) =>
     view<T>(i.server, i.passphrase, contract, method, args);
   const checks: Check[] = [];
-  const add = (key: string, label: string, ok: boolean, detail: string) => checks.push({ key, label, ok, detail });
-  const safe = async (key: string, label: string, fn: () => Promise<[boolean, string]>) => {
+  const safe = async (key: keyof typeof CHECK_LABELS, fn: () => Promise<[boolean, string]>) => {
+    let ok = false;
+    let detail: string;
     try {
-      const [ok, detail] = await fn();
-      add(key, label, ok, detail);
+      [ok, detail] = await fn();
     } catch (e) {
-      const msg = e instanceof ContractError ? errorName(e.code) : errorText(e);
-      add(key, label, false, `could not check: ${msg}`);
+      detail = `could not check: ${e instanceof ContractError ? errorName(e.code) : errorText(e)}`;
     }
+    checks.push({ key, label: CHECK_LABELS[key], ok, detail });
   };
 
-  await safe("factory", "Lockbox was created by the factory", async () => {
+  await safe("factory", async () => {
     const ok = await v<boolean>(i.factory, "is_lockbox", [new Address(i.lockbox).toScVal()]);
-    return [ok, ok ? `factory ${i.factory} deployed it` : `factory ${i.factory} does not know this contract`];
+    return [ok === true, ok ? `factory ${i.factory} deployed it` : `factory ${i.factory} does not know this contract`];
   });
 
-  await safe("usdc", "Lockbox pays in the known USDC", async () => {
+  await safe("usdc", async () => {
     const usdc = await v<string>(i.lockbox, "usdc");
     return [usdc === i.usdcSac, usdc === i.usdcSac ? `usdc() = ${usdc}` : `usdc() = ${usdc}, expected ${i.usdcSac}`];
   });
 
-  await safe("terms", "Open request matches these terms", async () => {
+  await safe("terms", async () => {
     const r = await v<ChainRequest | undefined>(i.lockbox, "get_request");
     if (!r) return [false, "no open request"];
     const diffs: string[] = [];
@@ -169,52 +324,81 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     if (r.financier !== i.financier) diffs.push(`financier ${r.financier}`);
     if (BigInt(r.principal) !== i.principal) diffs.push(`principal ${r.principal}`);
     if (BigInt(r.fee) !== i.fee) diffs.push(`fee ${r.fee}`);
-    return [diffs.length === 0, diffs.length ? `request differs: ${diffs.join(", ")}` : "invoice, financier, principal and fee match"];
+    if (BigInt(r.seq) !== i.seq) diffs.push(`request #${r.seq}, not #${i.seq}`);
+    return [diffs.length === 0, diffs.length ? `request differs: ${diffs.join(", ")}` : `request #${r.seq}: invoice, financier, principal and fee match`];
   });
 
-  let debtor: string | null = null;
-  await safe("invoice", "Invoice is acknowledged, open, never financed, not past due", async () => {
-    const inv = await v<ChainInvoice>(i.lockbox, "get_invoice", [u64(i.invoiceId)]);
-    debtor = inv.debtor;
+  let inv: ChainInvoice | null = null;
+  await safe("invoice", async () => {
+    inv = await v<ChainInvoice>(i.lockbox, "get_invoice", [u64(i.invoiceId)]);
     const now = BigInt(i.nowSeconds ?? Math.floor(Date.now() / 1000));
     const problems: string[] = [];
     if (!inv.acknowledged) problems.push("not acknowledged by the debtor");
-    if (STATUS[inv.status] !== "Open") problems.push(`status ${STATUS[inv.status] ?? inv.status}`);
+    if (INVOICE_STATUS[inv.status] !== "Open") problems.push(`status ${INVOICE_STATUS[inv.status] ?? inv.status}`);
     if (inv.ever_financed) problems.push("already financed once");
     if (BigInt(inv.due) <= now) problems.push("past due");
     return [problems.length === 0, problems.length ? problems.join("; ") : `debtor ${inv.debtor} acknowledged on-chain`];
   });
+  const invoice = inv as ChainInvoice | null;
 
-  await safe("rpc", "No earlier payment to this invoice or from the debtor (RPC)", async () => {
-    if (!debtor) return [false, "debtor unknown"];
-    const { inflows, oldestLedger } = await rpcInflows(i.server, i.usdcSac, i.lockbox, i.fromLedger);
-    const nextId = BigInt(await v<bigint>(i.lockbox, "next_id"));
-    const toId = inflows.filter((f) => f.toMuxedId === i.invoiceId);
-    const fromDebtor = inflows.filter((f) => f.from === debtor);
-    const risky = suspiciousFromDebtor(fromDebtor, i.invoiceId, (id) => id >= 1n && id < nextId);
-    const ok = toId.length === 0 && risky.length === 0;
-    const other = fromDebtor.length - risky.length;
-    return [ok, (ok ? `none since ledger ${oldestLedger}` : describe(toId.length, risky.filter((f) => f.toMuxedId !== i.invoiceId).length)) +
-      (other ? `; ${other} debtor payment(s) to other invoices` : "")];
+  await safe("rpc", async () => {
+    if (!invoice) return [false, "invoice unknown"];
+    const { inflows, oldestLedger, latestLedger } = await rpcInflows(i.server, i.usdcSac, i.lockbox, i.fromLedger);
+    // Look up every other invoice the debtor paid (bounded: a debtor paying
+    // dozens of ids is itself worth a manual look).
+    const others = new Map<bigint, OtherInvoice | undefined>();
+    const ids = [...new Set(inflows.filter((p) => p.from === invoice.debtor && p.toMuxedId !== null && p.toMuxedId !== i.invoiceId)
+      .map((p) => p.toMuxedId!))];
+    if (ids.length > 50) return [false, `the debtor paid ${ids.length} other ids; check them by hand`];
+    for (const id of ids) {
+      try {
+        const o = await v<ChainInvoice>(i.lockbox, "get_invoice", [u64(id)]);
+        others.set(id, { debtor: o.debtor, status: INVOICE_STATUS[o.status] ?? String(o.status), amount: BigInt(o.amount) });
+      } catch (e) {
+        if (!(e instanceof ContractError && e.code === 1)) throw e; // 1 NotFound: never issued
+        others.set(id, undefined);
+      }
+    }
+    const a = assessHistory({
+      invoiceId: i.invoiceId, amount: BigInt(invoice.amount), debtor: invoice.debtor,
+      principal: i.principal, fee: i.fee, payments: inflows, invoice: (id) => others.get(id),
+    });
+    // RPC keeps about 7 days; the indexer check covers older history.
+    return [a.ok, `${a.detail} (ledgers ${oldestLedger}-${latestLedger})`];
   });
 
-  await safe("indexer", "No earlier payment to this invoice or from the debtor (indexer)", async () => {
-    if (!debtor) return [false, "debtor unknown"];
-    const health = (await fetchJson("/health")) as { lockbox?: string; historyGap?: string | null };
-    if (health.lockbox !== i.lockbox) return [false, `indexer follows ${health.lockbox}, not this lockbox`];
-    const fromDebtor = ((await fetchJson(`/payments?from=${debtor}`)) as Array<{ muxedId: string | null }>)
-      .map((p) => ({ toMuxedId: p.muxedId === null ? null : BigInt(p.muxedId) }));
-    const all = (await fetchJson("/invoices")) as Array<{ id: string; payments: unknown[]; paymentStatus: string }>;
-    const issued = new Set(all.map((x) => BigInt(x.id)));
-    const overpaid = new Set(all.filter((x) => x.paymentStatus === "Overpaid").map((x) => BigInt(x.id)));
-    const toId = all.find((x) => BigInt(x.id) === i.invoiceId)?.payments ?? [];
-    const risky = suspiciousFromDebtor(fromDebtor, i.invoiceId, (id) => issued.has(id))
-      .concat(fromDebtor.filter((f) => f.toMuxedId !== null && f.toMuxedId !== i.invoiceId && overpaid.has(f.toMuxedId)));
-    const ok = toId.length === 0 && risky.length === 0;
-    const other = fromDebtor.length - risky.length;
-    const gap = health.historyGap ? ` (history gap: ${health.historyGap})` : "";
-    return [ok, (ok ? "none in the indexed history" : describe(toId.length, risky.filter((f) => f.toMuxedId !== i.invoiceId).length)) +
-      (other ? `; ${other} debtor payment(s) to other invoices` : "") + gap];
+  await safe("indexer", async () => {
+    if (!invoice) return [false, "invoice unknown"];
+    const health = (await fetchJson("/health")) as IndexerHealth;
+    const one = (await fetchJson(`/invoices/${i.invoiceId}`, true)) as
+      | { events?: Array<{ name: string; ledger: number }> }
+      | null;
+    if (!one) return [false, "the indexer has not seen this invoice"];
+    const created = one.events?.find((e) => e.name === "invoice_created")?.ledger ?? null;
+    const latest = (await i.server.getLatestLedger()).sequence;
+    const problem = indexerCoverageProblem(health, i.lockbox, created, latest, i.maxIndexerLag ?? 24);
+    if (problem) return [false, problem];
+
+    const all = (await fetchJson("/invoices")) as Array<{ id: string; debtor: string; status: string; amount: string }>;
+    const byId = new Map(all.map((x) => [BigInt(x.id), { debtor: x.debtor, status: x.status, amount: BigInt(x.amount) }]));
+    const toInvoice = (one as { payments?: Array<{ from: string; amount: string; muxedId: string | null }> }).payments ?? [];
+    const fromDebtor = (await fetchJson(`/payments?from=${encodeURIComponent(invoice.debtor)}`)) as Array<
+      { from: string; amount: string; muxedId: string | null; eventId: string }
+    >;
+    const seen = new Set<string>();
+    const payments: PaymentFact[] = [];
+    for (const p of [...toInvoice, ...fromDebtor] as Array<{ from: string; amount: string; muxedId: string | null; eventId?: string }>) {
+      if (p.eventId) {
+        if (seen.has(p.eventId)) continue;
+        seen.add(p.eventId);
+      }
+      payments.push({ from: p.from, amount: BigInt(p.amount), toMuxedId: p.muxedId === null ? null : BigInt(p.muxedId) });
+    }
+    const a = assessHistory({
+      invoiceId: i.invoiceId, amount: BigInt(invoice.amount), debtor: invoice.debtor,
+      principal: i.principal, fee: i.fee, payments, invoice: (id) => byId.get(id),
+    });
+    return [a.ok, `${a.detail} (full history from ledger ${health.startLedger})`];
   });
 
   return checks;

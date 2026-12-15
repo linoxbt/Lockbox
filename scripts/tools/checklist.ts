@@ -1,5 +1,5 @@
 // The financier's pre-advance checklist from the command line.
-//   node scripts/tools/checklist.ts --id 1 --principal 80000000 --fee 2000000 [--indexer http://localhost:8787]
+//   node scripts/tools/checklist.ts --id 1 --principal 80000000 --fee 2000000 --seq 3 [--indexer http://localhost:8787]
 // Reads .env. Exits 0 only if every check passes.
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -9,12 +9,13 @@ import { preAdvanceChecklist } from "@lockbox/core";
 process.loadEnvFile(resolve(import.meta.dirname, "../../.env"));
 const { values: a } = parseArgs({
   options: {
-    id: { type: "string" }, principal: { type: "string" }, fee: { type: "string" },
+    id: { type: "string" }, principal: { type: "string" }, fee: { type: "string" }, seq: { type: "string" },
     indexer: { type: "string", default: process.env.INDEXER_URL ?? "http://localhost:8787" },
   },
 });
-if (!a.id || !a.principal || !a.fee) {
-  console.error("usage: checklist.ts --id <n> --principal <stroops> --fee <stroops>");
+const digits = (v: string | undefined) => v !== undefined && /^\d{1,39}$/.test(v);
+if (![a.id, a.principal, a.fee, a.seq].every(digits)) {
+  console.error("usage: checklist.ts --id <n> --principal <stroops> --fee <stroops> --seq <request seq>");
   process.exit(2);
 }
 const env = (k: string) => process.env[k] ?? (() => { throw new Error(`${k} missing from .env`); })();
@@ -25,9 +26,10 @@ const checks = await preAdvanceChecklist({
   usdcSac: env("USDC_SAC"),
   lockbox: env("LOCKBOX_ID"),
   financier: env("FINANCIER"),
-  invoiceId: BigInt(a.id),
-  principal: BigInt(a.principal),
-  fee: BigInt(a.fee),
+  invoiceId: BigInt(a.id!),
+  principal: BigInt(a.principal!),
+  fee: BigInt(a.fee!),
+  seq: BigInt(a.seq!),
   indexerUrl: a.indexer!,
   fromLedger: Number(env("DEPLOY_LEDGER")),
 });

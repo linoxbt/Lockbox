@@ -1,7 +1,14 @@
 export { toW, fromW, isW, U64_MAX, type MuxedContract } from "./muxed.ts";
-export { decodeSacTransfer, type SacTransfer } from "./events.ts";
+export { decodeSacTransfer, decodeSacSupplyChange, type SacTransfer, type SacSupplyChange } from "./events.ts";
 export { TESTNET, toStroops, fromStroops } from "./config.ts";
 export { decodeLockboxEvent, LOCKBOX_EVENTS, type LockboxEvent, type LockboxEventName } from "./lockbox-events.ts";
-export { view, invoke, submit, prepareCall, submitXdr, ContractError, contractErrorCode, type Sent } from "./rpc.ts";
-export { LOCKBOX_ERRORS, FACTORY_ERRORS, errorName } from "./errors.ts";
-export { preAdvanceChecklist, rpcInflows, cursorLedger, suspiciousFromDebtor, errorText, type Check, type ChecklistInput } from "./checklist.ts";
+export {
+  view, invoke, submit, prepareCall, submitXdr, checkAuthEntries, ContractError, contractErrorCode,
+  TxExpiredError, TxPendingError, TxFailedError, type Sent, type ExpectedCall,
+} from "./rpc.ts";
+export { LOCKBOX_ERRORS, FACTORY_ERRORS, SAC_ERRORS, errorName } from "./errors.ts";
+export {
+  preAdvanceChecklist, assessHistory, indexerCoverageProblem, rpcInflows, getEventsAdaptive, cursorLedger, errorText,
+  CHECK_LABELS, INVOICE_STATUS,
+  type Check, type ChecklistInput, type PaymentFact, type OtherInvoice, type HistoryAssessment, type IndexerHealth,
+} from "./checklist.ts";

@@ -56,14 +56,17 @@ CREATE TABLE IF NOT EXISTS invoices (
   PRIMARY KEY (lockbox, id)
 );
 
--- sweep() calls the keeper submitted.
+-- sweep() calls the keeper submitted. status: 'confirmed' or 'pending'
+-- (sent, outcome not seen yet; resolved from the swept events by tx hash).
 CREATE TABLE IF NOT EXISTS keeper_runs (
   tx_hash TEXT PRIMARY KEY,
   lockbox TEXT NOT NULL,
   ledger  INTEGER NOT NULL,
   paid    TEXT NOT NULL,
-  at      TEXT NOT NULL
+  at      TEXT NOT NULL,
+  status  TEXT NOT NULL DEFAULT 'confirmed'
 );
+CREATE INDEX IF NOT EXISTS lockbox_events_by_tx ON lockbox_events (tx_hash);
 `;
 
 export interface TransferRow extends Inflow {
@@ -90,10 +93,21 @@ export class Store {
   constructor(path: string, lockbox: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    // The API and the poller share this connection, but a backup or a second
+    // reader can briefly hold the file: wait instead of failing.
+    this.db.exec("PRAGMA busy_timeout = 5000;");
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec(SCHEMA);
+    // Databases created before keeper_runs.status existed.
+    const cols = this.db.prepare("PRAGMA table_info(keeper_runs)").all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === "status")) {
+      this.db.exec("ALTER TABLE keeper_runs ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'");
+    }
     this.lockbox = lockbox;
   }
+
+  /** Bumped on every write; the API caches derived views per version. */
+  version = 0;
 
   getMeta(key: string): string | null {
     const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
@@ -128,6 +142,7 @@ export class Store {
       t.eventId, this.lockbox, t.ledger, t.closedAt, t.txHash, t.direction, t.from, t.to,
       t.muxedId === null ? null : t.muxedId.toString(), t.memo, t.amount.toString(),
     );
+    if (r.changes > 0) this.version++;
     return r.changes > 0;
   }
 
@@ -137,6 +152,7 @@ export class Store {
       `INSERT OR IGNORE INTO lockbox_events (event_id, lockbox, ledger, closed_at, tx_hash, name, invoice_id, data)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(e.eventId, this.lockbox, e.ledger, e.closedAt, e.txHash, e.name, e.invoiceId?.toString() ?? null, jsonBig(e.data));
+    if (r.changes > 0) this.version++;
     if (r.changes === 0 || e.invoiceId === null) return r.changes > 0;
 
     const id = e.invoiceId.toString();
@@ -166,6 +182,21 @@ export class Store {
          amount = excluded.amount, due = excluded.due, debtor = excluded.debtor,
          acknowledged = excluded.acknowledged, status = excluded.status, source = excluded.source`,
     ).run(this.lockbox, inv.id.toString(), inv.amount.toString(), inv.due, inv.debtor, inv.acknowledged ? 1 : 0, inv.status, source);
+    this.version++;
+  }
+
+  hasInvoice(id: bigint): boolean {
+    return this.db.prepare("SELECT 1 FROM invoices WHERE lockbox = ? AND id = ?").get(this.lockbox, id.toString()) !== undefined;
+  }
+
+  /** Ids seen in payments or lockbox events with no invoice row yet. */
+  idsWithoutInvoice(): bigint[] {
+    const rows = this.db.prepare(
+      `SELECT muxed_id AS id FROM transfers WHERE lockbox = ? AND direction = 'in' AND muxed_id IS NOT NULL
+       UNION SELECT invoice_id AS id FROM lockbox_events WHERE lockbox = ? AND invoice_id IS NOT NULL
+       EXCEPT SELECT id FROM invoices WHERE lockbox = ?`,
+    ).all(this.lockbox, this.lockbox, this.lockbox) as Array<{ id: string }>;
+    return rows.map((r) => BigInt(r.id));
   }
 
   invoices(): InvoiceRow[] {
@@ -178,11 +209,19 @@ export class Store {
     }));
   }
 
-  transfers(direction: "in" | "out", filter: { from?: string } = {}): TransferRow[] {
-    const rows = this.db.prepare(
-      `SELECT * FROM transfers WHERE lockbox = ? AND direction = ? ${filter.from ? "AND from_addr = ?" : ""}
-       ORDER BY ledger, event_id`,
-    ).all(...([this.lockbox, direction, ...(filter.from ? [filter.from] : [])] as string[])) as Array<Record<string, string | number | null>>;
+  /** Newest last. `limit`/`offset` page from the newest end when `newestFirst`. */
+  transfers(
+    direction: "in" | "out",
+    f: { from?: string; muxedId?: bigint; limit?: number; offset?: number; newestFirst?: boolean } = {},
+  ): TransferRow[] {
+    const where = ["lockbox = ?", "direction = ?"];
+    const args: Array<string | number> = [this.lockbox, direction];
+    if (f.from) { where.push("from_addr = ?"); args.push(f.from); }
+    if (f.muxedId !== undefined) { where.push("muxed_id = ?"); args.push(f.muxedId.toString()); }
+    const order = f.newestFirst ? "ORDER BY ledger DESC, event_id DESC" : "ORDER BY ledger, event_id";
+    const page = f.limit !== undefined ? ` LIMIT ${Math.trunc(f.limit)} OFFSET ${Math.trunc(f.offset ?? 0)}` : "";
+    const rows = this.db.prepare(`SELECT * FROM transfers WHERE ${where.join(" AND ")} ${order}${page}`)
+      .all(...args) as Array<Record<string, string | number | null>>;
     return rows.map((r) => ({
       eventId: String(r.event_id), ledger: Number(r.ledger), closedAt: String(r.closed_at), txHash: String(r.tx_hash),
       direction: r.direction as "in" | "out", from: String(r.from_addr), to: String(r.to_addr),
@@ -191,10 +230,11 @@ export class Store {
     }));
   }
 
-  events(invoiceId?: bigint): Array<EventRow> {
+  events(invoiceId?: bigint, f: { limit?: number; offset?: number; newestFirst?: boolean } = {}): Array<EventRow> {
+    const order = f.newestFirst ? "ORDER BY ledger DESC, event_id DESC" : "ORDER BY ledger, event_id";
+    const page = f.limit !== undefined ? ` LIMIT ${Math.trunc(f.limit)} OFFSET ${Math.trunc(f.offset ?? 0)}` : "";
     const rows = this.db.prepare(
-      `SELECT * FROM lockbox_events WHERE lockbox = ? ${invoiceId !== undefined ? "AND invoice_id = ?" : ""}
-       ORDER BY ledger, event_id`,
+      `SELECT * FROM lockbox_events WHERE lockbox = ? ${invoiceId !== undefined ? "AND invoice_id = ?" : ""} ${order}${page}`,
     ).all(...([this.lockbox, ...(invoiceId !== undefined ? [invoiceId.toString()] : [])] as string[])) as Array<Record<string, string | number | null>>;
     return rows.map((r) => ({
       eventId: String(r.event_id), ledger: Number(r.ledger), closedAt: String(r.closed_at), txHash: String(r.tx_hash),
@@ -203,14 +243,42 @@ export class Store {
     }));
   }
 
-  addKeeperRun(hash: string, ledger: number, paid: bigint): void {
-    this.db.prepare("INSERT OR IGNORE INTO keeper_runs (tx_hash, lockbox, ledger, paid, at) VALUES (?, ?, ?, ?, ?)")
-      .run(hash, this.lockbox, ledger, paid.toString(), new Date().toISOString());
+  counts(): { transfersIn: number; transfersOut: number; events: number } {
+    const n = (sql: string) => (this.db.prepare(sql).get(this.lockbox) as { n: number }).n;
+    return {
+      transfersIn: n("SELECT COUNT(*) AS n FROM transfers WHERE lockbox = ? AND direction = 'in'"),
+      transfersOut: n("SELECT COUNT(*) AS n FROM transfers WHERE lockbox = ? AND direction = 'out'"),
+      events: n("SELECT COUNT(*) AS n FROM lockbox_events WHERE lockbox = ?"),
+    };
   }
 
-  keeperRuns(): Array<{ txHash: string; ledger: number; paid: string; at: string }> {
-    return this.db.prepare("SELECT tx_hash AS txHash, ledger, paid, at FROM keeper_runs WHERE lockbox = ? ORDER BY ledger")
-      .all(this.lockbox) as Array<{ txHash: string; ledger: number; paid: string; at: string }>;
+  addKeeperRun(hash: string, ledger: number, paid: bigint, status: "confirmed" | "pending" = "confirmed"): void {
+    this.db.prepare(
+      `INSERT INTO keeper_runs (tx_hash, lockbox, ledger, paid, at, status) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(tx_hash) DO UPDATE SET ledger = excluded.ledger, paid = excluded.paid, status = excluded.status`,
+    ).run(hash, this.lockbox, ledger, paid.toString(), new Date().toISOString(), status);
+    this.version++;
+  }
+
+  /**
+   * The keeper's sweeps. A run sent but not confirmed in time is 'pending'
+   * until its swept event is indexed, which settles it (D-035).
+   */
+  keeperRuns(): Array<{ txHash: string; ledger: number; paid: string; at: string; status: string }> {
+    this.db.prepare(
+      `UPDATE keeper_runs SET status = 'confirmed',
+         ledger = (SELECT e.ledger FROM lockbox_events e WHERE e.tx_hash = keeper_runs.tx_hash AND e.name = 'swept' LIMIT 1),
+         paid = (SELECT json_extract(e.data, '$.paid') FROM lockbox_events e WHERE e.tx_hash = keeper_runs.tx_hash AND e.name = 'swept' LIMIT 1)
+       WHERE lockbox = ? AND status = 'pending'
+         AND EXISTS (SELECT 1 FROM lockbox_events e WHERE e.tx_hash = keeper_runs.tx_hash AND e.name = 'swept')`,
+    ).run(this.lockbox);
+    return this.db.prepare("SELECT tx_hash AS txHash, ledger, paid, at, status FROM keeper_runs WHERE lockbox = ? ORDER BY at")
+      .all(this.lockbox) as Array<{ txHash: string; ledger: number; paid: string; at: string; status: string }>;
+  }
+
+  /** A consistent copy of the database at `path` (for off-box backups). */
+  snapshot(path: string): void {
+    this.db.prepare("VACUUM INTO ?").run(path);
   }
 
   close(): void {

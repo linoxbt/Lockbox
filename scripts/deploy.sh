@@ -44,15 +44,25 @@ info "USDC SAC  $USDC_SAC"
 
 # ---------------------------------------------------------------- contracts
 say "Build"
-stellar contract build >/dev/null 2>&1 || die "contract build failed (run: stellar contract build)"
+mkdir -p .local
+if ! stellar contract build >.local/build.log 2>&1; then
+  tail -40 .local/build.log >&2
+  die "contract build failed (full log: .local/build.log)"
+fi
 LOCAL_HASH="$(sha256sum "$WASM_DIR/lockbox.wasm" | cut -d' ' -f1)"
 FACTORY_WASM_HASH="$(sha256sum "$WASM_DIR/lockbox_factory.wasm" | cut -d' ' -f1)"
 info "lockbox wasm $LOCAL_HASH"
 info "factory wasm $FACTORY_WASM_HASH"
 
 if [ "$FRESH" = 0 ] && [ -f .env ] && grep -q '^LOCKBOX_ID=C' .env; then
-  set -a; . ./.env; set +a
-  if [ "$(view --id "$FACTORY_ID" --source keeper -- lockbox_of --business "$BUSINESS")" = "$LOCKBOX_ID" ]; then
+  ENV_BUSINESS="$(grep '^BUSINESS=' .env | cut -d= -f2)"
+  [ "$ENV_BUSINESS" = "$BUSINESS" ] ||
+    die ".env was written for business $ENV_BUSINESS but .local/stellar holds $BUSINESS: restore the matching identities or run with --fresh"
+  set -a; . <(grep -v '^KEEPER_SECRET=' .env); set +a
+  # An RPC error must not look like "no lockbox" and trigger a redeploy.
+  OWNER_LOCKBOX="$(view --id "$FACTORY_ID" --source keeper -- lockbox_of --business "$BUSINESS")" ||
+    die "could not read the factory $FACTORY_ID (RPC error above); not redeploying. Retry, or run with --fresh"
+  if [ "$OWNER_LOCKBOX" = "$LOCKBOX_ID" ]; then
     say "Existing deployment kept (scripts/deploy.sh --fresh to redeploy)"
     info "factory $FACTORY_ID"; info "lockbox $LOCKBOX_ID"
     DEPLOYED_FACTORY_HASH="${FACTORY_WASM_HASH_DEPLOYED:-unknown}"
@@ -65,17 +75,34 @@ if [ "$FRESH" = 0 ] && [ -f .env ] && grep -q '^LOCKBOX_ID=C' .env; then
 fi
 
 say "Deploy"
-DEPLOY_LEDGER="$(latest_ledger)"
-tx contract upload --source business --wasm "$WASM_DIR/lockbox.wasm"
-LOCKBOX_WASM_HASH="$(tail -1 <<<"$TX_OUT")"; UPLOAD_TX="$LAST_TX"   # empty when the same wasm was already on the network
-[ "$LOCKBOX_WASM_HASH" = "$LOCAL_HASH" ] || die "uploaded hash $LOCKBOX_WASM_HASH != local $LOCAL_HASH"
-info "lockbox wasm uploaded   tx ${UPLOAD_TX:-none (already on the network)}"
-if [ -n "$UPLOAD_TX" ]; then UPLOAD_ROW="[\`$UPLOAD_TX\`](https://stellar.expert/explorer/testnet/tx/$UPLOAD_TX)"; else UPLOAD_ROW="already on the network"; fi
+# A run that deployed the factory but failed before the lockbox resumes from
+# here instead of deploying a second factory.
+PARTIAL=.local/deploy.partial
+if [ "$FRESH" = 0 ] && [ -f "$PARTIAL" ]; then
+  . "$PARTIAL"
+  DEPLOYED_HASH="$(view --id "$FACTORY_ID" --source keeper -- lockbox_wasm_hash)" || die "could not read the partial deploy's factory"
+  if [ "$DEPLOYED_HASH" = "$LOCAL_HASH" ]; then
+    info "resuming: factory $FACTORY_ID was deployed by an earlier run"
+  else
+    info "the earlier run's factory runs other code; starting over"; rm -f "$PARTIAL"
+  fi
+fi
+[ "$FRESH" = 1 ] && rm -f "$PARTIAL"
+if [ ! -f "$PARTIAL" ]; then
+  DEPLOY_LEDGER="$(latest_ledger)"
+  tx contract upload --source business --wasm "$WASM_DIR/lockbox.wasm"
+  LOCKBOX_WASM_HASH="$(tail -1 <<<"$TX_OUT")"; UPLOAD_TX="$LAST_TX"   # empty when the same wasm was already on the network
+  [ "$LOCKBOX_WASM_HASH" = "$LOCAL_HASH" ] || die "uploaded hash $LOCKBOX_WASM_HASH != local $LOCAL_HASH"
+  info "lockbox wasm uploaded   tx ${UPLOAD_TX:-none (already on the network)}"
+  if [ -n "$UPLOAD_TX" ]; then UPLOAD_ROW="[\`$UPLOAD_TX\`](https://stellar.expert/explorer/testnet/tx/$UPLOAD_TX)"; else UPLOAD_ROW="already on the network"; fi
 
-tx contract deploy --source business --wasm "$WASM_DIR/lockbox_factory.wasm" \
-  -- --lockbox_wasm_hash "$LOCKBOX_WASM_HASH" --usdc "$USDC_SAC"
-FACTORY_ID="$(tail -1 <<<"$TX_OUT")"; FACTORY_TX="$LAST_TX"
-info "factory  $FACTORY_ID   tx $FACTORY_TX"
+  tx contract deploy --source business --wasm "$WASM_DIR/lockbox_factory.wasm" \
+    -- --lockbox_wasm_hash "$LOCKBOX_WASM_HASH" --usdc "$USDC_SAC"
+  FACTORY_ID="$(tail -1 <<<"$TX_OUT")"; FACTORY_TX="$LAST_TX"
+  info "factory  $FACTORY_ID   tx $FACTORY_TX"
+  printf 'DEPLOY_LEDGER=%q\nLOCKBOX_WASM_HASH=%q\nUPLOAD_ROW=%q\nFACTORY_ID=%q\nFACTORY_TX=%q\n' \
+    "$DEPLOY_LEDGER" "$LOCKBOX_WASM_HASH" "$UPLOAD_ROW" "$FACTORY_ID" "$FACTORY_TX" > "$PARTIAL"
+fi
 
 # The business signs its own deploy (factory.deploy requires its auth).
 tx contract invoke --id "$FACTORY_ID" --source business \
@@ -90,6 +117,7 @@ say "Verify"
 [ "$(view --id "$LOCKBOX_ID" --source keeper -- business)" = "$BUSINESS" ] || die "lockbox business() mismatch"
 [ "$(view --id "$LOCKBOX_ID" --source keeper -- max_advance_bps)" = "$MAX_ADVANCE_BPS" ] || die "max_advance_bps mismatch"
 info "is_lockbox, usdc(), business(), max_advance_bps() all match"
+rm -f "$PARTIAL"
 
 # ---------------------------------------------------------------- outputs
 umask 077
@@ -141,6 +169,7 @@ Secrets are never written here; they stay in \`.local/stellar\` and \`.env\` (bo
 | Financier | \`$FINANCIER\` |
 | Client (payer) | \`$CLIENT\` |
 | Keeper (pays sweep fees, XLM only) | \`$KEEPER\` |
+$(if st keys address keeper-hosted >/dev/null 2>&1; then echo "| Hosted keeper (Render, XLM only) | \`$(st keys address keeper-hosted)\` |"; fi)
 
 ## Deploy transactions
 

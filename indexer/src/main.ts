@@ -9,11 +9,11 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { Keypair, nativeToScVal, rpc } from "@stellar/stellar-sdk";
-import { ContractError, fromStroops, view } from "@lockbox/core";
+import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
+import { ContractError, cursorLedger, fromStroops, TESTNET, view } from "@lockbox/core";
 import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
-import { Keeper } from "./keeper.ts";
+import { Keeper, rpcKeeperChain } from "./keeper.ts";
 import { startApi } from "./api.ts";
 import { reconcile } from "./status.ts";
 
@@ -24,7 +24,7 @@ const { values: opt } = parseArgs({
     "no-keeper": { type: "boolean", default: false },
     "no-api": { type: "boolean", default: false },
     db: { type: "string" }, // default: .local/indexer-<LOCKBOX_ID>.sqlite
-    port: { type: "string", default: process.env.INDEXER_PORT ?? "8787" },
+    port: { type: "string", default: process.env.PORT ?? process.env.INDEXER_PORT ?? "8787" },
     interval: { type: "string", default: "5000" },
   },
 });
@@ -35,16 +35,30 @@ const need = (k: string) => {
   if (!v) throw new Error(`${k} missing: run scripts/deploy.sh first (it writes .env)`);
   return v;
 };
+const int = (name: string, raw: string, min: number, max: number) => {
+  if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max) throw new Error(`${name} must be an integer in ${min}..${max}, got ${raw}`);
+  return Number(raw);
+};
+const contractId = (k: string) => {
+  const v = need(k);
+  if (!StrKey.isValidContract(v)) throw new Error(`${k} is not a contract id: ${v}`);
+  return v;
+};
 const cfg = {
   rpcUrl: need("RPC_URL"),
   passphrase: need("NETWORK_PASSPHRASE"),
-  usdcSac: need("USDC_SAC"),
-  lockbox: need("LOCKBOX_ID"),
-  deployLedger: Number(need("DEPLOY_LEDGER")),
+  usdcSac: contractId("USDC_SAC"),
+  lockbox: contractId("LOCKBOX_ID"),
+  deployLedger: int("DEPLOY_LEDGER", need("DEPLOY_LEDGER"), 1, 2 ** 32 - 1),
 };
+// Testnet only, always (AGENTS.md).
+if (cfg.passphrase !== TESTNET.passphrase) throw new Error("NETWORK_PASSPHRASE is not testnet's: refusing to run");
+if (!/^https:\/\//.test(cfg.rpcUrl) || /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Error(`RPC_URL must be a testnet https URL: ${cfg.rpcUrl}`);
+const port = int("--port", opt.port!, 1, 65535);
+const interval = int("--interval", opt.interval!, 500, 600_000);
 
 const server = new rpc.Server(cfg.rpcUrl);
-const dbPath = opt.db ?? resolve(ROOT, `.local/indexer-${cfg.lockbox}.sqlite`);
+const dbPath = opt.db ?? process.env.INDEXER_DB ?? resolve(ROOT, `.local/indexer-${cfg.lockbox}.sqlite`);
 const store = new Store(dbPath, cfg.lockbox);
 // A new deployment starts a new history: never mix two lockboxes' cursors.
 if (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox) {
@@ -53,18 +67,28 @@ if (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox) {
 store.setMeta("lockbox", cfg.lockbox);
 
 const ingestor = new Ingestor(server, store, cfg);
-const keeper = opt["no-keeper"] ? null : new Keeper(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox);
+const keeper = opt["no-keeper"]
+  ? null
+  : new Keeper(rpcKeeperChain(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox), {
+    minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(int("KEEPER_MIN_SWEEP", process.env.KEEPER_MIN_SWEEP, 0, 2 ** 53 - 1)) : undefined,
+  });
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
+/** Below this the keeper can't pay many more fees: shown on /health and logged. */
+const KEEPER_LOW_XLM = 50_000_000n; // 5 XLM
 
-/** Payments to ids we have no creation event for: ask the contract (history gap) before calling them unknown. */
+/**
+ * Ids seen in payments or lockbox events with no invoice row: either created
+ * before the indexed history (load them from the contract) or never issued
+ * (remember that, and look again only when something new mentions them).
+ */
 async function resolveMissingInvoices(): Promise<void> {
-  const known = new Set(store.invoices().map((i) => i.id));
-  const ids = new Set(store.transfers("in").map((t) => t.muxedId).filter((id): id is bigint => id !== null && !known.has(id)));
-  for (const id of ids) {
-    const checked = store.getMeta(`checked:${id}`);
-    if (checked) continue;
+  for (const id of store.idsWithoutInvoice()) {
+    const marker = `checked:${id}`;
+    const seen = store.getMeta(marker);
+    const mentions = String(store.transfers("in", { muxedId: id }).length + store.events(id).length);
+    if (seen === mentions) continue;
     try {
       const inv = await view<Record<string, unknown>>(server, cfg.passphrase, cfg.lockbox, "get_invoice", [
         nativeToScVal(id, { type: "u64" }),
@@ -76,32 +100,93 @@ async function resolveMissingInvoices(): Promise<void> {
       log(`invoice ${id}: created before indexed history, loaded from the contract`);
     } catch (e) {
       if (!(e instanceof ContractError && e.code === 1)) throw e; // 1 = NotFound: really unknown
-      store.setMeta(`checked:${id}`, "not_found");
+      store.setMeta(marker, mentions);
     }
   }
 }
 
-let lastPoll = { at: "", latestLedger: 0 };
+const state = {
+  ready: false,
+  lastPoll: { at: "", latestLedger: 0 },
+  lastSuccessMs: 0,
+  lastError: null as string | null,
+  keeperXlm: null as string | null,
+  keeperCheckedMs: 0,
+  keeperLastActivity: -1,
+};
+
+async function runKeeper(): Promise<void> {
+  if (!keeper) return;
+  // Only simulate when something changed, or once a minute as a backstop.
+  const activity = store.version;
+  if (activity === state.keeperLastActivity && Date.now() - state.keeperCheckedMs < 60_000) return;
+  state.keeperLastActivity = activity;
+  state.keeperCheckedMs = Date.now();
+  const out = await keeper.run();
+  if (out.kind === "swept") {
+    store.addKeeperRun(out.hash, out.ledger, out.paid);
+    log(`keeper: sweep() paid ${fromStroops(out.paid)} USDC to the financier, tx ${out.hash}`);
+    await ingestor.poll(); // pick up the sweep's own events now
+  } else if (out.kind === "pending") {
+    store.addKeeperRun(out.hash, 0, out.paid, "pending");
+    log(`keeper: sweep() sent but not confirmed yet, tx ${out.hash}`);
+  } else if (out.wouldPay > 0n) {
+    log(`keeper: not sweeping ${fromStroops(out.wouldPay)} USDC: ${out.reason}`);
+  }
+  try {
+    const xlm = await keeper.xlmBalance();
+    state.keeperXlm = fromStroops(xlm);
+    if (xlm < KEEPER_LOW_XLM) log(`keeper: low balance, ${fromStroops(xlm)} XLM left for fees`);
+  } catch {
+    // balance is informational only
+  }
+}
+
 async function tick(): Promise<void> {
   const r = await ingestor.poll();
-  lastPoll = { at: new Date().toISOString(), latestLedger: r.latestLedger };
+  state.lastPoll = { at: new Date().toISOString(), latestLedger: r.latestLedger };
   if (r.inflows || r.outflows || r.events) {
     log(`ledger ${r.latestLedger}: +${r.inflows} inflows, +${r.outflows} outflows, +${r.events} lockbox events`);
   }
-  if (r.inflows) await resolveMissingInvoices();
-  if (keeper) {
-    const s = await keeper.run();
-    if (s) {
-      store.addKeeperRun(s.hash, s.ledger, s.paid);
-      log(`keeper: sweep() paid ${fromStroops(s.paid)} USDC to the financier, tx ${s.hash}`);
-      await ingestor.poll(); // pick up the sweep's own events now
-    }
-  }
+  await runKeeper();
+  // Every tick, after the keeper's own events are in.
+  await resolveMissingInvoices();
+  state.ready = true;
+  state.lastSuccessMs = Date.now();
+  state.lastError = null;
+}
+
+/** Caught up, and the last successful poll is recent. */
+function isReady(): boolean {
+  return state.ready && Date.now() - state.lastSuccessMs < 3 * interval + 30_000;
+}
+
+function health(): Record<string, unknown> {
+  const cursor = store.getMeta("cursor");
+  const cursorAt = cursor ? cursorLedger(cursor) : 0;
+  const rpcLatest = Number(store.getMeta("latest_ledger") ?? 0);
+  return {
+    lockbox: cfg.lockbox,
+    usdcSac: cfg.usdcSac,
+    ready: isReady(),
+    startLedger: Number(store.getMeta("start_ledger") ?? cfg.deployLedger),
+    // Where the event cursor really is, not RPC's latest ledger (audit S2).
+    cursorLedger: cursorAt,
+    rpcLatestLedger: rpcLatest,
+    lagLedgers: rpcLatest && cursorAt ? Math.max(0, rpcLatest - cursorAt) : null,
+    lastEventLedger: Number(store.getMeta("last_event_ledger") ?? 0),
+    historyGap: store.getMeta("history_gap"),
+    keeper: keeper ? "on" : "off",
+    keeperXlm: state.keeperXlm,
+    keeperLowBalance: state.keeperXlm !== null && Number(state.keeperXlm) < Number(KEEPER_LOW_XLM) / 1e7,
+    lastPoll: state.lastPoll,
+    lastError: state.lastError,
+  };
 }
 
 function summary(): void {
   const r = reconcile(store.invoices(), store.transfers("in"));
-  console.log(`\nlockbox ${cfg.lockbox}  cursor ledger ${store.getMeta("latest_ledger")}`);
+  console.log(`\nlockbox ${cfg.lockbox}  cursor ledger ${cursorLedger(store.getMeta("cursor") ?? "")}`);
   if (store.getMeta("history_gap")) console.log(`history gap: ${store.getMeta("history_gap")}`);
   for (const i of r.invoices) {
     console.log(
@@ -111,7 +196,7 @@ function summary(): void {
   }
   if (r.unknownId.length) console.log(`  unknown id: ${r.unknownId.map((p) => `#${p.muxedId} ${fromStroops(p.amount)}`).join(", ")}`);
   if (r.unattributed.length) console.log(`  unattributed: ${r.unattributed.map((p) => fromStroops(p.amount)).join(", ")} USDC`);
-  for (const k of store.keeperRuns()) console.log(`  keeper sweep ${fromStroops(BigInt(k.paid))} USDC  tx ${k.txHash}`);
+  for (const k of store.keeperRuns()) console.log(`  keeper sweep ${fromStroops(BigInt(k.paid))} USDC  tx ${k.txHash}  ${k.status}`);
 }
 
 if (opt.once) {
@@ -120,26 +205,20 @@ if (opt.once) {
   store.close();
 } else {
   if (!opt["no-api"]) {
-    startApi(store, Number(opt.port), () => ({
-      lockbox: cfg.lockbox,
-      usdcSac: cfg.usdcSac,
-      startLedger: Number(store.getMeta("start_ledger") ?? cfg.deployLedger),
-      cursorLedger: Number(store.getMeta("latest_ledger") ?? 0),
-      lastEventLedger: Number(store.getMeta("last_event_ledger") ?? 0),
-      historyGap: store.getMeta("history_gap"),
-      keeper: keeper ? "on" : "off",
-      lastPoll,
-    }));
-    log(`API on http://localhost:${opt.port}`);
+    startApi(store, port, { health, ready: isReady, log });
+    log(`API on http://localhost:${port}`);
   }
   log(`indexing ${cfg.lockbox} from ledger ${cfg.deployLedger}${keeper ? ", keeper on" : ""}`);
-  const interval = Number(opt.interval);
+  let backoff = interval;
   for (;;) {
     try {
       await tick();
+      backoff = interval;
     } catch (e) {
-      log("poll failed, retrying:", e instanceof Error ? e.message : e);
+      state.lastError = e instanceof Error ? e.message : String(e);
+      log("poll failed, retrying:", state.lastError);
+      backoff = Math.min(backoff * 2, 60_000);
     }
-    await new Promise((r) => setTimeout(r, interval));
+    await new Promise((r) => setTimeout(r, backoff));
   }
 }

@@ -1,15 +1,19 @@
 // Reads events from RPC getEvents into the store.
 //
-// Three filters per request:
+// Five filters per request (RPC's maximum):
 //   1. USDC SAC `transfer` with the lockbox as `to`   (inflows: payments)
 //   2. USDC SAC `transfer` with the lockbox as `from` (outflows: sweeps, withdrawals)
-//   3. every event the lockbox contract emits
+//   3. USDC SAC `mint` to the lockbox                 (inflow from the issuer)
+//   4. USDC SAC `clawback` from the lockbox           (outflow to the issuer)
+//   5. every event the lockbox contract emits
+// Every event's contract id is checked again here: the RPC filter is not
+// trusted to be the only guard.
 // The first run starts at DEPLOY_LEDGER; after that the RPC cursor is stored
 // in SQLite in the same transaction as the events it covers, so a crash can
 // re-read a page but never skip one (inserts are idempotent by event id).
 
 import { Address, rpc, xdr } from "@stellar/stellar-sdk";
-import { cursorLedger, decodeLockboxEvent, decodeSacTransfer, errorText } from "@lockbox/core";
+import { cursorLedger, decodeLockboxEvent, decodeSacSupplyChange, decodeSacTransfer, errorText } from "@lockbox/core";
 import type { Store } from "./db.ts";
 import { STATUS_AFTER } from "./status.ts";
 
@@ -44,6 +48,8 @@ export class Ingestor {
     this.#filters = [
       { type: "contract", contractIds: [cfg.usdcSac], topics: [[sym("transfer"), "*", lockbox, "*"]] },
       { type: "contract", contractIds: [cfg.usdcSac], topics: [[sym("transfer"), lockbox, "*", "*"]] },
+      { type: "contract", contractIds: [cfg.usdcSac], topics: [[sym("mint"), lockbox, "*"]] },
+      { type: "contract", contractIds: [cfg.usdcSac], topics: [[sym("clawback"), lockbox, "*"]] },
       { type: "contract", contractIds: [cfg.lockbox] },
     ];
   }
@@ -85,10 +91,12 @@ export class Ingestor {
       try {
         return await this.#server.getEvents({ filters: this.#filters, cursor, limit });
       } catch (e) {
-        // The cursor fell out of RPC retention (indexer down for > ~7 days).
-        if (!/range|retention|cursor/i.test(errorText(e))) throw e;
+        // Only a cursor that really fell out of RPC retention (indexer down
+        // for more than ~7 days) restarts the scan, and that is recorded as a
+        // gap. Any other error (timeouts, -32001) propagates and is retried.
         const { oldestLedger } = await this.#retention();
-        this.#store.setMeta("history_gap", `cursor ${cursor} expired; resumed at ledger ${oldestLedger}`);
+        if (cursorLedger(cursor) >= oldestLedger) throw e;
+        this.#store.setMeta("history_gap", `cursor ${cursor} expired (${errorText(e)}); resumed at ledger ${oldestLedger}`);
         return this.#server.getEvents({ filters: this.#filters, startLedger: oldestLedger, limit });
       }
     }
@@ -122,6 +130,18 @@ export class Ingestor {
         continue;
       }
 
+      if (contract !== this.#cfg.usdcSac) continue;
+      const supply = decodeSacSupplyChange(ev.topic, ev.value);
+      if (supply && supply.account === this.#cfg.lockbox) {
+        const inflow = supply.kind === "mint";
+        const added = this.#store.addTransfer({
+          ...base, direction: inflow ? "in" : "out",
+          from: inflow ? supply.issuer : supply.account, to: inflow ? supply.account : supply.issuer,
+          amount: supply.amount, muxedId: inflow ? supply.toMuxedId : null, memo: supply.kind,
+        });
+        if (added) inflow ? c.inflows++ : c.outflows++;
+        continue;
+      }
       const t = decodeSacTransfer(ev.topic, ev.value);
       if (!t) continue;
       const direction = t.to === this.#cfg.lockbox ? "in" : t.from === this.#cfg.lockbox ? "out" : null;
