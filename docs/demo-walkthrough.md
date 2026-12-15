@@ -1,23 +1,25 @@
-# Demo walkthrough (2026-12-14T08:44:09Z, testnet)
+# Demo walkthrough (2026-12-15T16:24:18Z, testnet)
 
-Lockbox `CA3ZVPR2BN2Y3GIJDJ4F5NDLYSUE266YZH23ZWJ7FZE56WHFEXMR3ORT`, factory `CCAIRW2AKSZ6SCCTTVLV6EXYQVSN4FQGOU2ZSHKCYVAI5JLVBMG77K6O`, USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`.
+Lockbox `CBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFF6RY`, factory `CA5YFURKR2QQKYV7J35JT3VJPGGNFAL6DSCHMOPM5BYBMOG4VJ4MWA5G`, USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`.
 
 | # | Step | Signed by | Tx |
 |---|---|---|---|
-| 1 | `create_invoice(10 USDC)` → id 3 | business | [`8f5b3df6d1d5…`](https://stellar.expert/explorer/testnet/tx/8f5b3df6d1d5f155df26c6f7da28ecd1e8f432c930e470db70e83dc59a5e0b22) |
-| | Invoice 3 payment address | | `WA3ZVPR2BN2Y3GIJDJ4F5NDLYSUE266YZH23ZWJ7FZE56WHFEXMR2AAAAAAAAAAAANPSU` |
-| 2 | `acknowledge(3)` | client | [`636b2901ffa8…`](https://stellar.expert/explorer/testnet/tx/636b2901ffa878ceb9c11c1878f03b4dc8b0b6447347c83687c694163ed48195) |
-| 3 | `request_advance(3, financier, 8, 0.2)` | business | [`018fd27339c9…`](https://stellar.expert/explorer/testnet/tx/018fd27339c9338385ab0d6c5094c2bd31824928145251fdb97d9409a9f5d6f6) |
-| – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending (12) |
+| 1 | `create_invoice(10 USDC)` → id 1 | business | [`4e01d4edd3a8…`](https://stellar.expert/explorer/testnet/tx/4e01d4edd3a846ac0f7b02ac4e5b0243e0962bcef902a44bff2879e17631d860) |
+| | Invoice 1 payment address | | `WBZTW5TNFVCUH7TDJHDLGMBT2QNB3PO7S4WDB7MDE4VQY3DVEBOFEAAAAAAAAAAAAFPAC` |
+| 2 | `acknowledge(1)` | client | [`2106b093b841…`](https://stellar.expert/explorer/testnet/tx/2106b093b841038458c804cd127fface158aefa6f3edd1387d518e3b22ec0cc2) |
+| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`58471f3effa8…`](https://stellar.expert/explorer/testnet/tx/58471f3effa858e3c5fd59d35c313034aefc994c93769684c4709c25984199ae) |
+| – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending |
 | – | Pre-advance checklist | financier | all green |
-| 4 | `advance(3, 8, 0.2)`: 8 USDC financier → business | financier | [`a91a5ce0fdbd…`](https://stellar.expert/explorer/testnet/tx/a91a5ce0fdbd35033a0c30eceb720d4c194702d4dd11e77854e0a1e970902df5) |
-| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 3` | client | [`44375ab4972d…`](https://stellar.expert/explorer/testnet/tx/44375ab4972d4412d788ffb1ce313e2484acd12390fb5fdc0d0863be4cd1b370) |
-| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`3a4990b47517…`](https://stellar.expert/explorer/testnet/tx/3a4990b4751774a180691e00b330e84c5e79b1f778c49febdfce04afb8576927) |
-| 7 | `withdraw(1.8 USDC)` | business | [`02ce66f46b78…`](https://stellar.expert/explorer/testnet/tx/02ce66f46b78daad3d97b267d04c4baac0c3044c54b447023eb36b2a6dd4e9fe) |
-| – | Request an advance on invoice 3 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced (4) |
-| 8 | `create_invoice(5 USDC)` → id 4 | business | [`6f6dcb0e9ac8…`](https://stellar.expert/explorer/testnet/tx/6f6dcb0e9ac85e716c9326318767563fe05c5fa78ccd95d50ca3d01f34773763) |
-| 9 | `acknowledge(4)` | client | [`0f554e4a2a50…`](https://stellar.expert/explorer/testnet/tx/0f554e4a2a505de6255df3e878030391a3a36062f089e261c74f5d205644b073) |
-| 10 | `request_advance(4, financier, 4, 0.1)` | business | [`165d6cdcf7fd…`](https://stellar.expert/explorer/testnet/tx/165d6cdcf7fd04e7066c0a2cb4badc40e170c06cfc52b027805b47f8bfa4e74e) |
-| 11 | `advance(4, 4, 0.1)` | financier | [`00322f3964f4…`](https://stellar.expert/explorer/testnet/tx/00322f3964f445f14a0e121578d986d2efb5358503261acf3b549712c54a6a76) |
-| – | Withdraw while invoice 4 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen (5) |
-| 12 | `repay(4.1)`: business → financier, invoice 4 Settled | business | [`83347deadc9f…`](https://stellar.expert/explorer/testnet/tx/83347deadc9f4d5bbe223fa594dc18b97b0704a41b7b7850077d57a230ab07fd) |
+| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`e7237e74a59d…`](https://stellar.expert/explorer/testnet/tx/e7237e74a59d00130704c1df22d80a09b5f266e71d91836535416645f1b1ee7b) |
+| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`e35da9c097b0…`](https://stellar.expert/explorer/testnet/tx/e35da9c097b0807749c65815a874bef023e3b83c2ad19e1ceae1328d08ca9f7c) |
+| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`313bf3cadb2a…`](https://stellar.expert/explorer/testnet/tx/313bf3cadb2a661a6553524f9417a34722dd2b42470436ea36c6de8ce2899f90) |
+| 7 | `withdraw(1.8 USDC)` | business | [`6e533562d1b6…`](https://stellar.expert/explorer/testnet/tx/6e533562d1b6a636affc8c168af500b7bc8a0f17b4cfa7db8fae7f5e086ed792) |
+| – | Request an advance on invoice 1 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced |
+| 8 | `create_invoice(5 USDC)` → id 2 | business | [`a5e54d6a9371…`](https://stellar.expert/explorer/testnet/tx/a5e54d6a9371f17a916b28fdb4490954df6c78e738818e94dfdb3e457a26f998) |
+| 9 | `acknowledge(2)` | client | [`8a9edcfa8924…`](https://stellar.expert/explorer/testnet/tx/8a9edcfa8924c548f0e56f3fab22dc2839f63ef6e2c8c77ce7873cb219ed929d) |
+| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`5bbebe4c96a8…`](https://stellar.expert/explorer/testnet/tx/5bbebe4c96a853877e9a93d81e966fae80b94413a4b32d95669f536cff363cd4) |
+| – | Advance with the earlier request's number (#1) | – | rejected: `Error(Contract, #10)` RequestMismatch |
+| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`4f68ef06eff5…`](https://stellar.expert/explorer/testnet/tx/4f68ef06eff5d3a2a58e17b2a928aedb85cd0e567820b854efbd8be183e0d7e3) |
+| – | Withdraw while invoice 2 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen |
+| 12 | `repay(4.1)`: business → financier, invoice 2 Settled | business | [`5173b4bbfd80…`](https://stellar.expert/explorer/testnet/tx/5173b4bbfd80f6dd772dafbf704d2bddf928a05e452306017fe2197c9e69d67e) |
+| – | Create an invoice the business owes itself | – | rejected: `Error(Contract, #14)` InvalidDebtor |

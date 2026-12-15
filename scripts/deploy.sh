@@ -16,7 +16,14 @@ set -euo pipefail
 cd "$ROOT"
 
 FRESH=0
-[ "${1:-}" = "--fresh" ] && FRESH=1
+# `pnpm deploy:testnet -- --fresh` passes the "--" through: skip it.
+for arg in "$@"; do
+  case "$arg" in
+    --) ;;
+    --fresh) FRESH=1 ;;
+    *) die "unknown argument: $arg (the only option is --fresh)" ;;
+  esac
+done
 MAX_ADVANCE_BPS="${MAX_ADVANCE_BPS:-8000}"
 # USDC each account is topped up to (stroops). Covers both demo runs twice.
 FUND_FINANCIER="${FUND_FINANCIER:-500000000}"   # 50 USDC

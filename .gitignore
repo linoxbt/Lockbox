@@ -20,3 +20,6 @@ demo-out/
 # Soroban test snapshots: regenerated on every test run
 test_snapshots/
 *.tsbuildinfo
+
+# written by `next dev` on every run
+web/AGENTS.md
