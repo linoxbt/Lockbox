@@ -15,15 +15,22 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#080808", colorScheme: "dark" };
 
-// Marks the page for motion before first paint, so text that will be revealed
-// starts hidden, and never hides it when reduced motion is on.
-const MOTION = `document.documentElement.classList.add(matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "motion")`;
+// Runs while <head> is parsed, before React hydrates:
+// 1. Marks the page for motion before first paint, so text that will be
+//    revealed starts hidden, and never hides it when reduced motion is on.
+// 2. Removes the comment a host injects into <head> (Netlify's free plan adds
+//    one after <meta charset>) and the line breaks around it, which the parser
+//    keeps as text nodes. React would report them as hydration error #418 and
+//    recover by re-rendering the page (D-043). React never renders a comment or
+//    bare text directly in <head>, so nothing of its is removed.
+const BOOT = `document.documentElement.classList.add(matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "motion");
+for (const n of [...document.head.childNodes]) if (n.nodeType === 8 || n.nodeType === 3) n.remove();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: MOTION }} />
+        <script dangerouslySetInnerHTML={{ __html: BOOT }} />
       </head>
       <body>
         <SmoothScroll>

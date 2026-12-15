@@ -226,9 +226,7 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 
 Railway builds both services from `deploy/*.Dockerfile`. The indexer keeps its SQLite history on a persistent
 Railway volume mounted at `/data`, so a restart resumes where it left off instead of re-reading the chain. Netlify
-builds the same web app with its Next.js runtime from [`netlify.toml`](netlify.toml); its free plan injects a
-comment into each page's `<head>`, which React reports as a hydration warning before re-rendering the page, so the
-Railway URL is the primary one. If the indexer's history is ever incomplete, the checklist's indexer check fails
+builds the same web app with its Next.js runtime from [`netlify.toml`](netlify.toml). If the indexer's history is ever incomplete, the checklist's indexer check fails
 rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the move from Render.
 
 ## Getting started

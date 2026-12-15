@@ -938,3 +938,19 @@ A second review, by reviewers given only the code, found these:
   the page now says the payment history is catching up (D-040 unchanged).
 - **Unverified:** signing with a real wallet extension. Loading Freighter
   into the headless test browser was blocked in this environment.
+
+## D-043 Host-injected markup in `<head>` no longer breaks hydration (Dec 15)
+
+- **Problem:** Netlify's free plan injects an HTML comment, wrapped in line
+  breaks, after `<meta charset>` on every page. The parser keeps the comment
+  and the line breaks as nodes in `<head>`, React hydration finds nodes it
+  didn't render, logs error #418 and re-renders the whole page in the browser.
+- **Fix:** the inline script that already runs first in `<head>`
+  (`web/app/layout.tsx`) removes comment and text nodes that are direct
+  children of `<head>` before React hydrates. React never renders either
+  there (titles and scripts keep their text inside their own elements), so
+  nothing React owns is removed. The HUD script Netlify appends after `</html>`
+  was tested separately and is harmless.
+- **Verified:** reproduced locally by injecting Netlify's exact comment into
+  the production build's HTML: #418 before the fix, none after, with and
+  without the HUD script; then on the live Netlify site (below).
