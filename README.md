@@ -227,7 +227,7 @@ they wake. The indexer has no persistent disk and rebuilds its history from the 
 
 - Rust, pinned in `rust-toolchain.toml`, with the `wasm32v1-none` target
 - Stellar CLI 30.0.1
-- Node.js 22.12 or later, and pnpm 10
+- Node.js 22.18 or later (it runs the TypeScript sources directly), and pnpm 10
 
 ### One command
 

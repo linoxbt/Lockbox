@@ -14,7 +14,7 @@ written to `demo-out/walkthrough.md`.
 
 ## Toolchain
 
-Rust from `rust-toolchain.toml` with the `wasm32v1-none` target, Stellar CLI 30.0.1, Node ≥ 22.12 (runs `.ts`
+Rust from `rust-toolchain.toml` with the `wasm32v1-none` target, Stellar CLI 30.0.1, Node ≥ 22.18 (runs `.ts`
 directly: keep TypeScript erasable, no enums or parameter properties), pnpm 10. Playwright 1.63.0 for the browser
 test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a new machine).
 

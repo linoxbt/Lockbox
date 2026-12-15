@@ -1,0 +1,68 @@
+# Lint, build and test everything that runs without testnet. The testnet
+# demo and the browser test need funded accounts and run by hand (AGENTS.md).
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: no secret keys in the tree
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: scan for Stellar secret keys
+        run: |
+          if git grep -nE '\bS[A-Z2-7]{55}\b' -- . ':!pnpm-lock.yaml'; then
+            echo "::error::a Stellar secret key (S...) is committed"; exit 1
+          fi
+
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: cargo fmt --all --check
+      # The factory tests import the lockbox wasm, so build it first.
+      - run: cargo build --package lockbox --target wasm32v1-none --release
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  js:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test:js
+      - name: web production build
+        # Placeholder public ids: the build validates their shape, not that they exist.
+        env:
+          USDC_SAC: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+          FACTORY_ID: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+          LOCKBOX_ID: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
+          DEPLOY_LEDGER: "1"
+        run: pnpm web:build
+      - name: the test wallet hook is compiled out
+        run: "! grep -rl '__lockboxTestSecret' web/.next/static"

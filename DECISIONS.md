@@ -758,3 +758,31 @@ Two findings from live runs:
   textures disposed and contexts released on unmount, unused exports removed.
 - **Unverified:** real browser wallets (Freighter, xBull, Albedo) are still
   untested; the signature check is tested with the SDK directly.
+
+## D-037 Build, images and CI (Dec 15, audit fixes)
+
+- **Node ≥ 22.18** in `engines`, enforced by `.npmrc` (`engine-strict`):
+  22.18 is the first 22.x that strips TypeScript types without a flag, which
+  the indexer and scripts rely on. Docs updated.
+- **Images** (`deploy/*.Dockerfile`): base pinned to `node:22.23-slim` by
+  digest; dependencies installed from the manifests before the sources are
+  copied, so a code change doesn't reinstall; both run as the `node` user and
+  have a `HEALTHCHECK` (`/ready` for the indexer). The indexer image is two
+  stages and holds only the indexer, `packages/core` and their production
+  dependencies (403 MB, was 3.1 GB in a first attempt and 482 MB before).
+  The web image runs Next's traced standalone server (412 MB, was 1.76 GB).
+  `.dockerignore` excludes `.env` files at any depth. Both images were built
+  and run locally against testnet: indexer `/ready` 200 as user `node`, web
+  pages 200 with the security headers.
+- **Durable history without a disk:** with `INDEXER_BACKUP_URL` set, the
+  indexer restores its SQLite file from that URL at start (when it has none)
+  and uploads a consistent snapshot (`VACUUM INTO`) when the history changed,
+  at most every 10 minutes and on SIGTERM. Any HTTPS store that accepts PUT
+  and serves GET works (S3/R2 presigned URL, Supabase Storage with
+  `INDEXER_BACKUP_AUTHORIZATION`). A backup from another lockbox is
+  discarded. Tested with an in-memory store (`backup.test.ts`); not yet
+  tested against a real bucket.
+- **CI** (`.github/workflows/ci.yml`): secret-key scan, `cargo fmt`, wasm
+  build, clippy `-D warnings`, `cargo test`, typecheck, JS tests, the web
+  production build, and a check that the test wallet hook is not in the
+  production bundle. Testnet runs stay manual.

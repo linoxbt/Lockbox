@@ -46,6 +46,8 @@ if (problems.length) {
 
 const config: NextConfig = {
   transpilePackages: ["@lockbox/core"],
+  // The Docker image runs Next's traced standalone server (deploy/web.Dockerfile).
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const, outputFileTracingRoot: resolve(import.meta.dirname, "..") } : {}),
   env: values,
   poweredByHeader: false,
   async headers() {

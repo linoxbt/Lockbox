@@ -6,7 +6,7 @@
 //
 // Reads ../.env (written by scripts/deploy.sh).
 
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
@@ -15,6 +15,7 @@ import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
 import { Keeper, rpcKeeperChain } from "./keeper.ts";
 import { startApi } from "./api.ts";
+import { Backups, restore, type BackupTarget } from "./backup.ts";
 import { reconcile } from "./status.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -59,12 +60,29 @@ const interval = int("--interval", opt.interval!, 500, 600_000);
 
 const server = new rpc.Server(cfg.rpcUrl);
 const dbPath = opt.db ?? process.env.INDEXER_DB ?? resolve(ROOT, `.local/indexer-${cfg.lockbox}.sqlite`);
-const store = new Store(dbPath, cfg.lockbox);
+const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+// Optional off-box copy of the history (backup.ts), for hosts without a disk.
+const backupTarget: BackupTarget | null = process.env.INDEXER_BACKUP_URL
+  ? { url: process.env.INDEXER_BACKUP_URL, authorization: process.env.INDEXER_BACKUP_AUTHORIZATION || undefined }
+  : null;
+if (backupTarget) {
+  if (!/^https:\/\//.test(backupTarget.url)) throw new Error("INDEXER_BACKUP_URL must be https");
+  if (await restore(backupTarget, dbPath)) log(`restored the history from the backup into ${dbPath}`);
+}
+
+let store = new Store(dbPath, cfg.lockbox);
 // A new deployment starts a new history: never mix two lockboxes' cursors.
 if (store.getMeta("lockbox") && store.getMeta("lockbox") !== cfg.lockbox) {
-  throw new Error(`${dbPath} indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: delete it or pass --db`);
+  if (!backupTarget) throw new Error(`${dbPath} indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: delete it or pass --db`);
+  // A backup left over from a previous deployment: start this one fresh.
+  log(`the backup indexes ${store.getMeta("lockbox")}, not ${cfg.lockbox}: starting a new history`);
+  store.close();
+  for (const f of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) rmSync(f, { force: true });
+  store = new Store(dbPath, cfg.lockbox);
 }
 store.setMeta("lockbox", cfg.lockbox);
+const backups = backupTarget ? new Backups(backupTarget, store, dbPath) : null;
 
 const ingestor = new Ingestor(server, store, cfg);
 const keeper = opt["no-keeper"]
@@ -72,7 +90,6 @@ const keeper = opt["no-keeper"]
   : new Keeper(rpcKeeperChain(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox), {
     minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(int("KEEPER_MIN_SWEEP", process.env.KEEPER_MIN_SWEEP, 0, 2 ** 53 - 1)) : undefined,
   });
-const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
 /** Below this the keeper can't pay many more fees: shown on /health and logged. */
@@ -113,6 +130,7 @@ const state = {
   keeperXlm: null as string | null,
   keeperCheckedMs: 0,
   keeperLastActivity: -1,
+  lastBackup: null as string | null,
 };
 
 async function runKeeper(): Promise<void> {
@@ -154,6 +172,14 @@ async function tick(): Promise<void> {
   state.ready = true;
   state.lastSuccessMs = Date.now();
   state.lastError = null;
+  if (backups) {
+    try {
+      const n = await backups.maybeSave();
+      if (n) { state.lastBackup = new Date().toISOString(); log(`backup: saved ${n} bytes`); }
+    } catch (e) {
+      log("backup failed (will retry):", e instanceof Error ? e.message : String(e));
+    }
+  }
 }
 
 /** Caught up, and the last successful poll is recent. */
@@ -181,6 +207,7 @@ function health(): Record<string, unknown> {
     keeperLowBalance: state.keeperXlm !== null && Number(state.keeperXlm) < Number(KEEPER_LOW_XLM) / 1e7,
     lastPoll: state.lastPoll,
     lastError: state.lastError,
+    backup: backups ? { lastSaved: state.lastBackup } : null,
   };
 }
 
@@ -208,7 +235,17 @@ if (opt.once) {
     startApi(store, port, { health, ready: isReady, log });
     log(`API on http://localhost:${port}`);
   }
-  log(`indexing ${cfg.lockbox} from ledger ${cfg.deployLedger}${keeper ? ", keeper on" : ""}`);
+  log(`indexing ${cfg.lockbox} from ledger ${cfg.deployLedger}${keeper ? ", keeper on" : ""}${backups ? ", backups on" : ""}`);
+  // Platforms stop a service with SIGTERM: save the latest history first.
+  for (const sig of ["SIGTERM", "SIGINT"] as const) {
+    process.once(sig, async () => {
+      if (backups) {
+        try { await backups.maybeSave(true); log("backup: saved before shutdown"); } catch (e) { log("backup on shutdown failed:", String(e)); }
+      }
+      store.close();
+      process.exit(0);
+    });
+  }
   let backoff = interval;
   for (;;) {
     try {
