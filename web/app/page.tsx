@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo, Mark } from "@/components/logo.tsx";
+import { SiteMenu } from "@/components/menu.tsx";
 import { Preloader } from "@/components/landing/preloader.tsx";
 import { FieldScene, GlobeScene, HeroScene, NumbersScene, VaultScene } from "@/components/landing/scenes.tsx";
 import { describe, loadLockState } from "@/components/shell.tsx";
@@ -88,10 +89,11 @@ export default function Home() {
           <Link href="/overview">Overview</Link>
           <Link href="/business">Business</Link>
           <Link href="/financier">Financier</Link>
-          <Link href="/verify">Verify a link</Link>
-          <Link href="/protocol">Protocol</Link>
         </nav>
-        <Link className="cta cta-dark" href="/business">Open the app</Link>
+        <div className="m-nav-right">
+          <Link className="cta cta-dark" href="/business">Open the app</Link>
+          <SiteMenu />
+        </div>
       </header>
 
       <section className="m-hero" ref={heroRef}>

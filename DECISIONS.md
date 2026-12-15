@@ -579,3 +579,19 @@ Two findings from live runs:
   *Unverified:* the hosted indexer runs without a disk (D-027), so after a
   restart its keeper history is empty and `/status` shows no past sweeps
   until the next one.
+
+## D-031 Site menu behind a hamburger button (Dec 15)
+
+- **Asked for:** put the pages behind a hamburger button.
+- **What it does:** a round menu button sits at the right of the app's top bar
+  and of the front page's header. It opens a panel with every page in two
+  groups: Work (Overview, Business desk, Financier desk, Activity) and Check
+  (Verify a link, Protocol, Status), each with a one-line description, plus
+  Home. The app's top bar keeps three tabs (Overview, Invoices, Financier) on
+  wide screens; under 860px the tabs are hidden and the menu fills the screen.
+- **Behaviour:** Esc, a click outside, or following a link closes it; focus
+  moves into the panel on open and back to the button on Esc; the page does
+  not scroll under the phone layout. Opening is animated once (the links
+  settle in order); reduced motion skips it.
+- **Checked:** desktop and phone screenshots, Esc and link navigation in a
+  browser, and the end-to-end test on testnet (35 steps, PASS).

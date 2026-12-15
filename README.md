@@ -132,6 +132,9 @@ caller can only make the correct payment happen sooner. The keeper key holds tes
 | Status | `/status` | Live health of Stellar RPC, the indexer, the keeper and the contracts. |
 | Pay page | `/pay/<lockbox>/<id>` | What the client opens: checks the lockbox's origin, then acknowledges and pays the invoice with one ordinary USDC transfer. A lockbox the factory did not create gets a "Don't pay this link" warning. |
 
+Every page is listed in the menu behind the round button at the top right; on wide screens the app's top bar also
+keeps tabs for the overview and the two desks.
+
 The front page uses a motion system of smooth scrolling, scroll-driven three.js scenes and line-by-line text reveals,
 built entirely from original assets. The logo is two L-shaped halves, the business's and the financier's, closing
 into a box around a coin. Reduced-motion settings are respected. See [D-029](DECISIONS.md) and

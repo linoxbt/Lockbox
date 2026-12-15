@@ -1,7 +1,8 @@
 "use client";
 // Page frames. The front page draws its own. /pay/... is a checkout: a client
 // sees an invoice, not the business's back office. Every other page shares the
-// app frame: a top bar, then the state band, which says on every screen
+// app frame: a top bar (the main desks as tabs, every page behind the menu
+// button), then the state band, which says on every screen
 // whether the lockbox is open or locked to a financier.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Activity } from "./activity.tsx";
 import { Icon } from "./icons.tsx";
 import { Logo } from "./logo.tsx";
+import { SiteMenu } from "./menu.tsx";
 import { Addr } from "./ui.tsx";
 import { read, usdc, usdcBalance, type Financing, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
@@ -97,13 +99,11 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
             {tab("/overview", "Overview")}
             {tab("/business", "Invoices", s ? <span className="count">{s.invoices}</span> : null, ["/invoices"])}
             {tab("/financier", "Financier", s?.request ? <span className="badge" title="An advance request is waiting">1</span> : null)}
-            {tab("/activity", "Activity")}
-            {tab("/verify", "Verify")}
-            {tab("/protocol", "Protocol")}
           </nav>
           <div className="topbar-right">
             <SyncChip />
             <span className="netchip">Stellar testnet</span>
+            <SiteMenu />
           </div>
         </div>
       </header>
