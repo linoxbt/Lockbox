@@ -77,6 +77,9 @@ async function tx(page: Page, testId: string): Promise<string> {
   const btn = page.getByTestId(testId);
   await btn.waitFor();
   const reason = page.getByTestId(`${testId}-reason`);
+  // Some reasons are transient (the payment history catching up with a new
+  // invoice clears within a poll or two): give them time before failing.
+  if (await reason.isVisible()) await reason.waitFor({ state: "hidden", timeout: 30_000 }).catch(() => {});
   if (await reason.isVisible()) throw new Error(`${testId} is disabled: ${await reason.textContent()}`);
   const logged = page.getByTestId(`activity-${testId}`);
   const before = await logged.count();

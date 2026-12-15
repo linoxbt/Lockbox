@@ -35,6 +35,8 @@ function parseId(raw: string): bigint | null {
 interface History {
   inv: (IndexedInvoice & { events: IndexedEvent[] }) | null;
   problem: string | null;
+  /** The history is fine but a few ledgers behind (a brand-new invoice): clears on its own. */
+  catchingUp: boolean;
 }
 
 /** A payment this browser signed whose result isn't in the payment history yet. */
@@ -89,14 +91,18 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   // history is provably complete and current, so it can't invite a second payment.
   const pay = usePoll<History>(async () => {
     const [h, latest] = await Promise.all([indexer.health(), server.getLatestLedger()]);
-    if (h.lockbox !== lockbox) return { inv: null, problem: "this site's payment history doesn't follow this lockbox" };
+    if (h.lockbox !== lockbox) return { inv: null, problem: "this site's payment history doesn't follow this lockbox", catchingUp: false };
     const inv = await indexer.invoice(id).catch((e: unknown) => {
       // A brand-new invoice: the indexer hasn't seen its creation yet.
       if (e instanceof Error && e.message.endsWith("HTTP 404")) return null;
       throw e;
     });
     const created = inv?.events.find((e) => e.name === "invoice_created")?.ledger ?? null;
-    return { inv, problem: indexerCoverageProblem(h, lockbox, created, latest.sequence, MAX_LAG) };
+    const problem = indexerCoverageProblem(h, lockbox, created, latest.sequence, MAX_LAG);
+    // Not yet indexed, or the indexer is still syncing but healthy: transient, so say so calmly.
+    const catchingUp = problem !== null && !h.historyGap && (inv === null || !h.ready ||
+      latest.sequence - (h.cursorLedger ?? 0) > MAX_LAG);
+    return { inv, problem, catchingUp };
   }, 5000, [lockbox, id]);
 
   const balance = usePoll(() => (address ? usdcBalance(address) : Promise.resolve(null)), 8000, [address]);
@@ -167,6 +173,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   const payReason = !trusted ? "This lockbox failed the safety check above" : !address ? "Connect your wallet first" :
     status === "Cancelled" ? "This invoice was cancelled" :
     settling ? `Your payment (tx ${pending!.hash.slice(0, 10)}…) isn't in the payment history yet. Pay stays off until it is, so you can't pay twice.` :
+    due === null && !pay.error && (!hist || hist.catchingUp) ? "Checking what's already been paid. The payment history is catching up with this invoice; this takes a few seconds." :
     due === null ? `Can't check what's already been paid: ${historyWhy ?? "history unavailable"}. Pay the address above from your wallet only if you're sure what you owe.` :
     due === 0n ? "This invoice is already paid in full" :
     value === null || value <= 0n ? "Enter an amount" :
