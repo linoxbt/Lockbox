@@ -1118,8 +1118,9 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
 - **Rate limiter (M).** It keyed on the first `X-Forwarded-For` hop, which the client chooses: a flood could dodge the
   limit or spend a financier's quota. It now reads only the header the operator names (`INDEXER_CLIENT_IP_HEADER`;
   `x-real-ip` by default on Railway, whose edge sets it), else the socket address, and tracks at most 20,000 clients
-  per minute. **Unverified:** that Railway's edge overwrites a client-sent `X-Real-IP`; its docs say the header
-  identifies the client.
+  per minute. Verified on the live API: 310 requests that all sent the same made-up `X-Real-IP` were all served
+  (Railway's edge replaces the header, so they were counted against the real addresses), while a burst of 4,400
+  plain requests from about 14 addresses got 189 refusals once each address passed 300.
 - **`/verify` on a forged contract (M).** It still read and showed the contract's own business, invoice and payment
   address beside the "do not pay" verdict. It now stops at the first failed identity check and shows nothing the
   contract reports, like the pay page.
