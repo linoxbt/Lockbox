@@ -1085,3 +1085,18 @@ now also freezes, unfreezes and claims.
   start and the still backdrop shows; `?3d=1` forces them on. Measured in a
   GPU-less browser: page shown after 1.9 s instead of 4.3 s.
 - **Phones** show a short "Testnet" label where the full network chip doesn't fit.
+
+## D-048 Docs, CI and hosting record from the second audit (Dec 16)
+
+- **Spec in the repo.** The v2 build spec is `docs/SPEC.md`, unchanged, with a note at the top listing where the
+  build goes beyond it. The spec already had `due` in seconds and `deploy(business, max_bps)`, so nothing in it is
+  contradicted; the differences are additions (request numbers, errors 13–18, held payouts, invoice references).
+- **README** describes the current contracts (D-045), the new deployment, the API's paging and `/ready`, today's
+  testnet runs, a "What's mocked" section, and residual risks for prepaid invoices, party identity and issuer
+  actions. Every test link in the error table was checked against its function's line.
+- **CI** pins each third-party action to the commit GitHub resolved for its `v4` tag, and the secret scan now reads
+  every commit in the history as well as the tree.
+- **Hosting settings** are in `deploy/README.md`. Railway's `railway.toml` is deprecated and not available to these
+  services, so the health checks, restart policy and variables are recorded there and set through the dashboard or
+  API. `RAILWAY_RUN_UID=0` remains on the API service (no tool here removes a variable); it has no effect since the
+  image's entrypoint drops privileges itself.

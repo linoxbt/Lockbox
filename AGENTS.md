@@ -30,7 +30,7 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `pnpm indexer` | indexer + keeper + API on :8787 (`pnpm indexer:once` for one pass) |
 | `pnpm web` | Next.js dev server on :3000 (`pnpm web:build`, `pnpm web:start`) |
 | `pnpm demo` | the scripted testnet demo |
-| `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm web` and `pnpm indexer` running |
+| `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm indexer` and either `pnpm web` or a production build made with `NEXT_PUBLIC_TEST_WALLET=1` |
 
 CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `cargo fmt`, the wasm build through a pinned
 `stellar` CLI, clippy, every Rust test, typecheck, `test:js` and a production web build. Keep it green.
@@ -48,12 +48,15 @@ host without a disk.
 ## Layout
 
 - `contracts/lockbox`: the contract. `src/lib.rs` (entry points), `types.rs`, `storage.rs`, `error.rs` (codes are stable:
-  never renumber), `events.rs`, tests in `src/test/` (`harness.rs`, `invoices.rs`, `financing.rs`, `fuzz.rs`).
+  never renumber), `events.rs`, tests in `src/test/` (`harness.rs`, `invoices.rs`, `financing.rs`, `hardening.rs`, `issuer.rs`, `references.rs`,
+  `fuzz.rs`).
 - `contracts/factory`: deploys one lockbox per business; tests in `src/test.rs`.
 - `packages/core`: shared TypeScript used by the indexer, scripts and web (W addresses, event decoding, RPC
   helpers, error names, the pre-advance checklist).
 - `indexer`: getEvents → SQLite (`.local/indexer-<LOCKBOX_ID>.sqlite`) → payment status; keeper; read-only API.
-- `web`: Next.js app. Config comes from the root `.env` via `web/next.config.ts`, public values only.
+- `web`: Next.js app. Config comes from the root `.env` via `web/next.config.ts`, public values only. A build needs
+  `INDEXER_URL` (https, or localhost); `web/next.config.ts` also sets the Content-Security-Policy, so a new external
+  host the browser must reach goes there.
 - `scripts`: `deploy.sh`, `demo.sh`, `web-e2e.sh`, `spike.sh`, shared `lib.sh`; TypeScript CLIs in `scripts/tools`.
 
 ## Rules
