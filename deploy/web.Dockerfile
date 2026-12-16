@@ -1,4 +1,4 @@
-# Next.js web app (the Render service "lockbox-web").
+# Next.js web app (the Railway service "lockbox-app").
 FROM node:22.23-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate

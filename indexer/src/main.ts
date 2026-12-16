@@ -2,6 +2,7 @@
 //
 //   node src/main.ts             poll forever, run the keeper, serve the API
 //   node src/main.ts --once      one poll + one keeper pass, print a summary, exit
+//   node src/main.ts --clear-gap clear a recorded history gap, then exit (see below)
 //   flags: --no-keeper  --no-api  --db <path>  --port <n>  --interval <ms>
 //
 // Reads ../.env (written by scripts/deploy.sh).
@@ -22,6 +23,7 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const { values: opt } = parseArgs({
   options: {
     once: { type: "boolean", default: false },
+    "clear-gap": { type: "boolean", default: false },
     "no-keeper": { type: "boolean", default: false },
     "no-api": { type: "boolean", default: false },
     db: { type: "string" }, // default: .local/indexer-<LOCKBOX_ID>.sqlite
@@ -58,8 +60,13 @@ if (!/^https:\/\//.test(cfg.rpcUrl) || /mainnet|pubnet/i.test(cfg.rpcUrl)) throw
 const port = int("--port", opt.port!, 1, 65535);
 const interval = int("--interval", opt.interval!, 500, 600_000);
 
-const server = new rpc.Server(cfg.rpcUrl);
-const dbPath = opt.db ?? process.env.INDEXER_DB ?? resolve(ROOT, `.local/indexer-${cfg.lockbox}.sqlite`);
+// Every RPC call gives up after 30 s, so a hung request can't stall the loops.
+const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
+// The URL check above is a name check; ask the server which network it serves.
+const network = await server.getNetwork();
+if (network.passphrase !== TESTNET.passphrase) throw new Error(`RPC ${cfg.rpcUrl} serves "${network.passphrase}", not testnet: refusing to run`);
+const dbPath = opt.db ?? process.env.INDEXER_DB ??
+  resolve(process.env.INDEXER_DATA_DIR ?? resolve(ROOT, ".local"), `indexer-${cfg.lockbox}.sqlite`);
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 // Optional off-box copy of the history (backup.ts), for hosts without a disk.
@@ -92,6 +99,22 @@ if (mismatch) {
 }
 store.setMeta("lockbox", cfg.lockbox);
 store.setMeta("usdcSac", cfg.usdcSac);
+
+// A gap means ledgers the indexer never saw (it was down longer than RPC
+// keeps events, ~7 days). Invoices created after it are unaffected; older ones
+// stay "history incomplete" until an operator has restored the missing range
+// (from a backup of this database) and runs --clear-gap (second audit H2).
+if (opt["clear-gap"]) {
+  const gap = store.getMeta("history_gap");
+  if (!gap) console.log("no history gap recorded");
+  else {
+    store.deleteMeta("history_gap");
+    store.deleteMeta("history_gap_until");
+    console.log(`cleared history gap: ${gap}`);
+  }
+  store.close();
+  process.exit(0);
+}
 const backups = backupTarget && backupsAllowed ? new Backups(backupTarget, store, dbPath) : null;
 
 const ingestor = new Ingestor(server, store, cfg);
@@ -147,6 +170,8 @@ const state = {
   keeperXlm: null as string | null,
   keeperCheckedMs: 0,
   keeperLastActivity: -1,
+  keeperLastRunAt: null as string | null,
+  keeperLastError: null as string | null,
   lastBackup: null as string | null,
 };
 
@@ -157,11 +182,12 @@ async function runKeeper(): Promise<void> {
   if (activity === state.keeperLastActivity && Date.now() - state.keeperCheckedMs < 60_000) return;
   state.keeperLastActivity = activity;
   state.keeperCheckedMs = Date.now();
+  store.settleKeeperRuns();
   const out = await keeper.run();
   if (out.kind === "swept") {
     store.addKeeperRun(out.hash, out.ledger, out.paid);
     log(`keeper: sweep() paid ${fromStroops(out.paid)} USDC to the financier, tx ${out.hash}`);
-    await ingestor.poll(); // pick up the sweep's own events now
+    await poll(); // pick up the sweep's own events now
   } else if (out.kind === "pending") {
     store.addKeeperRun(out.hash, 0, out.paid, "pending");
     log(`keeper: sweep() sent but not confirmed yet, tx ${out.hash}`);
@@ -177,8 +203,15 @@ async function runKeeper(): Promise<void> {
   }
 }
 
+/** One poll at a time: the ingest loop and the keeper share the cursor. */
+let polling: ReturnType<Ingestor["poll"]> | null = null;
+function poll(): ReturnType<Ingestor["poll"]> {
+  polling ??= ingestor.poll().finally(() => { polling = null; });
+  return polling;
+}
+
 async function tick(): Promise<void> {
-  const r = await ingestor.poll();
+  const r = await poll();
   state.lastPoll = { at: new Date().toISOString(), latestLedger: r.latestLedger };
   if (r.inflows || r.outflows || r.events) {
     log(`ledger ${r.latestLedger}: +${r.inflows} inflows, +${r.outflows} outflows, +${r.events} lockbox events`);
@@ -188,8 +221,6 @@ async function tick(): Promise<void> {
   state.ready = true;
   state.lastSuccessMs = Date.now();
   state.lastError = null;
-  await runKeeper();
-  // Every tick, after the keeper's own events are in.
   await resolveMissingInvoices();
   if (backups) {
     try {
@@ -204,6 +235,11 @@ async function tick(): Promise<void> {
 /** Caught up, and the last successful poll is recent. */
 function isReady(): boolean {
   return state.ready && Date.now() - state.lastSuccessMs < 3 * interval + 30_000;
+}
+
+/** An error message fit for a public endpoint: no URLs (they may carry tokens), one line, bounded. */
+function publicError(msg: string): string {
+  return msg.replace(/https?:\/\/\S+/g, "<url>").replace(/\s+/g, " ").slice(0, 200);
 }
 
 function health(): Record<string, unknown> {
@@ -221,11 +257,14 @@ function health(): Record<string, unknown> {
     lagLedgers: rpcLatest && cursorAt ? Math.max(0, rpcLatest - cursorAt) : null,
     lastEventLedger: Number(store.getMeta("last_event_ledger") ?? 0),
     historyGap: store.getMeta("history_gap"),
+    historyGapUntil: store.getMeta("history_gap_until") ? Number(store.getMeta("history_gap_until")) : null,
     keeper: keeper ? "on" : "off",
+    keeperLastRunAt: state.keeperLastRunAt,
+    keeperLastError: state.keeperLastError,
     keeperXlm: state.keeperXlm,
     keeperLowBalance: state.keeperXlm !== null && Number(state.keeperXlm) < Number(KEEPER_LOW_XLM) / 1e7,
     lastPoll: state.lastPoll,
-    lastError: state.lastError,
+    lastError: state.lastError === null ? null : publicError(state.lastError),
     backup: backups ? { lastSaved: state.lastBackup } : null,
   };
 }
@@ -247,6 +286,7 @@ function summary(): void {
 
 if (opt.once) {
   await tick();
+  await runKeeper();
   summary();
   store.close();
 } else {
@@ -264,6 +304,28 @@ if (opt.once) {
       store.close();
       process.exit(0);
     });
+  }
+  // The keeper runs in its own loop: a slow or failing sweep never delays
+  // indexing or turns /ready false (second audit M2), and its errors are
+  // reported on /health instead of reading as poll failures.
+  if (keeper) {
+    void (async () => {
+      let wait = interval;
+      for (;;) {
+        await new Promise((r) => setTimeout(r, wait));
+        if (!state.ready) continue; // sweep only on a current history
+        try {
+          await runKeeper();
+          state.keeperLastRunAt = new Date().toISOString();
+          state.keeperLastError = null;
+          wait = interval;
+        } catch (e) {
+          state.keeperLastError = publicError(e instanceof Error ? e.message : String(e));
+          log("keeper failed, retrying:", state.keeperLastError);
+          wait = Math.min(wait * 2, 60_000);
+        }
+      }
+    })();
   }
   let backoff = interval;
   for (;;) {

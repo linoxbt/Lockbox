@@ -17,7 +17,7 @@ test("lockbox events project into invoices; re-adding an event is a no-op", () =
   s.addEvent(ev("acknowledged", 1n, { debtor: "GDEBTOR" }), STATUS_AFTER);
   s.addEvent(ev("advanced", 1n, { principal: 80_000_000n, fee: 2_000_000n }), STATUS_AFTER);
   assert.deepEqual(s.invoices(), [
-    { id: 1n, amount: 100_000_000n, due: 1_900_000_000, debtor: "GDEBTOR", acknowledged: true, status: "Financed", createdLedger: 1 },
+    { id: 1n, amount: 100_000_000n, due: 1_900_000_000, debtor: "GDEBTOR", acknowledged: true, status: "Financed", createdLedger: 1, createdEventId: "ev0" },
   ]);
   s.addEvent(ev("settled", 1n), STATUS_AFTER);
   assert.equal(s.invoices()[0]!.status, "Settled");

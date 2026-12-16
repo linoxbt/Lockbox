@@ -70,13 +70,51 @@ test("/ready is 503 until the indexer has caught up", async () => {
   await withApi(async (get) => assert.equal((await get("/ready")).status, 200), true);
 });
 
-test("pending keeper runs are settled by their swept event", async () => {
+test("pending keeper runs are settled by their swept event or expire; GET /keeper doesn't write", async () => {
   await withApi(async (get, s) => {
     s.addKeeperRun("txk", 0, 5n, "pending");
+    s.addKeeperRun("txlost", 0, 5n, "pending");
     assert.equal((await get("/keeper")).body[0].status, "pending");
     s.addEvent({ eventId: "sw", ledger: 30, closedAt: "t", txHash: "txk", name: "swept", invoiceId: 1n,
       data: { paid: 4n, repaid: 4n, owed: 0n } }, STATUS_AFTER);
-    const run = (await get("/keeper")).body[0];
+    assert.equal((await get("/keeper")).body[0].status, "pending", "a read changes nothing");
+    s.settleKeeperRuns();
+    const [run, lost] = (await get("/keeper")).body;
     assert.deepEqual([run.status, run.ledger, String(run.paid)], ["confirmed", 30, "4"]);
+    assert.equal(lost.status, "pending", "recent: may still land");
+    s.settleKeeperRuns(Date.now() + 11 * 60_000);
+    assert.equal((await get("/keeper")).body[1].status, "expired");
   });
+});
+
+test("newest-first paging in SQL, HEAD, gzip and the rate limit", async () => {
+  await withApi(async (get, s) => {
+    seed(s);
+    const r = await get(`/payments?from=${DEBTOR}&order=desc&limit=1`);
+    assert.deepEqual([r.total, r.body.map((p: { eventId: string }) => p.eventId)], ["3", ["p2"]]);
+    assert.equal((await get("/events?order=sideways")).status, 400);
+  });
+  const store = new Store(":memory:", "CLOCKBOX");
+  seed(store);
+  for (let k = 0; k < 40; k++) {
+    store.addTransfer({ eventId: `q${k}`, ledger: 50 + k, closedAt: "t", txHash: `y${k}`, direction: "in", from: DEBTOR, to: "CLOCKBOX",
+      amount: 1n, muxedId: 1n, memo: null });
+  }
+  const server = startApi(store, 0, { health: () => ({ ok: 1 }), ready: () => true });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const head = await fetch(`${base}/health`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "");
+    // fetch asks for gzip and decodes it.
+    const big = await fetch(`${base}/payments?from=${DEBTOR}`);
+    assert.equal(big.headers.get("content-encoding"), "gzip");
+    assert.equal(((await big.json()) as unknown[]).length, 43);
+    let last = 0;
+    for (let k = 0; k < 310; k++) last = (await fetch(`${base}/ready`)).status;
+    assert.equal(last, 429);
+  } finally {
+    server.close();
+  }
 });

@@ -96,7 +96,7 @@ export class Ingestor {
         // gap. Any other error (timeouts, -32001) propagates and is retried.
         const { oldestLedger } = await this.#retention();
         if (cursorLedger(cursor) >= oldestLedger) throw e;
-        this.#store.setMeta("history_gap", `cursor ${cursor} expired (${errorText(e)}); resumed at ledger ${oldestLedger}`);
+        this.#recordGap(`cursor ${cursor} expired (${errorText(e)}); resumed at ledger ${oldestLedger}`, oldestLedger);
         return this.#server.getEvents({ filters: this.#filters, startLedger: oldestLedger, limit });
       }
     }
@@ -104,14 +104,25 @@ export class Ingestor {
     const { oldestLedger } = await this.#retention();
     if (start < oldestLedger) {
       // History before the RPC window is gone; record where ours begins.
-      this.#store.setMeta("history_gap", `deploy ledger ${start} is older than RPC retention; started at ${oldestLedger}`);
+      this.#recordGap(`deploy ledger ${start} is older than RPC retention; started at ${oldestLedger}`, oldestLedger);
       start = oldestLedger;
     }
     this.#store.setMeta("start_ledger", String(start));
     return this.#server.getEvents({ filters: this.#filters, startLedger: start, limit });
   }
 
-  async #retention(): Promise<{ oldestLedger: number }> {
+  /**
+   * Ledgers before `resumedAt` may be missing. Invoices created from
+   * `resumedAt` on still have a complete history (second audit H2): only
+   * older ones lose it. Gaps accumulate; the latest end wins.
+   */
+  #recordGap(why: string, resumedAt: number): void {
+    const before = Number(this.#store.getMeta("history_gap_until") ?? 0);
+    this.#store.setMeta("history_gap", why);
+    this.#store.setMeta("history_gap_until", String(Math.max(before, resumedAt)));
+  }
+
+    async #retention(): Promise<{ oldestLedger: number }> {
     const h = await this.#server.getHealth();
     return { oldestLedger: h.oldestLedger };
   }

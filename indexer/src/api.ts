@@ -11,17 +11,22 @@
 //   GET /events                 lockbox events
 //   GET /keeper                 sweep() calls the keeper submitted
 //
-// List endpoints take ?limit= (default and maximum 5000) and ?offset=, and
-// send the total in an X-Total-Count header. Derived views are cached until
-// the store changes.
+// List endpoints take ?limit= (default and maximum 5000), ?offset= and
+// ?order=desc (newest first), and send the total in an X-Total-Count header.
+// Event and transfer lists are paged in SQL; derived views are cached until
+// the store changes. Responses are gzipped when the client accepts it, and
+// each client address gets RATE requests per WINDOW_MS (429 beyond).
 
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { gzipSync } from "node:zlib";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { Store } from "./db.ts";
 import { reconcile, repayTxs, type Reconciliation } from "./status.ts";
 
-const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2);
+const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
 const MAX_LIMIT = 5000;
+const RATE = 300;
+const WINDOW_MS = 60_000;
 const U64_MAX = (1n << 64n) - 1n;
 
 export interface ApiInfo {
@@ -32,14 +37,23 @@ export interface ApiInfo {
 
 class BadRequest extends Error {}
 
-function page(url: URL): { limit: number; offset: number } {
+function page(url: URL): { limit: number; offset: number; newestFirst: boolean } {
   const num = (k: string, dflt: number, max: number) => {
     const raw = url.searchParams.get(k);
     if (raw === null) return dflt;
     if (!/^\d{1,9}$/.test(raw)) throw new BadRequest(`${k} must be a non-negative integer`);
     return Math.min(Number(raw), max);
   };
-  return { limit: num("limit", MAX_LIMIT, MAX_LIMIT), offset: num("offset", 0, Number.MAX_SAFE_INTEGER) };
+  const order = url.searchParams.get("order");
+  if (order !== null && order !== "asc" && order !== "desc") throw new BadRequest("order must be asc or desc");
+  return { limit: num("limit", MAX_LIMIT, MAX_LIMIT), offset: num("offset", 0, Number.MAX_SAFE_INTEGER), newestFirst: order === "desc" };
+}
+
+/** The client's address: the first X-Forwarded-For hop behind a proxy (Railway, Render), else the socket. */
+function clientOf(req: IncomingMessage): string {
+  const fwd = req.headers["x-forwarded-for"];
+  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
+  return first || req.socket.remoteAddress || "?";
 }
 
 const isAddress = (a: string) =>
@@ -54,30 +68,52 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
     return cache.r;
   };
 
+  // Fixed-window request counts per client; the map is cleared every window.
+  let hits = new Map<string, number>();
+  const sweep = setInterval(() => { hits = new Map(); }, WINDOW_MS);
+  sweep.unref();
+
   const server = createServer((req, res) => {
+    const head = req.method === "HEAD";
     const send = (status: number, body: unknown, total?: number) => {
       const headers: Record<string, string> = {
         "content-type": "application/json",
         "access-control-allow-origin": "*",
         "access-control-expose-headers": "X-Total-Count",
         "cache-control": "no-store",
+        vary: "Accept-Encoding",
       };
       if (total !== undefined) headers["x-total-count"] = String(total);
+      let out: Buffer = Buffer.from(json(body));
+      if (out.length > 1024 && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""))) {
+        out = gzipSync(out);
+        headers["content-encoding"] = "gzip";
+      }
+      headers["content-length"] = String(out.length);
       res.writeHead(status, headers);
-      res.end(json(body));
+      res.end(head ? undefined : out);
     };
     if (req.method === "OPTIONS") {
-      res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET" });
+      res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD" });
       return res.end();
     }
-    if (req.method !== "GET") return send(405, { error: "read-only API" });
+    if (req.method !== "GET" && !head) return send(405, { error: "read-only API" });
+    const who = clientOf(req);
+    const n = (hits.get(who) ?? 0) + 1;
+    hits.set(who, n);
+    if (n > RATE) {
+      res.setHeader("retry-after", String(Math.ceil(WINDOW_MS / 1000)));
+      return send(429, { error: "too many requests" });
+    }
 
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname.replace(/\/+$/, "") || "/";
+      /** A list already in memory (derived views). */
       const list = <T>(rows: T[]) => {
-        const { limit, offset } = page(url);
-        return send(200, rows.slice(offset, offset + limit), rows.length);
+        const { limit, offset, newestFirst } = page(url);
+        const ordered = newestFirst ? [...rows].reverse() : rows;
+        return send(200, ordered.slice(offset, offset + limit), rows.length);
       };
       if (path === "/health") return send(200, info.health());
       if (path === "/ready") return info.ready() ? send(200, { ready: true }) : send(503, { ready: false });
@@ -92,17 +128,17 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
       }
       if (path.startsWith("/invoices/")) throw new BadRequest("invoice id must be a number");
       if (path === "/flags") {
-        const { unknownId, unattributed, totalIn } = reconciled();
-        return send(200, { unknownId, unattributed, totalIn });
+        const { unknownId, beforeCreation, unattributed, totalIn } = reconciled();
+        return send(200, { unknownId, beforeCreation, unattributed, totalIn });
       }
       if (path === "/payments") {
         const from = url.searchParams.get("from");
         if (!from) throw new BadRequest("from= is required");
         if (!isAddress(from)) throw new BadRequest("from= must be a Stellar address");
-        return list(store.transfers("in", { from }));
+        return send(200, store.transfers("in", { from, ...page(url) }), store.countTransfers("in", from));
       }
-      if (path === "/outflows") return list(store.transfers("out"));
-      if (path === "/events") return list(store.events());
+      if (path === "/outflows") return send(200, store.transfers("out", page(url)), store.countTransfers("out"));
+      if (path === "/events") return send(200, store.events(undefined, page(url)), store.countEvents());
       if (path === "/keeper") return list(store.keeperRuns());
       return send(404, { error: "not found" });
     } catch (e) {
@@ -112,6 +148,7 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
       return send(500, { error: "internal error" });
     }
   });
+  server.on("close", () => clearInterval(sweep));
   server.on("error", (e) => (info.log ?? console.error)("api server error:", e));
   server.listen(port);
   return server;

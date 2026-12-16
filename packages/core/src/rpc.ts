@@ -60,6 +60,26 @@ export interface Sent {
   result: unknown;
 }
 
+/** Highest inclusion fee we offer, in stroops (0.01 XLM): testnet fees are tiny; this stops a fee spike draining a key. */
+export const MAX_INCLUSION_FEE = 100_000;
+
+/**
+ * The inclusion fee to offer: the network's recent 90th percentile for
+ * Soroban transactions, floored at the base fee and capped. A fixed base fee
+ * gets a transaction stuck whenever the network is busy (second audit M2).
+ * Falls back to the base fee if fee stats can't be read.
+ */
+export async function inclusionFee(server: Pick<rpc.Server, "getFeeStats">): Promise<string> {
+  try {
+    const stats = await server.getFeeStats();
+    const p90 = Number(stats.sorobanInclusionFee.p90);
+    if (!Number.isFinite(p90)) return BASE_FEE;
+    return String(Math.min(MAX_INCLUSION_FEE, Math.max(Number(BASE_FEE), Math.ceil(p90))));
+  } catch {
+    return BASE_FEE;
+  }
+}
+
 /**
  * Builds, simulates, signs (one signer: the source) and submits a contract
  * call, then waits for it. Throws ContractError on simulation failure, so
@@ -74,8 +94,8 @@ export async function invoke(
   args: xdr.ScVal[] = [],
   allowedSubcalls: ExpectedCall[] = [],
 ): Promise<Sent> {
-  const account = await server.getAccount(signer.publicKey());
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
+  const [account, fee] = await Promise.all([server.getAccount(signer.publicKey()), inclusionFee(server)]);
+  const tx = new TransactionBuilder(account, { fee, networkPassphrase: passphrase })
     .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(60)
     .build();
@@ -247,8 +267,8 @@ export async function prepareCall(
   args: xdr.ScVal[] = [],
   allowedSubcalls: ExpectedCall[] = [],
 ): Promise<string> {
-  const account = await server.getAccount(source);
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: passphrase })
+  const [account, fee] = await Promise.all([server.getAccount(source), inclusionFee(server)]);
+  const tx = new TransactionBuilder(account, { fee, networkPassphrase: passphrase })
     .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(120)
     .build();

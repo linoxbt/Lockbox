@@ -64,6 +64,8 @@ export interface Health {
   lagLedgers?: number | null;
   lastEventLedger?: number;
   historyGap: string | null;
+  historyGapUntil?: number | null;
+  keeperLastError?: string | null;
   keeper: string;
   keeperXlm?: string | null;
   keeperLowBalance?: boolean;
@@ -76,5 +78,5 @@ export const indexer = {
   invoices: () => get<IndexedInvoice[]>("/invoices"),
   invoice: (id: string | bigint) => get<IndexedInvoice & { events: IndexedEvent[] }>(`/invoices/${id}`),
   events: () => get<IndexedEvent[]>("/events"),
-  flags: () => get<{ unknownId: Payment[]; unattributed: Payment[]; totalIn: string }>("/flags"),
+  flags: () => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>("/flags"),
 };

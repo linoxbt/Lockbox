@@ -111,11 +111,21 @@ if [ ! -f "$PARTIAL" ]; then
     "$DEPLOY_LEDGER" "$LOCKBOX_WASM_HASH" "$UPLOAD_ROW" "$FACTORY_ID" "$FACTORY_TX" > "$PARTIAL"
 fi
 
-# The business signs its own deploy (factory.deploy requires its auth).
-tx contract invoke --id "$FACTORY_ID" --source business \
-  -- deploy --business "$BUSINESS" --max_advance_bps "$MAX_ADVANCE_BPS"
-LOCKBOX_ID="$TX_OUT"; LOCKBOX_TX="$LAST_TX"
-info "lockbox  $LOCKBOX_ID   tx $LOCKBOX_TX"
+# The business signs its own deploy (factory.deploy requires its auth). A
+# resumed run whose lockbox was already deployed reuses it: deploying again
+# would fail with AlreadyDeployed.
+EXISTING="$(view --id "$FACTORY_ID" --source keeper -- lockbox_of --business "$BUSINESS")" ||
+  die "could not read lockbox_of from factory $FACTORY_ID (RPC error above); retry"
+if [ -n "$EXISTING" ] && [ "$EXISTING" != null ]; then
+  LOCKBOX_ID="${EXISTING//\"/}"; LOCKBOX_ROW="deployed by an earlier run"
+  info "lockbox  $LOCKBOX_ID   already deployed by an earlier run"
+else
+  tx contract invoke --id "$FACTORY_ID" --source business \
+    -- deploy --business "$BUSINESS" --max_advance_bps "$MAX_ADVANCE_BPS"
+  LOCKBOX_ID="$TX_OUT"; LOCKBOX_TX="$LAST_TX"
+  LOCKBOX_ROW="[\`$LOCKBOX_TX\`](https://stellar.expert/explorer/testnet/tx/$LOCKBOX_TX)"
+  info "lockbox  $LOCKBOX_ID   tx $LOCKBOX_TX"
+fi
 
 # ---------------------------------------------------------------- verify
 say "Verify"
@@ -184,7 +194,7 @@ $(if st keys address keeper-hosted >/dev/null 2>&1; then echo "| Hosted keeper (
 |---|---|
 | Upload lockbox wasm | $UPLOAD_ROW |
 | Deploy factory | [\`$FACTORY_TX\`](https://stellar.expert/explorer/testnet/tx/$FACTORY_TX) |
-| \`factory.deploy(business, $MAX_ADVANCE_BPS)\` | [\`$LOCKBOX_TX\`](https://stellar.expert/explorer/testnet/tx/$LOCKBOX_TX) |
+| \`factory.deploy(business, $MAX_ADVANCE_BPS)\` | $LOCKBOX_ROW |
 
 Explorer: [factory](https://stellar.expert/explorer/testnet/contract/$FACTORY_ID),
 [lockbox](https://stellar.expert/explorer/testnet/contract/$LOCKBOX_ID).

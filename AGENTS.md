@@ -41,8 +41,8 @@ Railway project `lockbox` holds two services built from `deploy/*.Dockerfile` on
 `lockbox-api` (indexer, keeper and API; SQLite on a persistent volume at `/data`) and `lockbox-app` (the web app).
 Netlify site `lockbox-stellar` builds the same web app from `netlify.toml` (public values only); it is deployed by
 uploading a clean clone, never a working copy (the upload includes dotfiles such as `.local/`). Secrets (the
-keeper's key) are set in the Railway dashboard, never in a committed file. `render.yaml` is kept for reference: the
-Render account is suspended (D-042). `INDEXER_BACKUP_URL` / `INDEXER_BACKUP_AUTHORIZATION` (D-037) are only needed on a
+keeper's key) are set in the Railway dashboard, never in a committed file. The Render account is suspended
+(D-042); its blueprint was removed (D-046). `INDEXER_BACKUP_URL` / `INDEXER_BACKUP_AUTHORIZATION` (D-037) are only needed on a
 host without a disk.
 
 ## Layout

@@ -1,7 +1,7 @@
 // The pre-advance rule (D-034) and the indexer coverage gate, without I/O.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assessHistory, indexerCoverageProblem, type OtherInvoice, type PaymentFact } from "./checklist.ts";
+import { assessHistory, happenedBefore, indexerCoverageProblem, type EventPoint, type OtherInvoice, type PaymentFact } from "./checklist.ts";
 
 const U = 10_000_000n; // 1 USDC
 const DEBTOR = "GDEBTOR";
@@ -17,8 +17,12 @@ const others = new Map<bigint, OtherInvoice>([
 ]);
 /** Payments land at ledger 100 unless given. */
 type P = Omit<PaymentFact, "ledger"> & { ledger?: number };
-const run = (payments: P[], over: Partial<typeof base> = {}) =>
-  assessHistory({ ...base, ...over, payments: payments.map((p) => ({ ledger: 100, ...p })), invoice: (id) => others.get(id) });
+/** This invoice was acknowledged at ledger 90, before the payments, unless given. */
+const run = (payments: P[], over: Partial<typeof base> & { acknowledgedAt?: EventPoint | null } = {}) =>
+  assessHistory({
+    ...base, acknowledgedAt: { ledger: 90 }, ...over,
+    payments: payments.map((p) => ({ ledger: 100, ...p })), invoice: (id) => others.get(id),
+  });
 
 test("a clean invoice passes", () => {
   const a = run([]);
@@ -87,6 +91,10 @@ test("the indexer must be the right one, ready, gap-free, current and cover the 
   assert.match(indexerCoverageProblem({ ...healthy, lockbox: "COTHER" }, "CLOCK", 150, 510, 24)!, /follows COTHER/);
   assert.match(indexerCoverageProblem({ ...healthy, ready: false }, "CLOCK", 150, 510, 24)!, /catching up/);
   assert.match(indexerCoverageProblem({ ...healthy, historyGap: "cursor expired" }, "CLOCK", 150, 510, 24)!, /gap/);
+  // Second audit H2: a gap spoils only invoices that existed before history resumed.
+  const gap = { ...healthy, historyGap: "cursor expired", historyGapUntil: 300 };
+  assert.match(indexerCoverageProblem(gap, "CLOCK", 299, 510, 24)!, /gap that covers this invoice/);
+  assert.equal(indexerCoverageProblem(gap, "CLOCK", 300, 510, 24), null);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", 150, 600, 24)!, /100 ledgers behind/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", null, 510, 24)!, /not in the indexed history/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", 50, 510, 24)!, /before the indexed history/);
@@ -96,4 +104,33 @@ test("the indexer must be the right one, ready, gap-free, current and cover the 
 test("an acknowledged invoice created before the payment explains it; the same invoice created later doesn't", () => {
   assert.equal(run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 6n, ledger: 250 }]).unexplained, 0n);
   assert.equal(run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 6n, ledger: 150 }]).unexplained, 5n * U);
+});
+
+test("a repeat customer who paid an unacknowledged invoice before acknowledging this one is not blocked (audit 2 H1)", () => {
+  // Invoice 5 was never acknowledged; the debtor paid it at ledger 100 and acknowledged invoice 3 at 150.
+  const before = run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 5n }], { acknowledgedAt: { ledger: 150 } });
+  assert.equal(before.ok, true);
+  assert.equal(before.unexplained, 0n);
+  // Paid after acknowledging this one: could be this invoice paid via the wrong link.
+  const after = run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 5n }], { acknowledgedAt: { ledger: 90 } });
+  assert.equal(after.ok, false);
+  assert.match(after.detail, /ask them to acknowledge it/);
+  // Unknown acknowledgement time: strict.
+  assert.equal(run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 5n }], { acknowledgedAt: null }).ok, false);
+  // Still capped at that invoice's amount.
+  const over = run([{ from: DEBTOR, amount: 7n * U, toMuxedId: 5n }], { acknowledgedAt: { ledger: 150 } });
+  assert.equal(over.unexplained, 2n * U);
+});
+
+test("inside one ledger, event ids order payment and creation; without them it is strict", () => {
+  const sameLedger = new Map<bigint, OtherInvoice>([[7n, inv({ createdLedger: 100, createdEventId: "0000000000000000100-0000000001" })]]);
+  const go = (eventId?: string) => assessHistory({
+    ...base, acknowledgedAt: { ledger: 90 }, invoice: (id) => sameLedger.get(id),
+    payments: [{ from: DEBTOR, amount: 5n * U, toMuxedId: 7n, ledger: 100, eventId }],
+  });
+  assert.equal(go("0000000000000000100-0000000005").unexplained, 0n); // created, then paid
+  assert.equal(go("0000000000000000100-0000000000").unexplained, 5n * U); // paid first
+  assert.equal(go(undefined).unexplained, 5n * U); // can't tell
+  assert.equal(happenedBefore({ ledger: 1 }, { ledger: 2 }), true);
+  assert.equal(happenedBefore({ ledger: 2 }, { ledger: 2 }), false);
 });

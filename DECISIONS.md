@@ -1014,3 +1014,44 @@ now also freezes, unfreezes and claims.
   carries `to` and the amount still `held`.
 - **Breaking:** the ABI changed, so the factory and lockbox were redeployed
   (new IDs in `DEPLOYMENTS.md`).
+
+## D-046 Checklist and indexer fixes from the second audit (Dec 16)
+
+- **Repeat customers (H1).** A debtor's payment to another of their own
+  invoices that they never acknowledged used to count against every later
+  invoice, so a client who pays without acknowledging could never be financed
+  again. It is now explained (up to that invoice's amount) when it landed
+  before the debtor acknowledged *this* invoice: they confirmed owing this one
+  knowing about that payment. One paid after acknowledging this invoice still
+  counts against it; the check tells the financier to ask for an
+  acknowledgement. `assessHistory` takes `acknowledgedAt`.
+- **Same-ledger order.** "Created before the payment" and "paid before the
+  acknowledgement" compare RPC event ids (TOID-based) inside one ledger, and
+  are false when that can't be told (`happenedBefore`).
+- **RPC scan (M1).** `rpcInflows` stopped on a full page that ended in the
+  latest ledger and missed the rest. It now stops only on a short page that
+  reached it, as the indexer does; a test serves 250 events in one ledger.
+- **History gaps (H2).** A gap used to fail every invoice forever. The indexer
+  now records where history resumed (`historyGapUntil` on `/health`); invoices
+  created from there on are vouched for, older ones are not.
+  `node indexer/src/main.ts --clear-gap` clears it once an operator has
+  restored the missing range from a backup. **Not covered:** a debtor's
+  payments without an invoice id during the gap can't be seen; the gap only
+  happens if the indexer is down for longer than RPC keeps events (~7 days).
+- **Payments before an invoice existed** are no longer counted as paid; they
+  are listed under `beforeCreation` on `/flags` and the Activity page.
+- **Keeper (M2).** It runs in its own loop: a slow or failing sweep no longer
+  delays indexing or turns `/ready` false, and its last run and error are on
+  `/health`. Transactions offer the network's recent 90th-percentile inclusion
+  fee (capped at 0.01 XLM) instead of the fixed base fee. Pending sweeps
+  expire after 10 minutes; `GET /keeper` no longer writes.
+- **API.** Event and transfer lists page in SQL and take `?order=desc`;
+  responses are gzipped; each client address gets 300 requests a minute; HEAD
+  works; `/health` errors have URLs removed. Every RPC call times out after
+  30 s, and the indexer refuses to start unless the RPC server reports the
+  testnet passphrase.
+- **Ops.** The indexer image starts as root only to hand a root-owned volume to
+  the `node` user, then drops privileges (`deploy/indexer-entrypoint.sh`), so
+  Railway no longer needs `RAILWAY_RUN_UID=0`. Each lockbox's history is its
+  own file in `/data`. A resumed `deploy.sh` reuses a lockbox an earlier run
+  already deployed.

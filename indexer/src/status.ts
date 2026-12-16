@@ -3,6 +3,8 @@
 // Financing status lives on-chain (Invoice.status). Payment status exists
 // only here: it is the sum of USDC inflows whose to_muxed_id is the invoice id.
 
+import { happenedBefore } from "@lockbox/core";
+
 export type PaymentStatus = "Unpaid" | "Partial" | "Paid" | "Overpaid";
 
 export function paymentStatus(amount: bigint, paid: bigint): PaymentStatus {
@@ -34,6 +36,8 @@ export interface InvoiceRow {
   status: string;
   /** Ledger of its invoice_created event, if indexed. */
   createdLedger?: number | null;
+  /** Its invoice_created event id, to order it within a ledger. */
+  createdEventId?: string | null;
 }
 
 export interface InvoiceView extends InvoiceRow {
@@ -47,6 +51,11 @@ export interface Reconciliation {
   invoices: InvoiceView[];
   /** Payments to an id that was never issued. */
   unknownId: Inflow[];
+  /**
+   * Payments to an invoice's id that landed before the invoice was created:
+   * not counted as paid (whoever sent them couldn't have had the invoice).
+   */
+  beforeCreation: Inflow[];
   /** Inflows with no muxed id: can't be matched to an invoice. */
   unattributed: Inflow[];
   /** The business's own money moved in by repay() on its way to the financier (D-039). */
@@ -63,7 +72,10 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
   const unknownId: Inflow[] = [];
   const unattributed: Inflow[] = [];
   const repayments: Inflow[] = [];
+  const beforeCreation: Inflow[] = [];
   const known = new Set(invoices.map((i) => i.id));
+  const created = new Map(invoices.filter((i) => typeof i.createdLedger === "number")
+    .map((i) => [i.id, { ledger: i.createdLedger!, eventId: i.createdEventId ?? undefined }]));
   let totalIn = 0n;
 
   for (const f of inflows) {
@@ -71,6 +83,7 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
     if (f.muxedId === null && repaid.has(f.txHash)) repayments.push(f);
     else if (f.muxedId === null) unattributed.push(f);
     else if (!known.has(f.muxedId)) unknownId.push(f);
+    else if (created.has(f.muxedId) && happenedBefore(f, created.get(f.muxedId)!)) beforeCreation.push(f);
     else {
       const list = byId.get(f.muxedId);
       if (list) list.push(f);
@@ -86,6 +99,7 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
       return { ...inv, paid, outstanding, paymentStatus: paymentStatus(inv.amount, paid), payments };
     }),
     unknownId,
+    beforeCreation,
     unattributed,
     repayments,
     totalIn,

@@ -103,6 +103,23 @@ export interface PaymentFact {
   toMuxedId: bigint | null;
   /** Ledger the payment landed in. */
   ledger: number;
+  /** RPC event id (TOID-based, zero-padded): orders events inside one ledger. */
+  eventId?: string;
+}
+
+/** A point in the ledger's event order. */
+export interface EventPoint {
+  ledger: number;
+  eventId?: string;
+}
+
+/**
+ * True if `a` certainly happened before `b`. Inside one ledger only event ids
+ * can tell; without them the answer is no, which keeps the checks strict.
+ */
+export function happenedBefore(a: EventPoint, b: EventPoint): boolean {
+  if (a.ledger !== b.ledger) return a.ledger < b.ledger;
+  return !!a.eventId && !!b.eventId && a.eventId < b.eventId;
 }
 
 /** What is known about an invoice other than the one being financed. */
@@ -114,6 +131,8 @@ export interface OtherInvoice {
   acknowledged: boolean;
   /** Ledger it was created in; a payment before that can't have been for it. */
   createdLedger: number;
+  /** Its invoice_created event id, to order it against a payment in the same ledger. */
+  createdEventId?: string;
 }
 
 export interface HistoryAssessment {
@@ -133,14 +152,17 @@ export interface HistoryAssessment {
  * lockbox: every payment to this invoice, plus every payment from its debtor.
  *
  * A debtor payment is *explained* when it went to another issued invoice
- * that names the same debtor, which the debtor acknowledged, which already
- * existed when the payment landed, and which isn't cancelled or overpaid.
- * Anything else from the debtor (no id, an unknown id, a cancelled,
- * unacknowledged or later invoice, someone else's invoice, the excess over
- * another invoice's amount) may be money for this invoice paid the wrong way,
- * so it counts against it. The business can create invoices naming anyone,
- * so only the debtor's acknowledgement and the order of events vouch for one
- * (final review H1).
+ * that names the same debtor, which already existed when the payment landed,
+ * which isn't cancelled or overpaid, and which the debtor vouched for: either
+ * they acknowledged that invoice too, or they paid it before acknowledging
+ * this one (so they confirmed owing this invoice knowing about that payment;
+ * second audit H1: a repeat customer who pays without acknowledging).
+ * Anything else from the debtor (no id, an unknown id, a cancelled or later
+ * invoice, someone else's invoice, an unacknowledged invoice paid after
+ * acknowledging this one, the excess over another invoice's amount) may be
+ * money for this invoice paid the wrong way, so it counts against it. The
+ * business can create invoices naming anyone, so only the debtor's own
+ * actions and the order of events vouch for one (final review H1).
  *
  * The check passes when what the client is still expected to pay to this
  * invoice covers principal + fee.
@@ -154,6 +176,8 @@ export function assessHistory(a: {
   payments: PaymentFact[];
   /** Other invoices by id; undefined means never issued. */
   invoice: (id: bigint) => OtherInvoice | undefined;
+  /** When the debtor acknowledged this invoice; null if unknown. */
+  acknowledgedAt: EventPoint | null;
 }): HistoryAssessment {
   let paidToInvoice = 0n;
   let unexplained = 0n;
@@ -182,12 +206,12 @@ export function assessHistory(a: {
     } else if (other.debtor !== a.debtor) {
       unexplained += p.amount;
       reasons.add("another debtor's invoice");
-    } else if (!other.acknowledged) {
-      unexplained += p.amount;
-      reasons.add("an invoice the debtor never acknowledged");
-    } else if (other.createdLedger > p.ledger) {
+    } else if (!happenedBefore({ ledger: other.createdLedger, eventId: other.createdEventId }, p)) {
       unexplained += p.amount;
       reasons.add("an invoice created after the payment");
+    } else if (!other.acknowledged && !(a.acknowledgedAt && happenedBefore(p, a.acknowledgedAt))) {
+      unexplained += p.amount;
+      reasons.add(`invoice ${p.toMuxedId}, which the debtor never acknowledged, paid after acknowledging this one (ask them to acknowledge it)`);
     } else {
       // Count toward the other invoice; only what exceeds it is unexplained.
       const before = paidToOther.get(p.toMuxedId) ?? 0n;
@@ -224,11 +248,11 @@ export function assessHistory(a: {
 export async function getEventsAdaptive(
   server: rpc.Server,
   req: rpc.Api.GetEventsRequest,
-): Promise<rpc.Api.GetEventsResponse> {
+): Promise<rpc.Api.GetEventsResponse & { limit: number }> {
   let limit = req.limit ?? 200;
   for (;;) {
     try {
-      return await server.getEvents({ ...req, limit } as rpc.Api.GetEventsRequest);
+      return { ...(await server.getEvents({ ...req, limit } as rpc.Api.GetEventsRequest)), limit };
     } catch (e) {
       if (!/-32001|processing limit/.test(errorText(e)) || limit <= 10) throw e;
       limit = Math.max(10, Math.floor(limit / 4));
@@ -252,11 +276,16 @@ export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: s
   }, {
     type: "contract",
     contractIds: [lockbox],
-    topics: [[xdr.ScVal.scvSymbol("invoice_created").toXDR("base64"), "*"]],
+    topics: [
+      [xdr.ScVal.scvSymbol("invoice_created").toXDR("base64"), "*"],
+      [xdr.ScVal.scvSymbol("acknowledged").toXDR("base64"), "*"],
+    ],
   }];
   const out: Array<PaymentFact & { txHash: string }> = [];
-  /** Creation ledger of each invoice created inside the scanned range. */
-  const created = new Map<bigint, number>();
+  /** Creation of each invoice created inside the scanned range. */
+  const created = new Map<bigint, EventPoint>();
+  /** Acknowledgement of each invoice acknowledged inside the scanned range. */
+  const acknowledged = new Map<bigint, EventPoint>();
   // RPC scans a bounded ledger range per call, so a short page is not the
   // end: keep going until the cursor reaches the latest ledger.
   let page = await getEventsAdaptive(server, { filters, startLedger: start, limit: 200 });
@@ -264,18 +293,23 @@ export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: s
     for (const ev of page.events) {
       if (ev.contractId?.contractId() === lockbox) {
         const le = decodeLockboxEvent(ev.topic, ev.value);
-        if (le?.name === "invoice_created" && le.id !== null) created.set(le.id, ev.ledger);
+        if (le?.name === "invoice_created" && le.id !== null) created.set(le.id, { ledger: ev.ledger, eventId: ev.id });
+        if (le?.name === "acknowledged" && le.id !== null) acknowledged.set(le.id, { ledger: ev.ledger, eventId: ev.id });
         continue;
       }
       if (ev.contractId?.contractId() !== usdcSac) continue;
       const t = decodeSacTransfer(ev.topic, ev.value);
-      if (t && t.to === lockbox) out.push({ from: t.from, amount: t.amount, toMuxedId: t.toMuxedId, txHash: ev.txHash, ledger: ev.ledger });
+      if (t && t.to === lockbox) {
+        out.push({ from: t.from, amount: t.amount, toMuxedId: t.toMuxedId, txHash: ev.txHash, ledger: ev.ledger, eventId: ev.id });
+      }
     }
-    if (cursorLedger(page.cursor) >= page.latestLedger) break;
+    // A full page may stop inside the latest ledger: only a short page that
+    // reached it is the end (second audit M1; same rule as the indexer).
+    if (page.events.length < page.limit && cursorLedger(page.cursor) >= page.latestLedger) break;
     if (i >= 2000) throw new Error(`RPC scan did not reach the latest ledger (stopped at ${cursorLedger(page.cursor)})`);
     page = await getEventsAdaptive(server, { filters, cursor: page.cursor, limit: 200 });
   }
-  return { inflows: out, created, oldestLedger: start, latestLedger: page.latestLedger };
+  return { inflows: out, created, acknowledged, oldestLedger: start, latestLedger: page.latestLedger };
 }
 
 // ------------------------------------------------------------ indexer side
@@ -289,6 +323,8 @@ export interface IndexerHealth {
   cursorLedger?: number;
   rpcLatestLedger?: number;
   historyGap?: string | null;
+  /** First ledger after the last gap: invoices created from here on have a complete history. */
+  historyGapUntil?: number | null;
 }
 
 /** Why the indexer can't vouch for an invoice's history, or null if it can. */
@@ -301,12 +337,15 @@ export function indexerCoverageProblem(
 ): string | null {
   if (h.lockbox !== lockbox) return `indexer follows ${h.lockbox ?? "nothing"}, not this lockbox`;
   if (!h.ready) return "indexer is still catching up";
-  if (h.historyGap) return `indexer history has a gap: ${h.historyGap}`;
   const lag = rpcLatest - (h.cursorLedger ?? 0);
   if (lag > maxLag) return `indexer is ${lag} ledgers behind the network`;
   if (createdLedger === null) return "the invoice's creation is not in the indexed history";
   if (h.startLedger === undefined || createdLedger < h.startLedger) {
     return `invoice created at ledger ${createdLedger}, before the indexed history (from ${h.startLedger ?? "?"})`;
+  }
+  // A gap only spoils invoices that existed before the history resumed.
+  if (h.historyGap && !(typeof h.historyGapUntil === "number" && createdLedger >= h.historyGapUntil)) {
+    return `indexer history has a gap that covers this invoice: ${h.historyGap}`;
   }
   return null;
 }
@@ -388,7 +427,7 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
 
   await safe("rpc", async () => {
     if (!invoice) return [false, "invoice unknown"];
-    const { inflows, created, oldestLedger, latestLedger } = await rpcInflows(i.server, i.usdcSac, i.lockbox, i.fromLedger);
+    const { inflows, created, acknowledged, oldestLedger, latestLedger } = await rpcInflows(i.server, i.usdcSac, i.lockbox, i.fromLedger);
     // Look up every other invoice the debtor paid (bounded: a debtor paying
     // dozens of ids is itself worth a manual look).
     const others = new Map<bigint, OtherInvoice | undefined>();
@@ -402,7 +441,8 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
           debtor: o.debtor, status: INVOICE_STATUS[o.status] ?? String(o.status), amount: BigInt(o.amount),
           acknowledged: o.acknowledged,
           // Not created inside the scanned range: it existed before every payment in it.
-          createdLedger: created.get(id) ?? oldestLedger - 1,
+          createdLedger: created.get(id)?.ledger ?? oldestLedger - 1,
+          createdEventId: created.get(id)?.eventId,
         });
       } catch (e) {
         if (!(e instanceof ContractError && e.code === 1)) throw e; // 1 NotFound: never issued
@@ -412,6 +452,8 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     const a = assessHistory({
       invoiceId: i.invoiceId, amount: BigInt(invoice.amount), debtor: invoice.debtor,
       principal: i.principal, fee: i.fee, payments: inflows, invoice: (id) => others.get(id),
+      // Acknowledged before the scanned range: no payment in it came first.
+      acknowledgedAt: acknowledged.get(i.invoiceId) ?? (invoice.acknowledged ? { ledger: oldestLedger - 1 } : null),
     });
     // RPC keeps about 7 days; the indexer check covers older history.
     return [a.ok, `${a.detail} (ledgers ${oldestLedger}-${latestLedger})`];
@@ -421,7 +463,7 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     if (!invoice) return [false, "invoice unknown"];
     const health = (await fetchJson("/health")) as IndexerHealth;
     const one = (await fetchJson(`/invoices/${i.invoiceId}`, true)) as
-      | { events?: Array<{ name: string; ledger: number }> }
+      | { events?: Array<{ name: string; ledger: number; eventId?: string }> }
       | null;
     if (!one) return [false, "the indexer has not seen this invoice"];
     const created = one.events?.find((e) => e.name === "invoice_created")?.ledger ?? null;
@@ -430,7 +472,10 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     if (problem) return [false, problem];
     if (health.usdcSac !== i.usdcSac) return [false, `indexer follows token ${health.usdcSac ?? "unknown"}, not ${i.usdcSac}`];
 
-    type Row = { id: string; debtor: string; status: string; amount: string; acknowledged: boolean; createdLedger?: number | null };
+    type Row = {
+      id: string; debtor: string; status: string; amount: string; acknowledged: boolean;
+      createdLedger?: number | null; createdEventId?: string | null;
+    };
     type Pay = { from: string; amount: string; muxedId: string | null; eventId?: string; ledger: number };
     const all = await fetchAll<Row>("/invoices");
     const byId = new Map<bigint, OtherInvoice>();
@@ -439,6 +484,7 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
       byId.set(BigInt(x.id), {
         debtor: x.debtor, status: x.status, amount: BigInt(x.amount), acknowledged: x.acknowledged,
         createdLedger: typeof x.createdLedger === "number" ? x.createdLedger : Number.MAX_SAFE_INTEGER,
+        createdEventId: x.createdEventId ?? undefined,
       });
     }
     const toInvoice = (one as { payments?: Pay[] }).payments ?? [];
@@ -450,11 +496,16 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
         if (seen.has(p.eventId)) continue;
         seen.add(p.eventId);
       }
-      payments.push({ from: p.from, amount: BigInt(p.amount), toMuxedId: p.muxedId === null ? null : BigInt(p.muxedId), ledger: p.ledger });
+      payments.push({
+        from: p.from, amount: BigInt(p.amount), toMuxedId: p.muxedId === null ? null : BigInt(p.muxedId),
+        ledger: p.ledger, eventId: p.eventId,
+      });
     }
+    const ack = one.events?.find((e) => e.name === "acknowledged");
     const a = assessHistory({
       invoiceId: i.invoiceId, amount: BigInt(invoice.amount), debtor: invoice.debtor,
       principal: i.principal, fee: i.fee, payments, invoice: (id) => byId.get(id),
+      acknowledgedAt: ack ? { ledger: ack.ledger, eventId: ack.eventId } : null,
     });
     return [a.ok, `${a.detail} (full history from ledger ${health.startLedger})`];
   });

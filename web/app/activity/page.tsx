@@ -27,7 +27,7 @@ export default function ActivityPage() {
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
 
-  const extra = [...(flags.data?.unknownId ?? []), ...(flags.data?.unattributed ?? [])];
+  const extra = [...(flags.data?.unknownId ?? []), ...(flags.data?.beforeCreation ?? []), ...(flags.data?.unattributed ?? [])];
   const all = ledgerOf(ev.data ?? [], inv.data ?? [], extra);
   const count = (k: Kind | "all") => (k === "all" ? all.length : all.filter((e) => e.kind === k).length);
   const needle = q.trim().replace(/^#/, "").toUpperCase();

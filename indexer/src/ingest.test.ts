@@ -95,6 +95,7 @@ test("a cursor older than RPC retention restarts at the oldest ledger and record
   await new Ingestor(server, store, { usdcSac: USDC, lockbox: LOCKBOX, deployLedger: 40 }).poll();
   assert.match(store.getMeta("history_gap")!, /expired/);
   assert.equal(calls.at(-1)!.startLedger, 100);
+  assert.equal(store.getMeta("history_gap_until"), "100");
 });
 
 test("a deploy ledger older than retention is a recorded gap from the start", async () => {
@@ -102,5 +103,6 @@ test("a deploy ledger older than retention is a recorded gap from the start", as
   const { server } = fakeServer([{ events: [], cursorLedger: 200 }], 200, { oldest: 100 });
   await new Ingestor(server, store, { usdcSac: USDC, lockbox: LOCKBOX, deployLedger: 40 }).poll();
   assert.match(store.getMeta("history_gap")!, /older than RPC retention/);
+  assert.equal(store.getMeta("history_gap_until"), "100");
   assert.equal(store.getMeta("start_ledger"), "100");
 });

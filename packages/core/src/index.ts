@@ -10,6 +10,6 @@ export { invoiceReference, toHex, fromHex } from "./reference.ts";
 export { LOCKBOX_ERRORS, FACTORY_ERRORS, SAC_ERRORS, errorName } from "./errors.ts";
 export {
   preAdvanceChecklist, assessHistory, indexerCoverageProblem, rpcInflows, getEventsAdaptive, cursorLedger, errorText,
-  CHECK_LABELS, INVOICE_STATUS,
-  type Check, type ChecklistInput, type PaymentFact, type OtherInvoice, type HistoryAssessment, type IndexerHealth,
+  CHECK_LABELS, INVOICE_STATUS, happenedBefore,
+  type Check, type ChecklistInput, type PaymentFact, type OtherInvoice, type HistoryAssessment, type IndexerHealth, type EventPoint,
 } from "./checklist.ts";

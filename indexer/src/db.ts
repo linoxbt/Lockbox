@@ -203,14 +203,18 @@ export class Store {
     const rows = this.db.prepare(
       `SELECT i.id, i.amount, i.due, i.debtor, i.acknowledged, i.status,
          (SELECT MIN(e.ledger) FROM lockbox_events e
-           WHERE e.lockbox = i.lockbox AND e.invoice_id = i.id AND e.name = 'invoice_created') AS created_ledger
+           WHERE e.lockbox = i.lockbox AND e.invoice_id = i.id AND e.name = 'invoice_created') AS created_ledger,
+         (SELECT MIN(e.event_id) FROM lockbox_events e
+           WHERE e.lockbox = i.lockbox AND e.invoice_id = i.id AND e.name = 'invoice_created') AS created_event_id
        FROM invoices i WHERE i.lockbox = ? ORDER BY CAST(i.id AS INTEGER)`,
     ).all(this.lockbox) as Array<{
       id: string; amount: string; due: number; debtor: string; acknowledged: number; status: string; created_ledger: number | null;
+      created_event_id: string | null;
     }>;
     return rows.map((r) => ({
       id: BigInt(r.id), amount: BigInt(r.amount), due: r.due, debtor: r.debtor,
       acknowledged: r.acknowledged === 1, status: r.status, createdLedger: r.created_ledger ?? null,
+      createdEventId: r.created_event_id ?? null,
     }));
   }
 
@@ -248,6 +252,16 @@ export class Store {
     }));
   }
 
+  /** Row counts for paged lists (X-Total-Count), without loading the rows. */
+  countTransfers(direction: "in" | "out", from?: string): number {
+    const sql = `SELECT COUNT(*) AS n FROM transfers WHERE lockbox = ? AND direction = ?${from ? " AND from_addr = ?" : ""}`;
+    return (this.db.prepare(sql).get(...[this.lockbox, direction, ...(from ? [from] : [])]) as { n: number }).n;
+  }
+
+  countEvents(): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM lockbox_events WHERE lockbox = ?").get(this.lockbox) as { n: number }).n;
+  }
+
   counts(): { transfersIn: number; transfersOut: number; events: number } {
     const n = (sql: string) => (this.db.prepare(sql).get(this.lockbox) as { n: number }).n;
     return {
@@ -270,6 +284,17 @@ export class Store {
    * until its swept event is indexed, which settles it (D-035).
    */
   keeperRuns(): Array<{ txHash: string; ledger: number; paid: string; at: string; status: string }> {
+    return this.db.prepare("SELECT tx_hash AS txHash, ledger, paid, at, status FROM keeper_runs WHERE lockbox = ? ORDER BY at")
+      .all(this.lockbox) as Array<{ txHash: string; ledger: number; paid: string; at: string; status: string }>;
+  }
+
+  /**
+   * Settles pending sweeps: confirmed once their swept event is indexed, and
+   * 'expired' once a pending one is older than `expireMs` with no such event
+   * (a transaction is valid for one minute, so it can no longer land). Called
+   * by the keeper, not by reads: GET /keeper no longer writes.
+   */
+  settleKeeperRuns(now = Date.now(), expireMs = 10 * 60_000): void {
     this.db.prepare(
       `UPDATE keeper_runs SET status = 'confirmed',
          ledger = (SELECT e.ledger FROM lockbox_events e WHERE e.tx_hash = keeper_runs.tx_hash AND e.name = 'swept' LIMIT 1),
@@ -277,8 +302,14 @@ export class Store {
        WHERE lockbox = ? AND status = 'pending'
          AND EXISTS (SELECT 1 FROM lockbox_events e WHERE e.tx_hash = keeper_runs.tx_hash AND e.name = 'swept')`,
     ).run(this.lockbox);
-    return this.db.prepare("SELECT tx_hash AS txHash, ledger, paid, at, status FROM keeper_runs WHERE lockbox = ? ORDER BY at")
-      .all(this.lockbox) as Array<{ txHash: string; ledger: number; paid: string; at: string; status: string }>;
+    const r = this.db.prepare(
+      "UPDATE keeper_runs SET status = 'expired' WHERE lockbox = ? AND status = 'pending' AND at < ?",
+    ).run(this.lockbox, new Date(now - expireMs).toISOString());
+    this.version += r.changes > 0 ? 1 : 0;
+  }
+
+  deleteMeta(key: string): void {
+    this.db.prepare("DELETE FROM meta WHERE key = ?").run(key);
   }
 
   /** A consistent copy of the database at `path` (for off-box backups). */
