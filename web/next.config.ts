@@ -79,6 +79,9 @@ const config: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const, outputFileTracingRoot: resolve(import.meta.dirname, "..") } : {}),
   env: values,
   poweredByHeader: false,
+  // Pages revalidate every 60 s (app/layout.tsx); a cache may serve a stale page for at
+  // most 5 minutes more, not the default year, so a redeploy is never long hidden.
+  expireTime: 360,
   async headers() {
     return [{
       source: "/:path*",
