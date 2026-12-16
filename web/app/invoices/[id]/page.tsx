@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toW, U64_MAX } from "@lockbox/core";
+import { refHex, shortRef } from "@/components/reference.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { TiltCard } from "@/components/invoice-card.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxLink } from "@/components/ui.tsx";
@@ -143,6 +144,7 @@ export default function InvoicePage() {
               <dt>Ever financed</dt><dd>{c ? (c.inv.ever_financed ? "yes" : "no") : "…"}</dd>
               <dt>Business</dt><dd>{c ? <Addr value={c.business} /> : "…"}</dd>
               <dt>Client</dt><dd>{c ? <Addr value={c.inv.debtor} /> : "…"}</dd>
+              <dt>Reference</dt><dd className="mono" title={c ? refHex(c.inv.reference) : undefined}>{c ? shortRef(refHex(c.inv.reference)) : "…"}</dd>
             </dl>
           </section>
 

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { toStroops, toW } from "@lockbox/core";
+import { fromHex, toStroops, toW } from "@lockbox/core";
+import { ReferenceFields, refHex, shortRef, useReference } from "@/components/reference.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, WalletBar } from "@/components/ui.tsx";
 import { sc, send, STATUS, usdc, usdcTransfer } from "@/lib/chain.ts";
@@ -250,13 +251,15 @@ function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; on
   const [amount, setAmount] = useState("10");
   const [days, setDays] = useState("30");
   const [debtor, setDebtor] = useState(CONFIG.demo.client);
+  const [ref, refCtl] = useReference();
   const value = parse(amount);
   const dueDays = /^\d{1,4}$/.test(days.trim()) ? Number(days) : NaN;
   const reason = notBusiness ?? (
     value === null || value <= 0n ? "Enter an amount" :
     !(dueDays >= 1 && dueDays <= 3650) ? "Due in 1 to 3650 days" :
     !isAccount(debtor) ? "Enter the client's G address" :
-    debtor === address ? "The client can't be the business itself (InvalidDebtor)" : null);
+    debtor === address ? "The client can't be the business itself (InvalidDebtor)" :
+    !ref.hex ? "Enter the invoice number (or choose the invoice file)" : null);
   return (
     <div className="card">
       <div className="card-h"><h2>New invoice</h2><Icon.Plus /></div>
@@ -266,13 +269,15 @@ function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; on
           <label>Due in (days)<input value={days} onChange={(e) => setDays(e.target.value)} inputMode="numeric" data-testid="new-days" /></label>
         </div>
         <label>Client&apos;s Stellar account<input className="mono" value={debtor} onChange={(e) => setDebtor(e.target.value.trim())} data-testid="new-debtor" /></label>
+        <ReferenceFields ctl={refCtl} testId="new-ref" label="Invoice number" />
+        {ref.hex ? <span className="muted small">Reference <span className="mono">{shortRef(ref.hex)}</span>: the client enters the same {refCtl.file ? "file" : "number"} to acknowledge. A reference can&apos;t be used twice.</span> : null}
       </form>
       <TxButton
         label="Create invoice"
         testId="create"
         disabledReason={reason}
         run={() => send(address!, L, "create_invoice", [
-          sc.i128(value!), sc.u64(Math.floor(Date.now() / 1000) + dueDays * DAY), sc.addr(debtor),
+          sc.i128(value!), sc.u64(Math.floor(Date.now() / 1000) + dueDays * DAY), sc.addr(debtor), sc.bytes(fromHex(ref.hex!)),
         ])}
         onDone={(sent) => onDone(BigInt(sent.result as bigint))}
       />
@@ -324,7 +329,8 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
           <div style={{ margin: "6px 0 8px" }}><Addr value={w} full /></div>
           <p className="muted small">
             A normal Stellar address. USDC sent here credits lockbox <Addr value={L} /> and carries invoice
-            id {String(id)} in the transfer event. Send the client this link:
+            id {String(id)} in the transfer event. Its reference is <span className="mono" data-testid="detail-ref">{shortRef(refHex(inv.reference))}</span>.
+            Send the client this link with the invoice:
           </p>
           <a href={payLink} data-testid="paylink" className="mono small" style={{ wordBreak: "break-all" }}>{payLink}</a>
         </div>

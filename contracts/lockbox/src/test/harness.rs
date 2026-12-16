@@ -3,9 +3,9 @@
 //! a client's wallet would send them.
 
 use soroban_sdk::{
-    testutils::{Address as _, Ledger, MuxedAddress as _},
+    testutils::{Address as _, IssuerFlags, Ledger, MuxedAddress as _},
     token::{StellarAssetClient, TokenClient},
-    Address, Env, MuxedAddress,
+    Address, BytesN, Env, MuxedAddress,
 };
 
 use crate::{Lockbox, LockboxClient};
@@ -25,6 +25,14 @@ pub struct T<'a> {
     pub lockbox: LockboxClient<'a>,
     pub usdc: TokenClient<'a>,
     pub usdc_admin: StellarAssetClient<'a>,
+    refs: core::cell::Cell<u32>,
+}
+
+/// A distinct document reference (the SHA-256 the business registers) per `n`.
+pub fn reference(env: &Env, n: u32) -> BytesN<32> {
+    let mut b = [7u8; 32];
+    b[..4].copy_from_slice(&n.to_be_bytes());
+    BytesN::from_array(env, &b)
 }
 
 impl<'a> T<'a> {
@@ -40,13 +48,15 @@ impl<'a> T<'a> {
         let financier = Address::generate(&env);
 
         let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+        // Revocable like Circle's USDC, so tests can freeze an account.
+        sac.issuer().set_flag(IssuerFlags::RevocableFlag);
         let usdc = TokenClient::new(&env, &sac.address());
         let usdc_admin = StellarAssetClient::new(&env, &sac.address());
 
         let id = env.register(Lockbox, (&business, &sac.address(), MAX_BPS));
         let lockbox = LockboxClient::new(&env, &id);
 
-        T { env, business, debtor, financier, lockbox, usdc, usdc_admin }
+        T { env, business, debtor, financier, lockbox, usdc, usdc_admin, refs: core::cell::Cell::new(0) }
     }
 
     /// Stops mocking auth: from here on a call succeeds only with the
@@ -55,15 +65,26 @@ impl<'a> T<'a> {
         self.env.set_auths(&[]);
     }
 
-    /// Creates an invoice due in 30 days.
+    /// A reference no invoice of this lockbox has used yet.
+    pub fn next_ref(&self) -> BytesN<32> {
+        self.refs.set(self.refs.get() + 1);
+        reference(&self.env, self.refs.get())
+    }
+
+    /// Creates an invoice due in 30 days, with a fresh reference.
     pub fn invoice(&self, amount: i128) -> u64 {
-        self.lockbox.create_invoice(&amount, &(NOW + 30 * DAY), &self.debtor)
+        self.lockbox.create_invoice(&amount, &(NOW + 30 * DAY), &self.debtor, &self.next_ref())
+    }
+
+    /// The debtor acknowledges invoice `id`, naming its stored reference.
+    pub fn ack(&self, id: u64) {
+        self.lockbox.acknowledge(&id, &self.lockbox.get_invoice(&id).reference);
     }
 
     /// Creates and acknowledges an invoice.
     pub fn acknowledged_invoice(&self, amount: i128) -> u64 {
         let id = self.invoice(amount);
-        self.lockbox.acknowledge(&id);
+        self.ack(id);
         id
     }
 

@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::{contracttype, Address, BytesN};
 
 /// Financing lifecycle of an invoice. This is *not* payment status: whether
 /// the client has paid is derived off-chain by the indexer from SAC transfer
@@ -27,6 +27,11 @@ pub struct Invoice {
     /// Due date, unix seconds (ledger time).
     pub due: u64,
     pub debtor: Address,
+    /// SHA-256 of the invoice document (or of the business's own reference
+    /// text). Unique among the lockbox's live invoices, and named again by the
+    /// debtor in `acknowledge`, so one receivable can't be issued, and
+    /// financed, under two ids (D-045).
+    pub reference: BytesN<32>,
     /// The debtor's on-chain notice of assignment: "I will pay invoice id to W(lockbox, id)".
     pub acknowledged: bool,
     /// Set once by `advance`; an id is never financed twice.

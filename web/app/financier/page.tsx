@@ -10,7 +10,7 @@ import { read, sc, send, server, STATUS, usdc, usdcBalance, usdcTransfer, type R
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
-import { L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
+import { isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -99,16 +99,24 @@ function HeldCard({ onDone }: { onDone: () => void }) {
   const { address } = useWallet();
   const held = usePoll(() => (address ? read<bigint>(L, "held", [sc.addr(address)]) : Promise.resolve(null)), 8000, [address]);
   const amount = held.data === null || held.data === undefined ? null : BigInt(held.data);
+  const [to, setTo] = useState("");
+  const dest = to.trim() || address || "";
   return (
     <div className="card" data-testid="held">
       <div className="card-h"><h2>Held for you in the lockbox</h2><Pill tone="warn">{amount !== null ? `${usdc(amount)} USDC` : "connect to see"}</Pill></div>
       <p className="muted small" style={{ margin: "0 0 12px" }}>
         A payout to you was refused by USDC (missing trustline or a frozen account), so the lockbox kept it for you. It
-        already counts as repaid. Fix the account, then claim it.
+        already counts as repaid. Fix the account and claim it, or claim it to another account you control.
       </p>
+      <form className="form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
+        <label>Send to (optional, defaults to this wallet)
+          <input className="mono" value={to} onChange={(e) => setTo(e.target.value)} placeholder={address ?? "G… or C… address"} data-testid="claim-to" />
+        </label>
+      </form>
       <TxButton label="Claim" testId="claim"
-        disabledReason={!address ? "Connect your wallet first" : amount === null ? "Loading…" : amount <= 0n ? "Nothing is held for this wallet" : null}
-        run={() => send(address!, L, "claim", [sc.addr(address!)])}
+        disabledReason={!address ? "Connect your wallet first" : amount === null ? "Loading…" : amount <= 0n ? "Nothing is held for this wallet" :
+          !isAddress(dest) ? "Enter a valid Stellar address to send it to" : dest === L ? "Can't claim into the lockbox itself" : null}
+        run={() => send(address!, L, "claim", [sc.addr(address!), sc.addr(dest)])}
         onDone={() => { void held.reload(); onDone(); }} />
     </div>
   );

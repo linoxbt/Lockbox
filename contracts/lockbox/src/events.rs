@@ -2,7 +2,7 @@
 //! struct name in snake_case; invoice ids are topics so an indexer can filter
 //! on them. Amounts are USDC stroops.
 
-use soroban_sdk::{contractevent, Address};
+use soroban_sdk::{contractevent, Address, BytesN};
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -12,6 +12,8 @@ pub struct InvoiceCreated {
     pub amount: i128,
     pub due: u64,
     pub debtor: Address,
+    /// SHA-256 of the invoice document (D-045).
+    pub reference: BytesN<32>,
 }
 
 #[contractevent]
@@ -120,11 +122,15 @@ pub struct Held {
     pub held: i128,
 }
 
-/// The financier collected what was held for it.
+/// The financier collected what was held for it, paid to `to`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Claimed {
     #[topic]
     pub financier: Address,
+    pub to: Address,
     pub amount: i128,
+    /// Still held for this financier: non-zero only when the lockbox held
+    /// less than that (an issuer clawback, D-045).
+    pub held: i128,
 }

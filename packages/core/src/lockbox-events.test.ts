@@ -51,3 +51,25 @@ test("cursorLedger reads the ledger out of an RPC event cursor (TOID)", () => {
   assert.equal(cursorLedger("0026812351252570112-0000000000"), 6242737);
   assert.equal(cursorLedger(""), 0);
 });
+
+test("invoice_created: the reference comes back as hex; claimed carries its recipient", () => {
+  const debtor = Keypair.random().publicKey();
+  const ref = new Uint8Array(32).fill(0xab);
+  const created = decodeLockboxEvent(
+    [xdr.ScVal.scvSymbol("invoice_created"), xdr.ScVal.scvU64(4n)],
+    map([["amount", i128(1n)], ["debtor", new Address(debtor).toScVal()], ["due", nativeToScVal(9n, { type: "u64" })],
+      ["reference", nativeToScVal(ref, { type: "bytes" })]]),
+  );
+  assert.equal(created?.id, 4n);
+  assert.equal(created?.data.reference, "ab".repeat(32));
+  const fin = Keypair.random().publicKey();
+  const to = Keypair.random().publicKey();
+  const claimed = decodeLockboxEvent(
+    [xdr.ScVal.scvSymbol("claimed"), new Address(fin).toScVal()],
+    map([["amount", i128(4n)], ["held", i128(1n)], ["to", new Address(to).toScVal()]]),
+  );
+  assert.equal(claimed?.to, fin);
+  assert.deepEqual(claimed?.data, { amount: 4n, held: 1n, to });
+  assert.equal(errorName(17), "Error(Contract, #17) DuplicateReference");
+  assert.equal(errorName(18), "Error(Contract, #18) ReferenceMismatch");
+});

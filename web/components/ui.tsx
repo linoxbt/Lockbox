@@ -84,16 +84,19 @@ export function TxButton({
         onClick={async () => {
           setBusy(true);
           setResult(null);
+          let sent: Sent;
           try {
-            const sent = await run();
-            setResult({ ok: true, sent });
-            activity?.push({ label, hash: sent.hash, testId });
-            onDone?.(sent);
+            sent = await run();
           } catch (e) {
             setResult({ ok: false, error: e instanceof Error ? e.message : String(e) });
-          } finally {
             setBusy(false);
+            return;
           }
+          // The transaction landed: a failure in the follow-up (a refresh) must not read as a failed transaction.
+          setResult({ ok: true, sent });
+          setBusy(false);
+          activity?.push({ label, hash: sent.hash, testId });
+          try { onDone?.(sent); } catch (e) { console.error("after transaction", e); }
         }}
       >
         {busy ? "Waiting for wallet / network…" : label}

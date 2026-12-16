@@ -164,7 +164,7 @@ function CheckoutShell({ children }: { children: ReactNode }) {
       <div className="checkout-top">
         <Brand />
         <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Check this link against the Lockbox factory">
-          <Icon.Shield size={15} /> Payment to a Lockbox contract on Stellar testnet <u>Verify</u>
+          <Icon.Shield size={15} /> Stellar testnet. <u>Check this link</u>
         </Link>
       </div>
       <main className="checkout" ref={main}>

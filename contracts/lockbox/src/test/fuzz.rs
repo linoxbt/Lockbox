@@ -6,7 +6,10 @@
 //! 2. Without a release, after a final sweep, the financier has received
 //!    exactly min(pre-existing + inflows + repay amounts, principal + fee).
 //! 3. The lockbox never pays out more than it has received.
-//! 4. Withdraw never succeeds while a financing or a request is open.
+//! 4. Withdraw never succeeds while a financing or a request is open, and
+//!    never touches USDC held for the financier.
+//! 5. While the financier's account is frozen, payouts are held for it
+//!    (still counted as repaid); `claim` pays them out once, after unfreezing.
 //!
 //! A second property test covers the request lifecycle before an advance
 //! (invariants 5-7, D-032).
@@ -25,6 +28,10 @@ enum Op {
     Repay(i128),
     Release,
     Withdraw(i128),
+    /// The issuer freezes / unfreezes the financier's USDC (D-039).
+    Freeze,
+    Unfreeze,
+    Claim,
 }
 
 fn op() -> impl Strategy<Value = Op> {
@@ -34,6 +41,9 @@ fn op() -> impl Strategy<Value = Op> {
         2 => (1..=30 * USDC).prop_map(Op::Repay),
         1 => Just(Op::Release),
         2 => (1..=30 * USDC).prop_map(Op::Withdraw),
+        1 => Just(Op::Freeze),
+        1 => Just(Op::Unfreeze),
+        1 => Just(Op::Claim),
     ]
 }
 
@@ -73,6 +83,7 @@ proptest! {
         let mut repay_pulled: i128 = 0;
         let mut withdrawn: i128 = 0;
         let mut released = false;
+        let mut frozen = false;
 
         for op in ops {
             match op {
@@ -111,36 +122,68 @@ proptest! {
                 }
                 Op::Withdraw(a) => {
                     let open = t.lockbox.get_active().is_some() || t.lockbox.get_request().is_some();
-                    let balance = t.lockbox_balance();
+                    // Only the balance above what is held for the financier is free.
+                    let free = t.lockbox_balance() - t.lockbox.held_total();
                     let res = t.lockbox.try_withdraw(&t.business, &a);
                     if open {
                         // (4)
                         prop_assert_eq!(res, Err(Ok(Error::FinancingOpen)));
-                    } else if a <= balance {
+                    } else if a <= free {
                         prop_assert_eq!(res, Ok(Ok(())));
                         withdrawn += a;
                     } else {
                         prop_assert_eq!(res, Err(Ok(Error::InvalidAmount)));
                     }
                 }
+                Op::Freeze => {
+                    t.usdc_admin.set_authorized(&t.financier, &false);
+                    frozen = true;
+                }
+                Op::Unfreeze => {
+                    t.usdc_admin.set_authorized(&t.financier, &true);
+                    frozen = false;
+                }
+                Op::Claim => {
+                    let held = t.lockbox.held(&t.financier);
+                    let res = t.lockbox.try_claim(&t.financier, &t.financier);
+                    if held == 0 {
+                        prop_assert_eq!(res, Err(Ok(Error::NothingHeld)));
+                    } else if frozen {
+                        // (5) refused, and still held.
+                        prop_assert_eq!(res, Err(Ok(Error::TransferFailed)));
+                        prop_assert_eq!(t.lockbox.held(&t.financier), held);
+                    } else {
+                        prop_assert_eq!(res, Ok(Ok(held)));
+                        prop_assert_eq!(t.lockbox.held(&t.financier), 0);
+                    }
+                }
             }
 
-            let received = t.balance(&t.financier);
-            // (1)
-            prop_assert!(received <= owed_total);
+            let paid = t.balance(&t.financier);
+            let held = t.lockbox.held(&t.financier);
+            let credited = paid + held;
+            // (1) paid out plus held never exceeds what is owed.
+            prop_assert!(credited <= owed_total);
+            prop_assert_eq!(t.lockbox.held_total(), held);
             // Bookkeeping matches the token balances.
             if let Some(f) = t.lockbox.get_active() {
-                prop_assert_eq!(f.repaid, received);
-                prop_assert_eq!(t.lockbox.owed(), owed_total - received);
+                prop_assert_eq!(f.repaid, credited);
+                prop_assert_eq!(t.lockbox.owed(), owed_total - credited);
             }
-            // (3) everything that left the lockbox came in first.
-            let from_lockbox = received - repay_pulled;
-            prop_assert!(from_lockbox >= 0);
-            prop_assert!(from_lockbox + withdrawn <= pre_existing + inflows);
-            prop_assert_eq!(t.lockbox_balance(), pre_existing + inflows - from_lockbox - withdrawn);
+            // (3) everything that left the lockbox came in first, and what is
+            // held is still in it.
+            let balance = t.lockbox_balance();
+            prop_assert_eq!(balance, pre_existing + inflows + repay_pulled - paid - withdrawn);
+            prop_assert!(balance >= held);
+            prop_assert_eq!(t.lockbox.shortfall(), 0);
         }
 
+        t.usdc_admin.set_authorized(&t.financier, &true);
         t.lockbox.sweep();
+        if t.lockbox.held(&t.financier) > 0 {
+            t.lockbox.claim(&t.financier, &t.financier);
+        }
+        prop_assert_eq!(t.lockbox.held_total(), 0);
         let received = t.balance(&t.financier);
         prop_assert!(received <= owed_total);
         let status = t.lockbox.get_invoice(&id).status;

@@ -15,6 +15,7 @@ export const sc = {
   u64: (v: bigint | number) => nativeToScVal(BigInt(v), { type: "u64" }),
   i128: (v: bigint) => nativeToScVal(v, { type: "i128" }),
   addr: (a: string) => new Address(a).toScVal(),
+  bytes: (b: Uint8Array) => nativeToScVal(b, { type: "bytes" }),
 };
 
 export const read = <T>(contract: string, method: string, args: xdr.ScVal[] = []) =>
@@ -24,6 +25,8 @@ export interface ChainInvoice {
   amount: bigint;
   due: bigint;
   debtor: string;
+  /** SHA-256 of the invoice document or number (D-045). */
+  reference: Uint8Array;
   acknowledged: boolean;
   ever_financed: boolean;
   status: number;

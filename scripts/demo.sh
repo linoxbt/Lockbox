@@ -117,16 +117,22 @@ fi
 info "lockbox balance $(bal "$L") USDC; business $(bal "$BUSINESS"), financier $(bal "$FINANCIER"), client $(bal "$CLIENT")"
 
 # ---------------------------------------------------------------- 1. invoice
-say "1. The business creates a $(usdc "$INVOICE") USDC invoice"
-tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE" --due "$DUE" --debtor "$CLIENT"
-ID="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE") USDC)\` → id $ID" business
+# An invoice's reference is the SHA-256 of its document; with no file, of its
+# invoice number (D-045). The numbers are unique per run.
+RUN="$(date -u +%Y%m%d-%H%M%S)"
+NUM1="DEMO-$RUN-1"; NUM2="DEMO-$RUN-2"
+ref() { printf '%s' "$1" | sha256sum | cut -c1-64; }
+REF1="$(ref "$NUM1")"; REF2="$(ref "$NUM2")"
+say "1. The business creates a $(usdc "$INVOICE") USDC invoice ($NUM1)"
+tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE" --due "$DUE" --debtor "$CLIENT" --reference "$REF1"
+ID="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE") USDC, ref sha256(\"$NUM1\"))\` → id $ID" business
 W="$(inv "$ID")"
 info "invoice $ID pays to $W"
 echo "| | Invoice $ID payment address | | \`$W\` |" >> "$WALK"
 
 say "2. The client acknowledges it on-chain"
-tx contract invoke --id "$L" --source client -- acknowledge --id "$ID"
-record "\`acknowledge($ID)\`" client
+tx contract invoke --id "$L" --source client -- acknowledge --id "$ID" --reference "$REF1"
+record "\`acknowledge($ID, ref)\`" client
 
 say "3. The business requests an advance of $(usdc "$PRINCIPAL") + $(usdc "$FEE") fee"
 tx contract invoke --id "$L" --source business -- request_advance --id "$ID" --financier "$FINANCIER" --principal "$PRINCIPAL" --fee "$FEE"
@@ -167,9 +173,13 @@ record "\`withdraw($(usdc "$REST") USDC)\`" business
 say "9. Live rejections"
 reject "Request an advance on invoice $ID again" AlreadyFinanced \
   --id "$L" --source business -- request_advance --id "$ID" --financier "$FINANCIER" --principal "$PRINCIPAL" --fee "$FEE"
-tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$CLIENT"
-ID2="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE2") USDC)\` → id $ID2" business
-tx contract invoke --id "$L" --source client -- acknowledge --id "$ID2"; record "\`acknowledge($ID2)\`" client
+reject "Issue a second invoice with the same reference ($NUM1)" DuplicateReference \
+  --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$CLIENT" --reference "$REF1"
+tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$CLIENT" --reference "$REF2"
+ID2="$TX_OUT"; record "\`create_invoice($(usdc "$INVOICE2") USDC, ref sha256(\"$NUM2\"))\` → id $ID2" business
+reject "Acknowledge invoice $ID2 quoting invoice $ID's reference" ReferenceMismatch \
+  --id "$L" --source client -- acknowledge --id "$ID2" --reference "$REF1"
+tx contract invoke --id "$L" --source client -- acknowledge --id "$ID2" --reference "$REF2"; record "\`acknowledge($ID2, ref)\`" client
 tx contract invoke --id "$L" --source business -- request_advance --id "$ID2" --financier "$FINANCIER" --principal "$PRINCIPAL2" --fee "$FEE2"
 record "\`request_advance($ID2, financier, $(usdc "$PRINCIPAL2"), $(usdc "$FEE2"))\`" business
 SEQ2="$(request_seq)"
@@ -186,7 +196,7 @@ if [ "$KEEP_OPEN" = 0 ]; then
   record "\`repay($(usdc "$OWED2"))\`: business → lockbox → financier, invoice $ID2 Settled" business
 fi
 reject "Create an invoice the business owes itself" InvalidDebtor \
-  --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$BUSINESS"
+  --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$BUSINESS" --reference "$(ref "DEMO-$RUN-3")"
 
 say "Indexer view"
 sleep 4

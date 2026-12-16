@@ -4,7 +4,7 @@
 //! with the contract instance. Each invoice is its own persistent entry keyed
 //! by its u64 id; a muxed address is never used as a key.
 
-use soroban_sdk::{contracttype, Address, Env};
+use soroban_sdk::{contracttype, Address, BytesN, Env};
 
 use crate::error::Error;
 use crate::types::{AdvanceRequest, Financing, Invoice};
@@ -28,6 +28,8 @@ pub enum DataKey {
     Invoice(u64),
     /// USDC held for one financier, collected with `claim` (D-039).
     Held(Address),
+    /// The id of the live invoice using a reference (D-045).
+    Reference(BytesN<32>),
 }
 
 /// ~5 s ledgers.
@@ -106,14 +108,34 @@ pub fn save_invoice(env: &Env, id: u64, inv: &Invoice) {
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
+/// True if a live (not cancelled) invoice already uses `reference`.
+pub fn reference_taken(env: &Env, reference: &BytesN<32>) -> bool {
+    env.storage().persistent().has(&DataKey::Reference(reference.clone()))
+}
+
+pub fn set_reference(env: &Env, reference: &BytesN<32>, id: u64) {
+    let key = DataKey::Reference(reference.clone());
+    env.storage().persistent().set(&key, &id);
+    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+/// Frees a cancelled invoice's reference for a corrected reissue.
+pub fn remove_reference(env: &Env, reference: &BytesN<32>) {
+    env.storage().persistent().remove(&DataKey::Reference(reference.clone()));
+}
+
 /// Extends an invoice entry's TTL without writing it. Returns false if the
 /// id was never issued.
 pub fn extend_invoice(env: &Env, id: u64) -> bool {
     let key = DataKey::Invoice(id);
-    if !env.storage().persistent().has(&key) {
+    let Some(inv) = invoice(env, id) else {
         return false;
-    }
+    };
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    let rkey = DataKey::Reference(inv.reference);
+    if env.storage().persistent().has(&rkey) {
+        env.storage().persistent().extend_ttl(&rkey, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
     true
 }
 

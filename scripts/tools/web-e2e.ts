@@ -104,12 +104,16 @@ let failed = false;
 const text = async (page: Page, testId: string) => ((await page.getByTestId(testId).textContent()) ?? "").replace(/\s+/g, " ").trim();
 
 /** Business: create an invoice for the client; returns its id and pay path. */
-async function createInvoice(biz: Page, amount: string): Promise<{ id: string; path: string }> {
+let invoiceNo = 0;
+const RUN = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+async function createInvoice(biz: Page, amount: string): Promise<{ id: string; path: string; number: string }> {
+  const number = `E2E-${RUN}-${++invoiceNo}`;
   await biz.getByTestId("new-amount").fill(amount);
+  await biz.getByTestId("new-ref").fill(number);
   log(`business creates a ${amount} USDC invoice: ${await tx(biz, "create")}`);
   const link = await biz.getByTestId("paylink").getAttribute("href");
   if (!link) throw new Error("no pay link");
-  return { id: link.split("/").pop()!, path: new URL(link).pathname };
+  return { id: link.split("/").pop()!, path: new URL(link).pathname, number };
 }
 
 /** Business: withdraw the whole balance if there is one and nothing locks it. */
@@ -168,6 +172,12 @@ try {
   await nav(cli, A.path);
   await cli.getByTestId("pay-status").waitFor();
   if (await cli.getByTestId("untrusted").isVisible()) throw new Error("genuine lockbox flagged as untrusted");
+  await cli.getByTestId("ack-ref").fill(`${A.number}-WRONG`);
+  const mismatch = await text(cli, "ack-reason");
+  if (!mismatch.includes("ReferenceMismatch")) throw new Error(`expected a reference mismatch, got: ${mismatch}`);
+  log(`acknowledge disabled with the wrong invoice number: "${mismatch}"`);
+  await cli.getByTestId("ack-ref").fill(A.number);
+  await cli.getByTestId("ack-ref-ok").waitFor();
   log(`client acknowledges invoice ${A.id}: ${await tx(cli, "ack")}`);
   await cli.getByTestId("pay-amount").fill("2");
   log(`client pays 2 of 6: ${await tx(cli, "pay")}`);
@@ -200,6 +210,8 @@ try {
   // B. Clean invoice: advance, client pays, keeper sweeps, settles.
   const B = await createInvoice(biz, "6");
   await nav(cli, B.path);
+  await cli.getByTestId("ack-ref").fill(B.number);
+  await cli.getByTestId("ack-ref-ok").waitFor();
   log(`client acknowledges invoice ${B.id}: ${await tx(cli, "ack")}`);
   await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 30_000 });
   await request(biz, B.id, "4", "0.2");
@@ -225,6 +237,8 @@ try {
   // C. Release.
   const C = await createInvoice(biz, "1");
   await nav(cli, C.path);
+  await cli.getByTestId("ack-ref").fill(C.number);
+  await cli.getByTestId("ack-ref-ok").waitFor();
   log(`client acknowledges invoice ${C.id}: ${await tx(cli, "ack")}`);
   await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 30_000 });
   await request(biz, C.id, "0.5", "0.05");

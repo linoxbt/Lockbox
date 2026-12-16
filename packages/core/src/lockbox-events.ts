@@ -3,9 +3,11 @@
 // topics: [Symbol name, u64 id]         for invoice events
 //         [Symbol "withdrawn", Address to]
 //         [Symbol "held" | "claimed", Address financier]   (D-039)
-// data:   Map of the remaining fields (i128 amounts come back as bigint)
+// data:   Map of the remaining fields (i128 amounts come back as bigint,
+//         bytes such as an invoice reference as lowercase hex, D-045)
 
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
+import { toHex } from "./reference.ts";
 
 export const LOCKBOX_EVENTS = [
   "invoice_created",
@@ -50,8 +52,10 @@ export function decodeLockboxEvent(
   if (!LOCKBOX_EVENTS.includes(name)) return null;
 
   const raw = scValToNative(toScVal(value));
-  const data: Record<string, unknown> =
-    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const data: Record<string, unknown> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) data[k] = v instanceof Uint8Array ? toHex(v) : v;
+  }
   if (name === "withdrawn" || name === "held" || name === "claimed") {
     return { name, id: null, to: t[1] ? (scValToNative(t[1]) as string) : null, data };
   }

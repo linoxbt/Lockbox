@@ -144,15 +144,21 @@ fn imported_lockbox_wasm_is_current() {
     let debtor = Address::generate(&t.env);
     let financier = Address::generate(&t.env);
     let lb = lockbox::Client::new(&t.env, &t.factory.deploy(&business, &8_000));
-    let id = lb.create_invoice(&100, &(t.env.ledger().timestamp() + 86_400), &debtor);
-    lb.acknowledge(&id);
+    let reference = BytesN::from_array(&t.env, &[9; 32]);
+    let id = lb.create_invoice(&100, &(t.env.ledger().timestamp() + 86_400), &debtor, &reference);
+    lb.acknowledge(&id, &reference);
     lb.request_advance(&id, &financier, &80, &1);
     assert_eq!(lb.get_request().unwrap().seq, 1);
     soroban_sdk::token::StellarAssetClient::new(&t.env, &t.usdc).mint(&financier, &80);
     lb.advance(&id, &80, &1, &1);
     lb.extend(&id);
     assert_eq!(
-        lb.try_create_invoice(&100, &(t.env.ledger().timestamp() + 86_400), &business),
+        lb.try_create_invoice(
+            &100,
+            &(t.env.ledger().timestamp() + 86_400),
+            &business,
+            &BytesN::from_array(&t.env, &[8; 32])
+        ),
         Err(Ok(lockbox::Error::InvalidDebtor))
     );
 }

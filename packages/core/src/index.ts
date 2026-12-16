@@ -6,6 +6,7 @@ export {
   view, invoke, submit, prepareCall, submitXdr, checkAuthEntries, ContractError, contractErrorCode,
   TxExpiredError, TxPendingError, TxFailedError, type Sent, type ExpectedCall,
 } from "./rpc.ts";
+export { invoiceReference, toHex, fromHex } from "./reference.ts";
 export { LOCKBOX_ERRORS, FACTORY_ERRORS, SAC_ERRORS, errorName } from "./errors.ts";
 export {
   preAdvanceChecklist, assessHistory, indexerCoverageProblem, rpcInflows, getEventsAdaptive, cursorLedger, errorText,

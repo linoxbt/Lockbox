@@ -27,7 +27,7 @@ mod types;
 pub use error::Error;
 pub use types::{AdvanceRequest, Financing, Invoice, InvoiceStatus};
 
-use soroban_sdk::{contract, contractimpl, panic_with_error, token, Address, Env};
+use soroban_sdk::{contract, contractimpl, panic_with_error, token, Address, BytesN, Env};
 
 use crate::events::{
     Acknowledged, AdvanceRequested, Advanced, Claimed, Held, InvoiceCancelled, InvoiceCreated, Released, Repaid,
@@ -61,8 +61,15 @@ impl Lockbox {
     // ------------------------------------------------------------ invoices
 
     /// Registers an invoice and returns its id. Ids are sequential and never
-    /// reused. Its payment address is `W(lockbox, id)`.
-    pub fn create_invoice(env: Env, amount: i128, due: u64, debtor: Address) -> Result<u64, Error> {
+    /// reused. Its payment address is `W(lockbox, id)`. `reference` is the
+    /// SHA-256 of the invoice document; no two live invoices share one (D-045).
+    pub fn create_invoice(
+        env: Env,
+        amount: i128,
+        due: u64,
+        debtor: Address,
+        reference: BytesN<32>,
+    ) -> Result<u64, Error> {
         storage::business(&env).require_auth();
         if amount <= 0 {
             return Err(Error::InvalidAmount);
@@ -75,29 +82,39 @@ impl Lockbox {
         if debtor == storage::business(&env) || debtor == env.current_contract_address() {
             return Err(Error::InvalidDebtor);
         }
+        if storage::reference_taken(&env, &reference) {
+            return Err(Error::DuplicateReference);
+        }
         let id = storage::next_id(&env);
         storage::set_next_id(&env, id.checked_add(1).expect("invoice id overflow"));
         let invoice = Invoice {
             amount,
             due,
             debtor: debtor.clone(),
+            reference: reference.clone(),
             acknowledged: false,
             ever_financed: false,
             status: InvoiceStatus::Open,
         };
         storage::save_invoice(&env, id, &invoice);
+        storage::set_reference(&env, &reference, id);
         storage::extend_instance(&env);
-        InvoiceCreated { id, amount, due, debtor }.publish(&env);
+        InvoiceCreated { id, amount, due, debtor, reference }.publish(&env);
         Ok(id)
     }
 
-    /// The debtor's notice of assignment: "I will pay invoice `id` to
-    /// W(lockbox, id)". Calling it again is a no-op.
-    pub fn acknowledge(env: Env, id: u64) -> Result<(), Error> {
+    /// The debtor's notice of assignment: "I will pay invoice `id`, the
+    /// document with hash `reference`, to W(lockbox, id)". Naming the
+    /// reference makes the debtor's signature cover the document itself, not
+    /// just a number (D-045). Calling it again is a no-op.
+    pub fn acknowledge(env: Env, id: u64, reference: BytesN<32>) -> Result<(), Error> {
         let mut invoice = storage::load_invoice(&env, id)?;
         invoice.debtor.require_auth();
         if invoice.status != InvoiceStatus::Open {
             return Err(Error::NotOpen);
+        }
+        if invoice.reference != reference {
+            return Err(Error::ReferenceMismatch);
         }
         if invoice.acknowledged {
             return Ok(());
@@ -125,6 +142,7 @@ impl Lockbox {
         }
         invoice.status = InvoiceStatus::Cancelled;
         storage::save_invoice(&env, id, &invoice);
+        storage::remove_reference(&env, &invoice.reference);
         storage::extend_instance(&env);
         InvoiceCancelled { id }.publish(&env);
         Ok(())
@@ -233,7 +251,7 @@ impl Lockbox {
         let pull = amount.min(owed_of(&financing));
         // Into the lockbox first: a financier refusing USDC can't block this.
         transfer(&env, &business, &env.current_contract_address(), pull)?;
-        pay_financier(&env, &financing.financier, pull);
+        pay_financier(&env, &financing.financier, pull)?;
         financing.repaid = financing.repaid.checked_add(pull).expect("repaid overflow");
         let id = financing.invoice_id;
         let repaid = financing.repaid;
@@ -288,18 +306,26 @@ impl Lockbox {
     }
 
     /// The financier collects the USDC held for it after the token refused a
-    /// payout (D-039). Fails with TransferFailed, keeping the funds held, if
-    /// the token still refuses.
-    pub fn claim(env: Env, financier: Address) -> Result<i128, Error> {
+    /// payout (D-039), paid to `to`: its own address, or another of its
+    /// choosing if its own can't hold USDC for good. Pays what the lockbox
+    /// actually holds, up to the held amount; any rest stays held (an issuer
+    /// clawback can leave the lockbox short, D-045). Fails with
+    /// TransferFailed, keeping the funds held, if the token refuses.
+    pub fn claim(env: Env, financier: Address, to: Address) -> Result<i128, Error> {
         financier.require_auth();
-        let amount = storage::held(&env, &financier);
-        if amount <= 0 {
+        let held = storage::held(&env, &financier);
+        if held <= 0 {
             return Err(Error::NothingHeld);
         }
-        storage::set_held(&env, &financier, 0);
+        let amount = held.min(usdc_client(&env).balance(&env.current_contract_address()));
+        if amount <= 0 {
+            return Err(Error::TransferFailed);
+        }
+        let rest = held.checked_sub(amount).expect("held underflow");
+        storage::set_held(&env, &financier, rest);
         storage::extend_instance(&env);
-        transfer(&env, &env.current_contract_address(), &financier, amount)?;
-        Claimed { financier, amount }.publish(&env);
+        transfer(&env, &env.current_contract_address(), &to, amount)?;
+        Claimed { financier, to, amount, held: rest }.publish(&env);
         Ok(amount)
     }
 
@@ -314,6 +340,14 @@ impl Lockbox {
     /// lockbox balance above this.
     pub fn held_total(env: Env) -> i128 {
         storage::held_total(&env)
+    }
+
+    /// How far the lockbox's USDC balance is below what it holds for
+    /// financiers. Zero unless the issuer clawed USDC back from the lockbox
+    /// (D-045); while it is non-zero, nothing is free to sweep or withdraw.
+    pub fn shortfall(env: Env) -> i128 {
+        let balance = usdc_client(&env).balance(&env.current_contract_address());
+        storage::held_total(&env).checked_sub(balance).map_or(0, |s| s.max(0))
     }
 
     pub fn get_invoice(env: Env, id: u64) -> Result<Invoice, Error> {
@@ -415,23 +449,36 @@ fn check_terms(env: &Env, invoice: &Invoice, principal: i128, fee: i128) -> Resu
     }
 }
 
-/// The lockbox's USDC balance minus what is held for financiers.
+/// The lockbox's USDC balance minus what is held for financiers, never
+/// below zero. It can only go under after an issuer clawback (D-045).
 fn free_balance(env: &Env) -> i128 {
     let balance = usdc_client(env).balance(&env.current_contract_address());
-    balance.checked_sub(storage::held_total(env)).expect("held above balance")
+    balance.checked_sub(storage::held_total(env)).map_or(0, |free| free.max(0))
 }
 
-/// Pays `amount` from the lockbox to `financier`. If the token refuses (no
-/// trustline, frozen, limit reached), the amount stays in the lockbox, held
-/// for the financier, and the payment still counts (D-039). Never fails on
-/// the financier's account state.
-fn pay_financier(env: &Env, financier: &Address, amount: i128) {
+/// Whether the issuer lets the lockbox's own USDC balance move. A token that
+/// can't answer is treated as authorized; its transfer decides.
+fn lockbox_authorized(env: &Env) -> bool {
+    let sac = token::StellarAssetClient::new(env, &storage::usdc(env));
+    !matches!(sac.try_authorized(&env.current_contract_address()), Ok(Ok(false)))
+}
+
+/// Pays `amount` from the lockbox to `financier`. If the token refuses
+/// because of the financier's account (no trustline, frozen, limit reached),
+/// the amount stays in the lockbox, held for the financier, and the payment
+/// still counts (D-039). If the lockbox's own balance is frozen, nothing can
+/// move and nothing is recorded: TransferFailed rolls the call back (D-045).
+fn pay_financier(env: &Env, financier: &Address, amount: i128) -> Result<(), Error> {
     if transfer(env, &env.current_contract_address(), financier, amount).is_ok() {
-        return;
+        return Ok(());
+    }
+    if !lockbox_authorized(env) {
+        return Err(Error::TransferFailed);
     }
     let held = storage::held(env, financier).checked_add(amount).expect("held overflow");
     storage::set_held(env, financier, held);
     Held { financier: financier.clone(), amount, held }.publish(env);
+    Ok(())
 }
 
 /// The sweep waterfall: min(free balance, owed) to the financier.
@@ -446,7 +493,7 @@ fn sweep_balance(env: &Env) -> Result<i128, Error> {
     let id = financing.invoice_id;
     // The token is the fixed USDC SAC, so calling it before writing state
     // can't re-enter the lockbox.
-    pay_financier(env, &financing.financier, pay);
+    pay_financier(env, &financing.financier, pay)?;
     financing.repaid = financing.repaid.checked_add(pay).expect("repaid overflow");
     let repaid = financing.repaid;
     let owed = owed_of(&financing);

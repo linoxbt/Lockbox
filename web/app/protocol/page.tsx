@@ -23,6 +23,8 @@ const ERROR_MEANING: Record<number, string> = {
   14: "The client named on an invoice is the business itself or the lockbox.",
   15: "A USDC transfer was refused by the token: not enough balance, no trustline, or a frozen account.",
   16: "claim() by a financier with nothing held for it.",
+  17: "Another live invoice in this lockbox already has this reference (the same document or invoice number). Cancelling an invoice frees its reference.",
+  18: "acknowledge() quoted a reference that isn't this invoice's: the client's document is not the one the business registered.",
 };
 const FACTORY_MEANING: Record<number, string> = {
   1: "This business already has a lockbox; there is one per business.",
@@ -30,22 +32,22 @@ const FACTORY_MEANING: Record<number, string> = {
 };
 
 const ENTRY: Array<{ fn: string; who: string; does: string; errors: number[] }> = [
-  { fn: "create_invoice(amount, due, debtor)", who: "Business", does: "Issues an invoice with the next id. Its payment address is W(lockbox, id).", errors: [7, 11, 14] },
-  { fn: "acknowledge(id)", who: "Client", does: "The client's notice of assignment: they will pay this invoice to its address. Repeating it is a no-op.", errors: [1, 2] },
+  { fn: "create_invoice(amount, due, debtor, reference)", who: "Business", does: "Issues an invoice with the next id. Its payment address is W(lockbox, id). The reference is the SHA-256 of the invoice document (or number); no two live invoices in a lockbox share one.", errors: [7, 11, 14, 17] },
+  { fn: "acknowledge(id, reference)", who: "Client", does: "The client's notice of assignment: they will pay this invoice to its address. Quoting the reference proves which document they acknowledge. Repeating it is a no-op.", errors: [1, 2, 18] },
   { fn: "cancel_invoice(id)", who: "Business", does: "Withdraws an invoice that was never financed and is not under an open request.", errors: [1, 4, 2, 12] },
   { fn: "request_advance(id, financier, principal, fee)", who: "Business", does: "Names a financier and the terms. Locks withdrawals until the request is revoked or the financing closes.", errors: [1, 4, 2, 3, 11, 5, 12, 7, 6, 13] },
   { fn: "revoke_request()", who: "Business", does: "Withdraws the open request and unlocks withdrawals.", errors: [9] },
   { fn: "advance(id, principal, fee, seq)", who: "Financier named in the request", does: "Accepts the request, repeating its terms and request number, so the signature covers exactly the request that was checked. The principal moves from the financier straight to the business.", errors: [9, 10, 1, 4, 2, 3, 11, 5, 15] },
-  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner. If USDC refuses the payout, the amount is held for the financier and still counts as repaid.", errors: [] },
+  { fn: "sweep()", who: "Anyone", does: "Pays the lockbox balance to the financier, up to what is owed. The payee comes from contract state, so a caller can only make the right payment happen sooner. If USDC refuses the payout because of the financier's account, the amount is held for the financier and still counts as repaid. If the lockbox itself is frozen, it fails and nothing changes.", errors: [15] },
   { fn: "repay(amount)", who: "Business", does: "Sweeps first, then moves up to what is still owed from the business's wallet into the lockbox and on to the financier (or holds it for them). The business can always close a financing this way.", errors: [8, 7, 15] },
-  { fn: "release()", who: "Financier of the open financing", does: "Sweeps first, then closes the financing. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8] },
+  { fn: "release()", who: "Financier of the open financing", does: "Sweeps first, then closes the financing. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8, 15] },
   { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open, and never touches USDC held for a financier.", errors: [5, 12, 7, 15] },
-  { fn: "claim(financier)", who: "That financier", does: "Collects the USDC the lockbox held for this financier after USDC refused a payout (a missing trustline or a frozen account).", errors: [16, 15] },
+  { fn: "claim(financier, to)", who: "That financier", does: "Sends the USDC the lockbox held for this financier (after USDC refused a payout) to any address they choose. If the issuer clawed back part of the lockbox's USDC, it pays what is there and keeps the rest held; shortfall() reports the gap.", errors: [16, 15] },
   { fn: "extend(id)", who: "Anyone", does: "Keeps an invoice's storage and the lockbox alive on the ledger (Soroban storage expires unless extended).", errors: [1] },
 ];
 
 const EVENTS: Array<[string, string, string]> = [
-  ["invoice_created", "id", "amount, due, debtor"],
+  ["invoice_created", "id", "amount, due, debtor, reference"],
   ["acknowledged", "id", "debtor"],
   ["invoice_cancelled", "id", "none"],
   ["advance_requested", "id", "financier, principal, fee, seq"],
@@ -57,7 +59,7 @@ const EVENTS: Array<[string, string, string]> = [
   ["released", "id", "repaid, unpaid"],
   ["withdrawn", "to", "amount"],
   ["held", "financier", "amount, held"],
-  ["claimed", "financier", "amount"],
+  ["claimed", "financier", "to, amount, held"],
 ];
 
 const CHECKLIST: Array<[string, string]> = [

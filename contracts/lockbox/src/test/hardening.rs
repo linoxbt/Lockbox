@@ -104,12 +104,12 @@ fn payment_during_a_pending_request_is_held_for_the_financier() {
 fn create_invoice_rejects_the_business_or_lockbox_as_debtor() {
     let t = T::new();
     let due = NOW + 30 * DAY;
-    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &due, &t.business), Err(Ok(Error::InvalidDebtor)));
+    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &due, &t.business, &t.next_ref()), Err(Ok(Error::InvalidDebtor)));
     let lockbox = t.lockbox.address.clone();
-    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &due, &lockbox), Err(Ok(Error::InvalidDebtor)));
+    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &due, &lockbox, &t.next_ref()), Err(Ok(Error::InvalidDebtor)));
     // Amount and due date are checked first.
-    assert_eq!(t.lockbox.try_create_invoice(&0, &due, &t.business), Err(Ok(Error::InvalidAmount)));
-    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &NOW, &t.business), Err(Ok(Error::PastDue)));
+    assert_eq!(t.lockbox.try_create_invoice(&0, &due, &t.business, &t.next_ref()), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.lockbox.try_create_invoice(&AMOUNT, &NOW, &t.business, &t.next_ref()), Err(Ok(Error::PastDue)));
     assert_eq!(t.lockbox.next_id(), 1, "no id was issued");
 }
 
@@ -160,8 +160,9 @@ fn financed_then_frozen<'a>() -> Frozen<'a> {
     let usdc = TokenClient::new(&env, &sac.address());
     let admin = StellarAssetClient::new(&env, &sac.address());
     let lockbox = LockboxClient::new(&env, &env.register(Lockbox, (&business, &sac.address(), 8_000u32)));
-    let id = lockbox.create_invoice(&AMOUNT, &(NOW + 30 * DAY), &debtor);
-    lockbox.acknowledge(&id);
+    let r = super::harness::reference(&env, 1);
+    let id = lockbox.create_invoice(&AMOUNT, &(NOW + 30 * DAY), &debtor, &r);
+    lockbox.acknowledge(&id, &r);
     lockbox.request_advance(&id, &financier, &PRINCIPAL, &0);
     admin.mint(&financier, &PRINCIPAL);
     lockbox.advance(&id, &PRINCIPAL, &0, &1);
@@ -206,15 +207,15 @@ fn a_financier_refusing_usdc_cannot_hold_the_business_hostage() {
     assert_eq!(f.usdc.balance(&f.lockbox.address), PRINCIPAL);
 
     // While still frozen, claim fails and keeps the funds held.
-    assert_eq!(f.lockbox.try_claim(&f.financier), Err(Ok(Error::TransferFailed)));
+    assert_eq!(f.lockbox.try_claim(&f.financier, &f.financier), Err(Ok(Error::TransferFailed)));
     assert_eq!(f.lockbox.held(&f.financier), PRINCIPAL);
     // Unfrozen, the financier collects everything it was owed, once.
     f.admin.set_authorized(&f.financier, &true);
-    assert_eq!(f.lockbox.claim(&f.financier), PRINCIPAL);
+    assert_eq!(f.lockbox.claim(&f.financier, &f.financier), PRINCIPAL);
     assert_eq!(f.usdc.balance(&f.financier), PRINCIPAL);
     assert_eq!(f.lockbox.held_total(), 0);
     assert_eq!(f.usdc.balance(&f.lockbox.address), 0);
-    assert_eq!(f.lockbox.try_claim(&f.financier), Err(Ok(Error::NothingHeld)));
+    assert_eq!(f.lockbox.try_claim(&f.financier, &f.financier), Err(Ok(Error::NothingHeld)));
 }
 
 #[test]
@@ -240,16 +241,16 @@ fn only_the_financier_can_claim_what_is_held_for_it() {
             invoke: &MockAuthInvoke {
                 contract: &f.lockbox.address,
                 fn_name: "claim",
-                args: (f.financier.clone(),).into_val(&f.env),
+                args: (f.financier.clone(), thief.clone()).into_val(&f.env),
                 sub_invokes: &[],
             },
         }])
-        .try_claim(&f.financier);
+        .try_claim(&f.financier, &thief);
     assert_auth_rejected(res);
     assert_eq!(f.lockbox.held(&f.financier), 5 * USDC);
     // Someone with nothing held gets NothingHeld, not someone else's funds.
     f.env.mock_all_auths();
-    assert_eq!(f.lockbox.try_claim(&thief), Err(Ok(Error::NothingHeld)));
+    assert_eq!(f.lockbox.try_claim(&thief, &thief), Err(Ok(Error::NothingHeld)));
 }
 
 #[test]

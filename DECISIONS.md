@@ -980,3 +980,37 @@ A second review, by reviewers given only the code, found these:
   and the worst main-thread stall is 1.3 s (was 3.3 s). Scrolling the whole
   page starts all five scenes with no errors. A device with a real GPU builds
   the scenes faster; not measured here.
+
+## D-045 Invoice references, issuer actions and claim-to (Dec 16)
+
+Found by the second audit. Each change has unit tests in
+`contracts/lockbox/src/test/references.rs` and `issuer.rs`; the property test
+now also freezes, unfreezes and claims.
+
+- **Invoice reference.** `create_invoice(amount, due, debtor, reference)` takes
+  the SHA-256 of the invoice document (the web app hashes the PDF, or the
+  invoice number when there is no file). Two live invoices in one lockbox can't
+  share a reference (`DuplicateReference = 17`); cancelling frees it, settling
+  or releasing does not. `acknowledge(id, reference)` must quote it
+  (`ReferenceMismatch = 18`), so the client confirms the document they hold,
+  not just an id. This stops the same receivable being issued, acknowledged and
+  financed twice in one lockbox. **Not covered:** a business that issues the
+  same receivable from two lockboxes (one per business account, so it would need
+  a second business account) or invents a debtor it controls. Identity of the
+  business and its client is still checked off-chain (D-033).
+- **A frozen lockbox.** USDC on testnet is revocable (D-003). If the issuer
+  freezes the lockbox itself, a payout fails for the lockbox's sake, not the
+  financier's; holding the amount would wrongly count it as repaid. `sweep`,
+  `repay` and `release` now fail with `TransferFailed` and change nothing when
+  the lockbox is not authorized (`authorized(lockbox)` on the SAC). A payout
+  refused because of the financier's account is still held for them (D-039).
+- **Clawback.** If the issuer claws USDC out of the lockbox, held money may no
+  longer be there. `claim` pays what the lockbox has and keeps the rest held;
+  `shortfall()` reports `held_total - balance`, and the free balance never goes
+  negative. Clawback is off for the testnet USDC we use (D-003); this is
+  defensive.
+- **Claim to another address.** `claim(financier, to)`: a financier whose own
+  account can't receive USDC can collect to another account. `claimed` now
+  carries `to` and the amount still `held`.
+- **Breaking:** the ABI changed, so the factory and lockbox were redeployed
+  (new IDs in `DEPLOYMENTS.md`).

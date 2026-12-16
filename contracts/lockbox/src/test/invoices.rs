@@ -47,8 +47,8 @@ fn constructor_rejects_bps_above_100_percent() {
 fn create_invoice_stores_it_and_issues_sequential_ids() {
     let t = T::new();
     let due = NOW + 30 * DAY;
-    assert_eq!(t.lockbox.create_invoice(&(5_000 * USDC), &due, &t.debtor), 1);
-    assert_eq!(t.lockbox.create_invoice(&(10 * USDC), &due, &t.debtor), 2);
+    assert_eq!(t.lockbox.create_invoice(&(5_000 * USDC), &due, &t.debtor, &t.next_ref()), 1);
+    assert_eq!(t.lockbox.create_invoice(&(10 * USDC), &due, &t.debtor, &t.next_ref()), 2);
     assert_eq!(t.lockbox.next_id(), 3);
 
     assert_eq!(
@@ -57,6 +57,7 @@ fn create_invoice_stores_it_and_issues_sequential_ids() {
             amount: 5_000 * USDC,
             due,
             debtor: t.debtor.clone(),
+            reference: super::harness::reference(&t.env, 1),
             acknowledged: false,
             ever_financed: false,
             status: InvoiceStatus::Open,
@@ -68,7 +69,8 @@ fn create_invoice_stores_it_and_issues_sequential_ids() {
 fn create_invoice_requires_business_auth() {
     let t = T::new();
     let due = NOW + DAY;
-    t.lockbox.create_invoice(&USDC, &due, &t.debtor);
+    let r = t.next_ref();
+    t.lockbox.create_invoice(&USDC, &due, &t.debtor, &r);
     assert_eq!(
         t.env.auths(),
         [(
@@ -77,7 +79,7 @@ fn create_invoice_requires_business_auth() {
                 function: AuthorizedFunction::Contract((
                     t.lockbox.address.clone(),
                     Symbol::new(&t.env, "create_invoice"),
-                    (USDC, due, t.debtor.clone()).into_val(&t.env),
+                    (USDC, due, t.debtor.clone(), r).into_val(&t.env),
                 )),
                 sub_invocations: std::vec![],
             }
@@ -91,6 +93,7 @@ fn create_invoice_rejects_other_callers() {
     t.strict();
     let intruder = Address::generate(&t.env);
     let due = NOW + DAY;
+    let r = t.next_ref();
     let res = t
         .lockbox
         .mock_auths(&[MockAuth {
@@ -98,11 +101,11 @@ fn create_invoice_rejects_other_callers() {
             invoke: &MockAuthInvoke {
                 contract: &t.lockbox.address,
                 fn_name: "create_invoice",
-                args: (USDC, due, t.debtor.clone()).into_val(&t.env),
+                args: (USDC, due, t.debtor.clone(), r.clone()).into_val(&t.env),
                 sub_invokes: &[],
             },
         }])
-        .try_create_invoice(&USDC, &due, &t.debtor);
+        .try_create_invoice(&USDC, &due, &t.debtor, &r);
     assert_auth_rejected(res);
     assert_eq!(t.lockbox.next_id(), 1);
 }
@@ -111,32 +114,34 @@ fn create_invoice_rejects_other_callers() {
 fn create_invoice_rejects_non_positive_amount() {
     let t = T::new();
     let due = NOW + DAY;
-    assert_eq!(t.lockbox.try_create_invoice(&0, &due, &t.debtor), Err(Ok(Error::InvalidAmount)));
-    assert_eq!(t.lockbox.try_create_invoice(&-1, &due, &t.debtor), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.lockbox.try_create_invoice(&0, &due, &t.debtor, &t.next_ref()), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.lockbox.try_create_invoice(&-1, &due, &t.debtor, &t.next_ref()), Err(Ok(Error::InvalidAmount)));
 }
 
 #[test]
 fn create_invoice_rejects_due_not_in_future() {
     let t = T::new();
-    assert_eq!(t.lockbox.try_create_invoice(&USDC, &NOW, &t.debtor), Err(Ok(Error::PastDue)));
-    assert_eq!(t.lockbox.try_create_invoice(&USDC, &(NOW - 1), &t.debtor), Err(Ok(Error::PastDue)));
+    assert_eq!(t.lockbox.try_create_invoice(&USDC, &NOW, &t.debtor, &t.next_ref()), Err(Ok(Error::PastDue)));
+    assert_eq!(t.lockbox.try_create_invoice(&USDC, &(NOW - 1), &t.debtor, &t.next_ref()), Err(Ok(Error::PastDue)));
 }
 
 #[test]
 fn create_invoice_checks_amount_before_due() {
     // Documented order: InvalidAmount (7) before PastDue (11).
     let t = T::new();
-    assert_eq!(t.lockbox.try_create_invoice(&0, &NOW, &t.debtor), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(t.lockbox.try_create_invoice(&0, &NOW, &t.debtor, &t.next_ref()), Err(Ok(Error::InvalidAmount)));
 }
 
 #[test]
 fn create_invoice_emits_event() {
     let t = T::new();
     let due = NOW + DAY;
-    let id = t.lockbox.create_invoice(&(7 * USDC), &due, &t.debtor);
+    let reference = t.next_ref();
+    let id = t.lockbox.create_invoice(&(7 * USDC), &due, &t.debtor, &reference);
     assert_eq!(
         t.env.events().all().filter_by_contract(&t.lockbox.address),
-        [InvoiceCreated { id, amount: 7 * USDC, due, debtor: t.debtor.clone() }.to_xdr(&t.env, &t.lockbox.address)]
+        [InvoiceCreated { id, amount: 7 * USDC, due, debtor: t.debtor.clone(), reference }
+            .to_xdr(&t.env, &t.lockbox.address)]
     );
 }
 
@@ -154,7 +159,7 @@ fn invoice_entry_ttl_is_extended_on_write() {
 fn acknowledge_by_debtor() {
     let t = T::new();
     let id = t.invoice(USDC);
-    t.lockbox.acknowledge(&id);
+    t.ack(id);
     // auths() and events() describe the last invocation, so read them first.
     assert_eq!(t.env.auths()[0].0, t.debtor);
     assert_eq!(
@@ -168,6 +173,7 @@ fn acknowledge_by_debtor() {
 fn acknowledge_rejects_anyone_but_the_debtor() {
     let t = T::new();
     let id = t.invoice(USDC);
+    let r = t.lockbox.get_invoice(&id).reference;
     t.strict();
     // Not even the business can acknowledge on the debtor's behalf.
     let res = t
@@ -177,11 +183,11 @@ fn acknowledge_rejects_anyone_but_the_debtor() {
             invoke: &MockAuthInvoke {
                 contract: &t.lockbox.address,
                 fn_name: "acknowledge",
-                args: (id,).into_val(&t.env),
+                args: (id, r.clone()).into_val(&t.env),
                 sub_invokes: &[],
             },
         }])
-        .try_acknowledge(&id);
+        .try_acknowledge(&id, &r);
     assert_auth_rejected(res);
     assert!(!t.lockbox.get_invoice(&id).acknowledged);
 }
@@ -190,8 +196,8 @@ fn acknowledge_rejects_anyone_but_the_debtor() {
 fn acknowledge_twice_is_a_no_op() {
     let t = T::new();
     let id = t.invoice(USDC);
-    t.lockbox.acknowledge(&id);
-    t.lockbox.acknowledge(&id);
+    t.ack(id);
+    t.ack(id);
     // Only the first call emitted an event.
     assert_eq!(t.env.events().all().filter_by_contract(&t.lockbox.address).events().len(), 0);
     assert!(t.lockbox.get_invoice(&id).acknowledged);
@@ -200,16 +206,18 @@ fn acknowledge_twice_is_a_no_op() {
 #[test]
 fn acknowledge_unknown_id() {
     let t = T::new();
-    assert_eq!(t.lockbox.try_acknowledge(&1), Err(Ok(Error::NotFound)));
-    assert_eq!(t.lockbox.try_acknowledge(&0), Err(Ok(Error::NotFound)));
+    let r = t.next_ref();
+    assert_eq!(t.lockbox.try_acknowledge(&1, &r), Err(Ok(Error::NotFound)));
+    assert_eq!(t.lockbox.try_acknowledge(&0, &r), Err(Ok(Error::NotFound)));
 }
 
 #[test]
 fn acknowledge_cancelled_invoice() {
     let t = T::new();
     let id = t.invoice(USDC);
+    let r = t.lockbox.get_invoice(&id).reference;
     t.lockbox.cancel_invoice(&id);
-    assert_eq!(t.lockbox.try_acknowledge(&id), Err(Ok(Error::NotOpen)));
+    assert_eq!(t.lockbox.try_acknowledge(&id, &r), Err(Ok(Error::NotOpen)));
 }
 
 // ------------------------------------------------------------ cancel_invoice

@@ -41,7 +41,7 @@ function sentence(e: IndexedEvent): string {
     case "released": return `The financier closed the financing on invoice ${id} with ${amt(d.unpaid)} USDC unpaid.`;
     case "withdrawn": return `The business withdrew ${amt(d.amount)} USDC to ${tail(d.to)}.`;
     case "held": return `USDC refused a payout to the financier, so ${amt(d.amount)} USDC stays in the lockbox, held for ${tail(d.financier)}. It counts as repaid.`;
-    case "claimed": return `The financier ${tail(d.financier)} claimed ${amt(d.amount)} USDC held for it.`;
+    case "claimed": return `The financier ${tail(d.financier)} claimed ${amt(d.amount)} USDC held for it${d.to && d.to !== d.financier ? `, sent to ${tail(d.to)}` : ""}.${d.held && d.held !== "0" ? ` ${amt(d.held)} USDC is still held.` : ""}`;
     default: return e.name;
   }
 }
