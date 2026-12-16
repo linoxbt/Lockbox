@@ -84,6 +84,11 @@ html.motion [data-lines], html.motion [data-rise] { visibility: hidden; }
 .pre-corner.br { bottom: 40px; right: 28px; }
 .pre-bar { position: absolute; left: 28px; right: 28px; bottom: 24px; height: 1px; background: var(--line-2); }
 .pre-bar span { display: block; height: 100%; background: var(--text); transform-origin: 0 50%; transform: scaleX(0); }
+/* If the page's scripts never run (blocked, failed to load), the opening
+   screen must not cover the page for good: it fades by itself after 8 s. The
+   scripted exit normally removes it well before. */
+.preloader { animation: preloader-failsafe 0.6s ease 8s forwards; }
+@keyframes preloader-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 
 /* ------------------------------------------------------------ front page */
 .m { background: var(--bg); overflow-x: clip; }
@@ -193,6 +198,7 @@ html.motion [data-lines], html.motion [data-rise] { visibility: hidden; }
 .tabs .badge { font-size: 11.5px; font-weight: 600; color: var(--ink); background: var(--warn); border-radius: 999px; padding: 0 7px; line-height: 18px; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .netchip { font-size: 12.5px; color: var(--text-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+.netchip-short { display: none; }
 .sync { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .sync::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--good); box-shadow: 0 0 10px var(--good); }
 .sync.off::before { background: var(--warn); box-shadow: none; }
@@ -397,6 +403,8 @@ input:focus { outline: none; border-color: var(--text-2); box-shadow: 0 0 0 4px 
   .req-terms { border-right: 0; border-bottom: 1px solid var(--line); }
   .topbar-in { gap: 16px; }
   .netchip { display: none; }
+  /* Phones keep a short label: every screen says it's testnet (second audit). */
+  .netchip.netchip-short { display: inline-block; padding: 3px 9px; font-size: 12px; }
   .m-nav { grid-template-columns: 1fr auto; }
   .m-nav nav { display: none; }
   .m-steps li { grid-template-columns: 50px minmax(0, 1fr); }
@@ -626,7 +634,7 @@ html.menu-lock, html.menu-lock body { overflow: hidden; }
   .m-nav-right .cta { display: none; }
 }
 @media (max-width: 560px) {
-  .topbar-right .netchip { display: none; }
+  .topbar-right .netchip:not(.netchip-short) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

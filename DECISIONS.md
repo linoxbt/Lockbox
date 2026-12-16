@@ -1055,3 +1055,33 @@ now also freezes, unfreezes and claims.
   Railway no longer needs `RAILWAY_RUN_UID=0`. Each lockbox's history is its
   own file in `/data`. A resumed `deploy.sh` reuses a lockbox an earlier run
   already deployed.
+
+## D-047 Web fixes from the second audit (Dec 16)
+
+- **Dates (M3).** The business screen's "this month" figure is computed only in
+  the browser (`useClientValue`), so a server in one time zone or locale can no
+  longer disagree with the browser and trigger a hydration error. Checked with
+  a German-locale, Berlin-time browser.
+- **Release needs a confirmation.** Releasing a financing writes off what the
+  business still owes, so the button stays disabled until the financier ticks
+  "I understand this writes off …".
+- **Waiting requests** on the financier screen count only requests that name
+  the connected financier.
+- **Polling.** Event, payment and invoice lists are fetched in pages, and the
+  event list is cached in the browser and topped up with `?offset=` instead of
+  being downloaded in full every few seconds. The pay page asks the indexer
+  about an invoice only after the chain has confirmed it exists.
+- **Headers.** A Content-Security-Policy (scripts and styles from this site
+  only, no plugins, no framing; images, RPC and indexer over https) and HSTS.
+  Inline scripts are still allowed because Next.js needs them for hydration.
+  HTML is cached for 60 s at most instead of a year, so a redeploy can't leave
+  a proxy serving pages that point to deleted scripts.
+- **Builds** need `INDEXER_URL` (https, or localhost for development);
+  `ALLOW_LOCAL_INDEXER=1` overrides it. A production build can no longer ship
+  pointing at `localhost:8787` by accident.
+- **Front page.** If the loading screen's script never runs it fades out by
+  itself after 8 s, and it is hidden entirely without JavaScript. On a device
+  whose WebGL is software-only (SwiftShader, llvmpipe) the 3D scenes don't
+  start and the still backdrop shows; `?3d=1` forces them on. Measured in a
+  GPU-less browser: page shown after 1.9 s instead of 4.3 s.
+- **Phones** show a short "Testnet" label where the full network chip doesn't fit.

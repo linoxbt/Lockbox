@@ -19,8 +19,31 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-6)}`;
  * acceleration off, some in-app browsers, too many contexts) makes three.js
  * throw; the page then shows its plain backdrop instead of the canvas (D-044).
  */
+let software: boolean | null = null;
+/**
+ * True when WebGL would be drawn by the CPU (SwiftShader, llvmpipe, Microsoft
+ * Basic Render): the scenes then stall the page for a second or more each, so
+ * the page shows its still backdrop instead (second audit). `?3d=1` forces
+ * the scenes on.
+ */
+function softwareRenderer(): boolean {
+  if (software !== null) return software;
+  software = false;
+  try {
+    if (new URLSearchParams(location.search).get("3d") === "1") return software;
+    const gl = document.createElement("canvas").getContext("webgl");
+    if (!gl) return software;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch { /* no WebGL: the scene's own start fails and is handled */ }
+  return software;
+}
+
 function boot(canvas: HTMLCanvasElement | null, run: () => Promise<unknown>, onFail?: () => void) {
-  run().catch((e: unknown) => {
+  const go = softwareRenderer() ? Promise.reject(new Error("software rendering only")) : run();
+  go.catch((e: unknown) => {
     canvas?.classList.add("scene-off");
     console.warn("Lockbox: 3D scene unavailable, showing the plain page.", e instanceof Error ? e.message : e);
     onFail?.();

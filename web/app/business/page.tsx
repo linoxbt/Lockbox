@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, WalletBar } from "@/components/ui.tsx";
 import { sc, send, STATUS, usdc, usdcTransfer } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
-import { usePoll } from "@/lib/hooks.ts";
+import { useClientValue, usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedInvoice } from "@/lib/indexer.ts";
 import { isAccount, isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
@@ -49,12 +49,13 @@ export default function BusinessPage() {
   }, 0n);
   const collected = idx.data?.reduce((t, i) => t + BigInt(i.paid), 0n) ?? null;
   const locked = !!s && (!!s.active || !!s.request);
+  const month = useClientValue(() => new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" }));
 
   return (
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Invoices <small>{new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" })}</small></h1>
+          <h1 data-lines>Invoices <small suppressHydrationWarning>{month ?? ""}</small></h1>
           <p>Each invoice has its own payment address. Clients pay it from any Stellar wallet; the money lands in this lockbox.</p>
         </div>
         <WalletBar expect={s?.business} role="business" />

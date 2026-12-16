@@ -93,6 +93,8 @@ export default function Home() {
   return (
     <div className="m" ref={page}>
       <Preloader ready={!!hero || heroDown} onDone={start} ledger={ledger} />
+      {/* Without scripts there is no intro to wait for. */}
+      <noscript><style>{".preloader{display:none}"}</style></noscript>
 
       <header className={`m-nav${entered ? " in" : ""}`}>
         <Link href="/" aria-label="Lockbox home"><Logo size={22} /></Link>

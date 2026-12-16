@@ -117,6 +117,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           <div className="topbar-right">
             <SyncChip />
             <span className="netchip">Stellar testnet</span>
+            <span className="netchip netchip-short" title="Stellar testnet: no real money">Testnet</span>
             <SiteMenu />
           </div>
         </div>

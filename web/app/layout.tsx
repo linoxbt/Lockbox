@@ -13,6 +13,11 @@ export const metadata: Metadata = {
   description: "The client pays a normal Stellar address. The lender is repaid from that address before the business can touch the money.",
 };
 
+// Pages are static shells, but a cache in front of the server may keep one for
+// at most a minute: Next's default for static pages is a year, so a proxy could
+// serve HTML that points at scripts a redeploy has removed (second audit).
+export const revalidate = 60;
+
 export const viewport: Viewport = { themeColor: "#080808", colorScheme: "dark" };
 
 // Runs while <head> is parsed, before React hydrates:

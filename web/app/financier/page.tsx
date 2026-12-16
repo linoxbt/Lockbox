@@ -24,6 +24,7 @@ const checklistFor = (r: Request, financier: string) =>
   });
 
 export default function FinancierPage() {
+  const { address } = useWallet();
   const [limit, setLimit] = useState(PAGE);
   const chain = usePoll(() => loadLockbox(limit), 5000, [limit]);
   const idx = usePoll(() => indexer.invoices(), 5000);
@@ -51,8 +52,10 @@ export default function FinancierPage() {
       <div className="stats">
         <div className="stat dark">
           <div className="label"><Icon.Clock size={14} /> Waiting on you</div>
-          <div className="value">{!s ? "…" : s.request ? 1 : 0}</div>
-          <div className="sub">{!s ? "…" : s.request ? `${usdc(BigInt(s.request.principal))} USDC requested` : "no open request"}</div>
+          <div className="value">{!s ? "…" : s.request && (!address || s.request.financier === address) ? 1 : 0}</div>
+          <div className="sub">{!s ? "…" : !s.request ? "no open request" :
+            address && s.request.financier !== address ? "the open request names another financier" :
+            `${usdc(BigInt(s.request.principal))} USDC requested${address ? "" : " (connect to check it names you)"}`}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Bank size={14} /> Owed to you</div>
@@ -238,6 +241,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
   const start = events.findLastIndex((e) => e.name === "advanced" && e.invoiceId === id);
   const trail = start < 0 ? [] : events.slice(start).filter((e) => e.invoiceId === id && ["advanced", "swept", "repaid"].includes(e.name));
   const forMe = address === a.financier;
+  const [confirmRelease, setConfirmRelease] = useState(false);
 
   return (
     <div className="card" data-testid="active-card">
@@ -279,11 +283,16 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           ({usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC if nothing else arrives). For forgiveness or a
           settlement made off-chain. The business can withdraw again afterwards.
         </p>
+        <label className="check small" style={{ margin: "10px 0" }}>
+          <input type="checkbox" checked={confirmRelease} onChange={(e) => setConfirmRelease(e.target.checked)} data-testid="release-confirm" />
+          {" "}I understand this gives up what is still owed after the sweep. It can&apos;t be undone.
+        </label>
         <TxButton
           label="Release the financing"
           testId="release"
           variant="danger"
-          disabledReason={!address ? "Connect the financier wallet first" : !forMe ? "Only the financier of this financing can release it" : null}
+          disabledReason={!address ? "Connect the financier wallet first" : !forMe ? "Only the financier of this financing can release it" :
+            !confirmRelease ? "Tick the box above to confirm" : null}
           run={() => send(address!, L, "release")}
           onDone={onDone}
         />

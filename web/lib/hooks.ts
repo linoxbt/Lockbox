@@ -76,3 +76,16 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[]
 
   return { data, error, loading, reload };
 }
+
+/**
+ * A value computed only in the browser, after hydration (null until then).
+ * For anything that depends on the clock, locale or time zone: computing it
+ * during server rendering gives different text than the browser and React
+ * throws a hydration error (#418).
+ */
+export function useClientValue<T>(fn: () => T): T | null {
+  const [v, setV] = useState<T | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setV(fn()), []);
+  return v;
+}

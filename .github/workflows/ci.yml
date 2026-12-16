@@ -71,6 +71,7 @@ jobs:
           FACTORY_ID: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
           LOCKBOX_ID: CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
           DEPLOY_LEDGER: "1"
+          INDEXER_URL: https://indexer.example
         run: pnpm web:build
       - name: the test wallet hook is compiled out
         run: "! grep -rl '__lockboxTestSecret' web/.next/static"

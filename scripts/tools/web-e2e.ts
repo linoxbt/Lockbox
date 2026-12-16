@@ -247,6 +247,7 @@ try {
   log(`financier advances 0.5 USDC: ${await tx(fin, "advance")}`);
   await fin.getByTestId("active-card").waitFor({ timeout: 30_000 });
   log(`owed: ${await text(fin, "owed")}`);
+  await fin.getByTestId("release-confirm").check();
   log(`financier releases: ${await tx(fin, "release")}`);
   const releasedRow = historyRow(fin, C.id, "released");
   await releasedRow.waitFor({ timeout: 60_000 });

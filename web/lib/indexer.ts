@@ -51,6 +51,63 @@ function get<T>(path: string): Promise<T> {
   return p;
 }
 
+/** One page of a list endpoint and the list's total (X-Total-Count). */
+async function getPage<T>(path: string): Promise<{ rows: T[]; total: number }> {
+  const res = await fetch(CONFIG.indexerUrl + path, { cache: "no-store" });
+  if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
+  const total = Number(res.headers.get("x-total-count"));
+  const rows = (await res.json()) as T[];
+  return { rows, total: Number.isSafeInteger(total) ? total : rows.length };
+}
+
+/** Every row of a list, page by page (the API sends at most 5000 per request). */
+async function getAll<T>(path: string): Promise<T[]> {
+  const sep = path.includes("?") ? "&" : "?";
+  const rows: T[] = [];
+  for (let i = 0; i < 100; i++) {
+    const p = await getPage<T>(`${path}${sep}offset=${rows.length}`);
+    rows.push(...p.rows);
+    if (rows.length >= p.total || p.rows.length === 0) return rows;
+  }
+  return rows;
+}
+
+/**
+ * Lockbox events only ever append (the indexer ingests in ledger order), so
+ * after the first load each poll asks only for the rows after the ones held.
+ * If the indexer's count drops (a new database), everything is reloaded.
+ */
+let eventCache: IndexedEvent[] = [];
+let eventLoad: Promise<IndexedEvent[]> | null = null;
+function loadEvents(): Promise<IndexedEvent[]> {
+  eventLoad ??= (async () => {
+    try {
+      const held = eventCache.length;
+      const p = await getPage<IndexedEvent>(`/events?offset=${held}`);
+      if (p.total < held) eventCache = await getAll<IndexedEvent>("/events");
+      else {
+        if (p.rows.length) eventCache = [...eventCache, ...p.rows];
+        if (eventCache.length < p.total) eventCache = [...eventCache, ...(await getAll<IndexedEvent>(`/events?offset=${eventCache.length}`))];
+      }
+      return eventCache;
+    } finally {
+      eventLoad = null;
+    }
+  })();
+  return eventLoad;
+}
+
+const recentLists = new Map<string, { at: number; p: Promise<unknown> }>();
+/** getAll, shared by components asking within 2 s (like `get`). */
+function getAllShared<T>(path: string): Promise<T[]> {
+  const hit = recentLists.get(path);
+  if (hit && Date.now() - hit.at < 2000) return hit.p as Promise<T[]>;
+  const p = getAll<T>(path);
+  recentLists.set(path, { at: Date.now(), p });
+  p.catch(() => { if (recentLists.get(path)?.p === p) recentLists.delete(path); });
+  return p;
+}
+
 /** The indexer's /health payload (indexer/src/main.ts). */
 export interface Health {
   lockbox: string;
@@ -75,8 +132,8 @@ export interface Health {
 
 export const indexer = {
   health: () => get<Health>("/health"),
-  invoices: () => get<IndexedInvoice[]>("/invoices"),
+  invoices: () => getAllShared<IndexedInvoice>("/invoices"),
   invoice: (id: string | bigint) => get<IndexedInvoice & { events: IndexedEvent[] }>(`/invoices/${id}`),
-  events: () => get<IndexedEvent[]>("/events"),
+  events: () => loadEvents(),
   flags: () => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>("/flags"),
 };

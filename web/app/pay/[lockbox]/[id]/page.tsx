@@ -92,7 +92,11 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
 
   // Payment history comes from the indexer. Pay is only offered while that
   // history is provably complete and current, so it can't invite a second payment.
-  const pay = usePoll<History>(async () => {
+  // Waits for the on-chain read, and never asks the indexer about an invoice
+  // the chain says doesn't exist (or a contract we don't trust).
+  const onChain = chain.data === null ? "wait" : chain.data.trusted && chain.data.invoice ? "yes" : "no";
+  const pay = usePoll<History | null>(async () => {
+    if (onChain !== "yes") return null;
     const [h, latest] = await Promise.all([indexer.health(), server.getLatestLedger()]);
     if (h.lockbox !== lockbox) {
       return {
@@ -111,7 +115,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     const catchingUp = problem !== null && !h.historyGap && (inv === null || !h.ready ||
       latest.sequence - (h.cursorLedger ?? 0) > MAX_LAG);
     return { inv, problem, catchingUp };
-  }, 5000, [lockbox, id]);
+  }, 5000, [lockbox, id, onChain]);
 
   const [ref, refCtl] = useReference();
   const balance = usePoll(() => (address ? usdcBalance(address) : Promise.resolve(null)), 8000, [address]);

@@ -154,6 +154,8 @@ BUSINESS=$BUSINESS
 FINANCIER=$FINANCIER
 CLIENT=$CLIENT
 KEEPER=$KEEPER
+# The local indexer (pnpm indexer). Hosted builds set their own https URL.
+INDEXER_URL=${INDEXER_URL:-http://localhost:8787}
 # The indexer signs sweep() with this key. It holds testnet XLM only.
 KEEPER_SECRET=$(st keys secret keeper)
 EOF
