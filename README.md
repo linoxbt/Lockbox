@@ -284,7 +284,7 @@ accounts, import its key into a test wallet with `stellar --config-dir .local/st
 | Suite | Command | Coverage |
 |---|---|---|
 | Contracts | `pnpm test:contracts` | 110 Rust tests: 99 for the lockbox (unit and property), 9 for the factory, 2 for the spike. |
-| TypeScript | `pnpm test:js` | 59 tests: 32 for `packages/core` (event decoding, invoice references, the checklist, RPC paging) and 27 for the indexer (store, payment status, gaps, keeper, API). |
+| TypeScript | `pnpm test:js` | 63 tests: 35 for `packages/core` (event decoding, invoice references, the checklist, RPC paging) and 28 for the indexer (store, payment status, gaps, keeper, API, rate limiting). |
 | Types | `pnpm typecheck` | `tsc --noEmit` in every package. |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | Both must be clean. |
 | Browser | `pnpm test:web` | 36 steps in headless Chromium against testnet, with `pnpm web` (or a build made with `NEXT_PUBLIC_TEST_WALLET=1`) and `pnpm indexer` running. |
@@ -390,7 +390,10 @@ contract's error code instead of a hash.
   business revokes a request it no longer wants.
 - **Issuer controls.** Testnet USDC is `auth_revocable`. If the issuer freezes the lockbox, sweeps fail and record
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
-  (D-045). The contract cannot prevent either.
+  (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
+  while `shortfall` is above zero (D-049). The contract cannot prevent either action.
+- **Claiming into the lockbox.** `claim(financier, to)` accepts the lockbox itself as `to`, which would turn the held
+  USDC into the business's free balance. Only the financier can do it; the app refuses that destination (D-049).
 - **Not audited.** This is hackathon code on testnet.
 
 ## Design decisions

@@ -77,7 +77,7 @@ test("payments to the debtor's own other invoices are explained, up to their amo
   ]);
   assert.equal(over.unexplained, 3n * U);
   assert.equal(over.ok, false);
-  assert.match(over.detail, /overpaying another invoice/);
+  assert.match(over.detail, /already paid in full/);
 });
 
 test("other people's payments to other invoices are ignored", () => {
@@ -133,4 +133,50 @@ test("inside one ledger, event ids order payment and creation; without them it i
   assert.equal(go(undefined).unexplained, 5n * U); // can't tell
   assert.equal(happenedBefore({ ledger: 1 }, { ledger: 2 }), true);
   assert.equal(happenedBefore({ ledger: 2 }, { ledger: 2 }), false);
+});
+
+test("a debtor payment to another invoice that others already paid in full counts against this one (final review M1)", () => {
+  // Invoice 1 (5 USDC) was already paid in full by the debtor's treasury; the
+  // debtor's later 5 to it is not a payment for invoice 1.
+  const a = run([
+    { from: "GTREASURY", amount: 5n * U, toMuxedId: 1n, ledger: 95 },
+    { from: DEBTOR, amount: 5n * U, toMuxedId: 1n, ledger: 100 },
+  ]);
+  assert.equal(a.unexplained, 5n * U);
+  assert.equal(a.ok, false);
+  assert.match(a.detail, /already paid in full/);
+  // Only what didn't fit counts: 3 paid by others leaves room for 2 of the debtor's 5.
+  const part = run([
+    { from: "GTREASURY", amount: 3n * U, toMuxedId: 1n, ledger: 95 },
+    { from: DEBTOR, amount: 5n * U, toMuxedId: 1n, ledger: 100 },
+  ]);
+  assert.equal(part.unexplained, 3n * U);
+});
+
+test("payments are assessed in ledger order, whatever order they arrive in (final review M1)", () => {
+  // The treasury's payment came first on-chain even though it is listed last.
+  const a = run([
+    { from: DEBTOR, amount: 5n * U, toMuxedId: 1n, ledger: 100 },
+    { from: "GTREASURY", amount: 5n * U, toMuxedId: 1n, ledger: 95 },
+  ]);
+  assert.equal(a.unexplained, 5n * U);
+  // Paid after the debtor, the treasury's money is the excess, not the debtor's.
+  const b = run([
+    { from: DEBTOR, amount: 5n * U, toMuxedId: 1n, ledger: 100 },
+    { from: "GTREASURY", amount: 5n * U, toMuxedId: 1n, ledger: 105 },
+  ]);
+  assert.equal(b.unexplained, 0n);
+  assert.equal(b.ok, true);
+});
+
+test("an invoice whose history may be incomplete vouches for no payment (final review M2)", () => {
+  others.set(7n, inv({ unverifiable: "created before the indexer's history gap, so payments to it may be missing" }));
+  try {
+    const a = run([{ from: DEBTOR, amount: 5n * U, toMuxedId: 7n }]);
+    assert.equal(a.unexplained, 5n * U);
+    assert.equal(a.ok, false);
+    assert.match(a.detail, /history gap/);
+  } finally {
+    others.delete(7n);
+  }
 });

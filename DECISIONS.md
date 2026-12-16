@@ -1100,3 +1100,33 @@ now also freezes, unfreezes and claims.
   services, so the health checks, restart policy and variables are recorded there and set through the dashboard or
   API. `RAILWAY_RUN_UID=0` remains on the API service (no tool here removes a variable); it has no effect since the
   image's entrypoint drops privileges itself.
+
+## D-049 Fixes from the final independent review (Dec 16)
+
+Three reviewers re-read the contracts, the indexer and checklist, and the web app and hosting after D-045 to D-048.
+None found a Critical or High issue. Each Medium was proven with a test and is fixed; the Lows are fixed or recorded.
+
+- **Checklist: another invoice paid by someone else (M).** A debtor payment to another invoice was explained if the
+  debtor's own payments to it stayed within its amount, ignoring what other accounts had already paid it. Now both
+  history checks see every payment to each other invoice the debtor paid, from anyone, in ledger order, and a debtor
+  payment counts as paying that invoice only up to what it still had to receive. The indexer check fetches each such
+  invoice's payments. The RPC check sees only the last ~7 days, so for older invoices the indexer check, which has the
+  whole history, is the one that decides.
+- **Checklist: stale state after a history gap (M).** The indexer check took other invoices' status from the indexer,
+  which may have missed a cancellation during a gap. It now reads their live state from the contract, as the RPC
+  check does, and an invoice created before a recorded gap vouches for no payment.
+- **Rate limiter (M).** It keyed on the first `X-Forwarded-For` hop, which the client chooses: a flood could dodge the
+  limit or spend a financier's quota. It now reads only the header the operator names (`INDEXER_CLIENT_IP_HEADER`;
+  `x-real-ip` by default on Railway, whose edge sets it), else the socket address, and tracks at most 20,000 clients
+  per minute. **Unverified:** that Railway's edge overwrites a client-sent `X-Real-IP`; its docs say the header
+  identifies the client.
+- **`/verify` on a forged contract (M).** It still read and showed the contract's own business, invoice and payment
+  address beside the "do not pay" verdict. It now stops at the first failed identity check and shows nothing the
+  contract reports, like the pay page.
+- **Clawback shortfall (L).** After an issuer clawback, new inflows refill what is held for an earlier financier
+  before a new financier is paid. The checklist's token check now fails while `shortfall()` is above zero.
+- **`claim` to the lockbox itself (L).** It would turn held USDC into the business's balance. Only the financier can
+  do it, so it is not theft; the app already refuses that destination. The contract is unchanged, so the deployed
+  contracts and the recorded testnet runs stay valid; a later version should reject it on-chain.
+- **Fully paid invoice (L).** The pay page said "Pay 0.00 USDC"; it now says "Paid in full".
+- **Stale pages (L).** A cache may serve a page for at most 6 minutes (`expireTime`), not a year.

@@ -47,7 +47,11 @@ async function verify(t: Target): Promise<Result> {
 
   const genuine = await attempt(() => read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(t.lockbox)]));
   checks.push({ key: "factory", label: "Created by the Lockbox factory", ok: genuine === true,
-    detail: genuine ? `The factory ${CONFIG.factory.slice(0, 6)}… deployed this contract, so it runs the published lockbox code.` : "The factory has no record of this contract. Its code and rules are unknown." });
+    detail: genuine ? `The factory ${CONFIG.factory.slice(0, 6)}… deployed this contract, so it runs the published lockbox code.` : "The factory has no record of this contract. Its code and rules are unknown, so nothing it reports about itself is shown." });
+  // Like the pay page: a contract the factory didn't make could report any
+  // business, token or invoice, so none of it is read or shown (final review).
+  const untrusted = (): Result => ({ target: t, checks, business: null, bps: null, invoices: null, invoice: null });
+  if (genuine !== true) return untrusted();
 
   const [token, factoryToken, business, bps, next] = await Promise.all([
     attempt(() => read<string>(t.lockbox, "usdc")),
@@ -59,10 +63,12 @@ async function verify(t: Target): Promise<Result> {
   const usdcOk = !!token && token === factoryToken && token === CONFIG.usdcSac;
   checks.push({ key: "usdc", label: "Pays in testnet USDC", ok: usdcOk,
     detail: usdcOk ? `Its token is the USDC contract ${CONFIG.usdcSac.slice(0, 6)}…, the same one the factory fixes for every lockbox.` : token ? `Its token is ${token.slice(0, 6)}…, not the known USDC.` : "It does not answer as a lockbox." });
+  if (!usdcOk) return untrusted();
 
   const registered = business ? await attempt(() => read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(business)])) : null;
   checks.push({ key: "owner", label: "Registered to its business", ok: !!business && registered === t.lockbox,
     detail: business ? (registered === t.lockbox ? "The factory lists this contract as the one lockbox of the business that owns it." : "The factory does not list this contract for its business.") : "No business could be read." });
+  if (!business || registered !== t.lockbox) return untrusted();
 
   let invoice: ChainInvoice | null = null;
   if (t.invoice !== null) {

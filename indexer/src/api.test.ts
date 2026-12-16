@@ -118,3 +118,31 @@ test("newest-first paging in SQL, HEAD, gzip and the rate limit", async () => {
     server.close();
   }
 });
+
+test("the rate limit keys on the configured proxy header only (final review M3)", async () => {
+  const start = async (clientIpHeader?: string) => {
+    const server = startApi(new Store(":memory:", "CLOCKBOX"), 0, { health: () => ({ ok: 1 }), ready: () => true, clientIpHeader });
+    await new Promise((r) => server.once("listening", r));
+    return { server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  };
+  // No proxy configured: a fresh X-Forwarded-For per request doesn't dodge the limit.
+  const direct = await start();
+  try {
+    let last = 0;
+    for (let k = 0; k < 310; k++) last = (await fetch(`${direct.base}/ready`, { headers: { "x-forwarded-for": `10.0.${k >> 8}.${k & 255}` } })).status;
+    assert.equal(last, 429);
+  } finally {
+    direct.server.close();
+  }
+  // Behind Railway: X-Real-IP identifies the client; X-Forwarded-For can't spend a victim's quota.
+  const proxied = await start("x-real-ip");
+  try {
+    for (let k = 0; k < 305; k++) await fetch(`${proxied.base}/ready`, { headers: { "x-real-ip": "198.51.100.9", "x-forwarded-for": "203.0.113.7" } });
+    const victim = await fetch(`${proxied.base}/ready`, { headers: { "x-real-ip": "203.0.113.7" } });
+    assert.equal(victim.status, 200);
+    const flooder = await fetch(`${proxied.base}/ready`, { headers: { "x-real-ip": "198.51.100.9" } });
+    assert.equal(flooder.status, 429);
+  } finally {
+    proxied.server.close();
+  }
+});

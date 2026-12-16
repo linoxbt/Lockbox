@@ -291,7 +291,9 @@ if (opt.once) {
   store.close();
 } else {
   if (!opt["no-api"]) {
-    startApi(store, port, { health, ready: isReady, log });
+    // Railway's edge sets X-Real-IP to the client's address (docs: public networking specs).
+    const clientIpHeader = process.env.INDEXER_CLIENT_IP_HEADER || (process.env.RAILWAY_ENVIRONMENT ? "x-real-ip" : undefined);
+    startApi(store, port, { health, ready: isReady, log, clientIpHeader });
     log(`API on http://localhost:${port}`);
   }
   log(`indexing ${cfg.lockbox} from ledger ${cfg.deployLedger}${keeper ? ", keeper on" : ""}${backups ? ", backups on" : ""}`);

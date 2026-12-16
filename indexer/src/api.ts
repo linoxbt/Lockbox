@@ -27,12 +27,20 @@ const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" 
 const MAX_LIMIT = 5000;
 const RATE = 300;
 const WINDOW_MS = 60_000;
+/** Distinct clients tracked per window; beyond this, new ones share one bucket. */
+const MAX_CLIENTS = 20_000;
 const U64_MAX = (1n << 64n) - 1n;
 
 export interface ApiInfo {
   health: () => Record<string, unknown>;
   ready: () => boolean;
   log?: (...a: unknown[]) => void;
+  /**
+   * The one request header a trusted proxy sets to the client's address
+   * (Railway: x-real-ip). Unset, the socket's address is used and every
+   * forwarding header is ignored, since a client can send any of them.
+   */
+  clientIpHeader?: string;
 }
 
 class BadRequest extends Error {}
@@ -49,11 +57,18 @@ function page(url: URL): { limit: number; offset: number; newestFirst: boolean }
   return { limit: num("limit", MAX_LIMIT, MAX_LIMIT), offset: num("offset", 0, Number.MAX_SAFE_INTEGER), newestFirst: order === "desc" };
 }
 
-/** The client's address: the first X-Forwarded-For hop behind a proxy (Railway, Render), else the socket. */
-function clientOf(req: IncomingMessage): string {
-  const fwd = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
-  return first || req.socket.remoteAddress || "?";
+/**
+ * The client's address for rate limiting. Only a header the operator named is
+ * read, and only its last value (the one the proxy wrote); a client-chosen
+ * X-Forwarded-For hop could dodge the limit or spend someone else's (final review M3).
+ */
+function clientOf(req: IncomingMessage, header?: string): string {
+  if (header) {
+    const raw = req.headers[header.toLowerCase()];
+    const last = (Array.isArray(raw) ? raw.at(-1) : raw)?.split(",").at(-1)?.trim();
+    if (last) return last;
+  }
+  return req.socket.remoteAddress || "?";
 }
 
 const isAddress = (a: string) =>
@@ -98,7 +113,8 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
       return res.end();
     }
     if (req.method !== "GET" && !head) return send(405, { error: "read-only API" });
-    const who = clientOf(req);
+    let who = clientOf(req, info.clientIpHeader);
+    if (!hits.has(who) && hits.size >= MAX_CLIENTS) who = "(overflow)";
     const n = (hits.get(who) ?? 0) + 1;
     hits.set(who, n);
     if (n > RATE) {

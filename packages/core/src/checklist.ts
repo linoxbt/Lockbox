@@ -133,6 +133,11 @@ export interface OtherInvoice {
   createdLedger: number;
   /** Its invoice_created event id, to order it against a payment in the same ledger. */
   createdEventId?: string;
+  /**
+   * Why its payment history can't be trusted to be complete (e.g. it predates
+   * the indexer's history gap). Such an invoice vouches for no payment.
+   */
+  unverifiable?: string;
 }
 
 export interface HistoryAssessment {
@@ -160,7 +165,12 @@ export interface HistoryAssessment {
  * Anything else from the debtor (no id, an unknown id, a cancelled or later
  * invoice, someone else's invoice, an unacknowledged invoice paid after
  * acknowledging this one, the excess over another invoice's amount) may be
- * money for this invoice paid the wrong way, so it counts against it. The
+ * money for this invoice paid the wrong way, so it counts against it.
+ *
+ * `payments` must also hold every payment *to* each other invoice the debtor
+ * paid, from anyone: a debtor payment only counts as paying another invoice
+ * up to what that invoice still had to receive when it landed, whoever paid
+ * the rest (final review M1). Payments are assessed in ledger order. The
  * business can create invoices naming anyone, so only the debtor's own
  * actions and the order of events vouch for one (final review H1).
  *
@@ -185,12 +195,24 @@ export function assessHistory(a: {
   const paidToOther = new Map<bigint, bigint>();
   const reasons = new Set<string>();
 
-  for (const p of a.payments) {
+  // Ledger order, then event order within a ledger; stable for equal points.
+  const ordered = a.payments
+    .map((p, n) => ({ p, n }))
+    .sort((x, y) => x.p.ledger - y.p.ledger
+      || (x.p.eventId && y.p.eventId ? (x.p.eventId < y.p.eventId ? -1 : x.p.eventId > y.p.eventId ? 1 : 0) : 0)
+      || x.n - y.n)
+    .map((x) => x.p);
+
+  for (const p of ordered) {
     if (p.toMuxedId === a.invoiceId) {
       paidToInvoice += p.amount;
       continue;
     }
-    if (p.from !== a.debtor) continue;
+    if (p.from !== a.debtor) {
+      // Someone else's payment to another invoice fills that invoice first.
+      if (p.toMuxedId !== null) paidToOther.set(p.toMuxedId, (paidToOther.get(p.toMuxedId) ?? 0n) + p.amount);
+      continue;
+    }
     if (p.toMuxedId === null) {
       unexplained += p.amount;
       reasons.add("no invoice id");
@@ -200,6 +222,9 @@ export function assessHistory(a: {
     if (!other) {
       unexplained += p.amount;
       reasons.add("an id that was never issued");
+    } else if (other.unverifiable) {
+      unexplained += p.amount;
+      reasons.add(`invoice ${p.toMuxedId}, ${other.unverifiable}`);
     } else if (other.status === "Cancelled") {
       unexplained += p.amount;
       reasons.add("a cancelled invoice");
@@ -221,7 +246,7 @@ export function assessHistory(a: {
       const excessAfter = after > other.amount ? after - other.amount : 0n;
       if (excessAfter > excessBefore) {
         unexplained += excessAfter - excessBefore;
-        reasons.add("overpaying another invoice");
+        reasons.add(before >= other.amount ? "another invoice that was already paid in full" : "overpaying another invoice");
       }
       if (excessAfter === 0n) explainedPayments++;
     }
@@ -397,7 +422,12 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
 
   await safe("usdc", async () => {
     const usdc = await v<string>(i.lockbox, "usdc");
-    return [usdc === i.usdcSac, usdc === i.usdcSac ? `usdc() = ${usdc}` : `usdc() = ${usdc}, expected ${i.usdcSac}`];
+    if (usdc !== i.usdcSac) return [false, `usdc() = ${usdc}, expected ${i.usdcSac}`];
+    // After an issuer clawback, held funds are short and the next inflows refill
+    // them before this financier sees any (final review L2): don't advance into that.
+    const short = BigInt(await v<bigint | string | number>(i.lockbox, "shortfall"));
+    if (short > 0n) return [false, `the lockbox is ${fromStroops(short)} USDC short of what it holds for an earlier financier (an issuer clawback); new payments would refill that first`];
+    return [true, `usdc() = ${usdc}; nothing held for others is missing`];
   });
 
   await safe("terms", async () => {
@@ -478,20 +508,43 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     };
     type Pay = { from: string; amount: string; muxedId: string | null; eventId?: string; ledger: number };
     const all = await fetchAll<Row>("/invoices");
-    const byId = new Map<bigint, OtherInvoice>();
-    for (const x of all) {
-      // An invoice with no indexed creation can't vouch for any payment.
-      byId.set(BigInt(x.id), {
-        debtor: x.debtor, status: x.status, amount: BigInt(x.amount), acknowledged: x.acknowledged,
-        createdLedger: typeof x.createdLedger === "number" ? x.createdLedger : Number.MAX_SAFE_INTEGER,
-        createdEventId: x.createdEventId ?? undefined,
-      });
-    }
+    const indexed = new Map<bigint, Row>(all.map((x) => [BigInt(x.id), x]));
     const toInvoice = (one as { payments?: Pay[] }).payments ?? [];
     const fromDebtor = await fetchAll<Pay>(`/payments?from=${encodeURIComponent(invoice.debtor)}`);
+
+    // Every other invoice the debtor paid: its live state from the contract
+    // (an indexed status can be stale after a history gap, final review M2),
+    // and every payment to it from anyone (final review M1).
+    const ids = [...new Set(fromDebtor.filter((p) => p.muxedId !== null && BigInt(p.muxedId) !== i.invoiceId)
+      .map((p) => BigInt(p.muxedId!)))];
+    if (ids.length > 50) return [false, `the debtor paid ${ids.length} other ids; check them by hand`];
+    const gapUntil = health.historyGap ? (typeof health.historyGapUntil === "number" ? health.historyGapUntil : Number.MAX_SAFE_INTEGER) : null;
+    const byId = new Map<bigint, OtherInvoice>();
+    const toOthers: Pay[] = [];
+    for (const id of ids) {
+      let o: ChainInvoice;
+      try {
+        o = await v<ChainInvoice>(i.lockbox, "get_invoice", [u64(id)]);
+      } catch (e) {
+        if (!(e instanceof ContractError && e.code === 1)) throw e; // 1 NotFound: never issued
+        continue;
+      }
+      const row = indexed.get(id);
+      // An invoice with no indexed creation can't vouch for any payment.
+      const createdLedger = typeof row?.createdLedger === "number" ? row.createdLedger : Number.MAX_SAFE_INTEGER;
+      byId.set(id, {
+        debtor: o.debtor, status: INVOICE_STATUS[o.status] ?? String(o.status), amount: BigInt(o.amount),
+        acknowledged: o.acknowledged, createdLedger, createdEventId: row?.createdEventId ?? undefined,
+        unverifiable: gapUntil !== null && createdLedger < gapUntil
+          ? "created before the indexer's history gap, so payments to it may be missing" : undefined,
+      });
+      const detail = (await fetchJson(`/invoices/${id}`, true)) as { payments?: Pay[] } | null;
+      toOthers.push(...(detail?.payments ?? []));
+    }
+
     const seen = new Set<string>();
     const payments: PaymentFact[] = [];
-    for (const p of [...toInvoice, ...fromDebtor]) {
+    for (const p of [...toInvoice, ...fromDebtor, ...toOthers]) {
       if (p.eventId) {
         if (seen.has(p.eventId)) continue;
         seen.add(p.eventId);

@@ -214,8 +214,9 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     inv.acknowledged ? "Already acknowledged" : status !== "Open" ? `Invoice is ${status}` :
     !ref.hex ? "Enter the invoice number from the invoice you received (or choose its file)" :
     ref.hex !== onChainRef ? "That doesn't match this invoice's reference. Check the number on your invoice (ReferenceMismatch)" : null;
-  const payReason = !address ? "Connect your wallet first" :
-    status === "Cancelled" ? "This invoice was cancelled" :
+  const payReason = status === "Cancelled" ? "This invoice was cancelled" :
+    due === 0n && !settling ? "This invoice is already paid in full" :
+    !address ? "Connect your wallet first" :
     settling ? `Your payment (tx ${pending!.hash.slice(0, 10)}…) isn't in the payment history yet. Pay stays off until it is, so you can't pay twice.` :
     due === null && !pay.error && (!hist || hist.catchingUp) ? "Checking what's already been paid. The payment history is catching up with this invoice; this takes a few seconds." :
     due === null ? `Can't check what's already been paid: ${historyWhy ?? "history unavailable"}. Pay the address above from your wallet only if you're sure what you owe.` :
@@ -313,7 +314,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
           </form>
           <div style={{ marginTop: 12 }}>
             <TxButton
-              label={`Pay ${value !== null ? usdc(value) : "…"} USDC`}
+              label={due === 0n && !settling ? "Paid in full" : `Pay ${value !== null ? usdc(value) : "…"} USDC`}
               testId="pay"
               disabledReason={payReason}
               run={async () => {
