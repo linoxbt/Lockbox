@@ -34,7 +34,10 @@ tx() {
   if ! st "${args[@]}" 2>"$err" >"$out"; then
     cat "$err" "$out" >&2; rm -f "$err" "$out"; return 1
   fi
-  LAST_TX="$(grep -oE '[0-9a-f]{64}' "$err" | tail -1 || true)"
+  # Take the hash from the CLI's "Signing transaction: <hash>" line or its
+  # explorer link: the log also prints events, whose data (an invoice
+  # reference, say) can be 64 hex characters too.
+  LAST_TX="$(grep -oE '(Signing transaction: |/tx/)[0-9a-f]{64}' "$err" | tail -1 | grep -oE '[0-9a-f]{64}' || true)"
   TX_OUT="$(tr -d '"' <"$out")"; rm -f "$err" "$out"
 }
 

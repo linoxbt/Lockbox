@@ -49,7 +49,7 @@ invoke_tx() {
   if ! st contract invoke --network "$NETWORK" "$@" 2>"$log" >"$log.out"; then
     cat "$log" "$log.out" >&2; return 1
   fi
-  grep -oE '[0-9a-f]{64}' "$log" | tail -1
+  grep -oE '(Signing transaction: |/tx/)[0-9a-f]{64}' "$log" | tail -1 | grep -oE '[0-9a-f]{64}'
 }
 # Read-only invoke (simulation only). Prints the result with quotes stripped.
 view() { st contract invoke --network "$NETWORK" --send=no "$@" 2>/dev/null | tr -d '"'; }
