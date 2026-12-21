@@ -3,8 +3,8 @@
 > [DECISIONS.md](../DECISIONS.md):
 >
 > - `advance` also repeats the request's sequence number, so a signature covers only the request that was checked (D-032).
-> - Errors 13–18 are added after the spec's 1–12, never renumbered: InvalidFinancier, InvalidDebtor, TransferFailed,
->   NothingHeld, DuplicateReference, ReferenceMismatch.
+> - Errors 13–19 are added after the spec's 1–12, never renumbered: InvalidFinancier, InvalidDebtor, TransferFailed,
+>   NothingHeld, DuplicateReference, ReferenceMismatch, InvalidRecipient (D-050).
 > - Payouts the token refuses are held for the financier and collected with `claim(financier, to)`, so a financier
 >   can't block repayment (D-039, D-045).
 > - Invoices carry a document reference that the debtor's acknowledgment must quote (D-045).

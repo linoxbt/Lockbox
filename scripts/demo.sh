@@ -197,6 +197,8 @@ if [ "$KEEP_OPEN" = 0 ]; then
 fi
 reject "Create an invoice the business owes itself" InvalidDebtor \
   --id "$L" --source business -- create_invoice --amount "$INVOICE2" --due "$DUE" --debtor "$BUSINESS" --reference "$(ref "DEMO-$RUN-3")"
+reject "Claim held USDC into the lockbox itself" InvalidRecipient \
+  --id "$L" --source financier -- claim --financier "$FINANCIER" --to "$L"
 
 say "Indexer view"
 sleep 4

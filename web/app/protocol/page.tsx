@@ -25,6 +25,7 @@ const ERROR_MEANING: Record<number, string> = {
   16: "claim() by a financier with nothing held for it.",
   17: "Another live invoice in this lockbox already has this reference (the same document or invoice number). Cancelling an invoice frees its reference.",
   18: "acknowledge() quoted a reference that isn't this invoice's: the client's document is not the one the business registered.",
+  19: "claim() named the lockbox itself as the recipient, which would hand the financier's USDC to the business.",
 };
 const FACTORY_MEANING: Record<number, string> = {
   1: "This business already has a lockbox; there is one per business.",
@@ -42,7 +43,7 @@ const ENTRY: Array<{ fn: string; who: string; does: string; errors: number[] }> 
   { fn: "repay(amount)", who: "Business", does: "Sweeps first, then moves up to what is still owed from the business's wallet into the lockbox and on to the financier (or holds it for them). The business can always close a financing this way.", errors: [8, 7, 15] },
   { fn: "release()", who: "Financier of the open financing", does: "Sweeps first, then closes the financing. The invoice ends Released if anything is unpaid, Settled if not.", errors: [8, 15] },
   { fn: "withdraw(to, amount)", who: "Business", does: "The only way money leaves the lockbox to the business. Locked while a request or financing is open, and never touches USDC held for a financier.", errors: [5, 12, 7, 15] },
-  { fn: "claim(financier, to)", who: "That financier", does: "Sends the USDC the lockbox held for this financier (after USDC refused a payout) to any address they choose. If the issuer clawed back part of the lockbox's USDC, it pays what is there and keeps the rest held; shortfall() reports the gap.", errors: [16, 15] },
+  { fn: "claim(financier, to)", who: "That financier", does: "Sends the USDC the lockbox held for this financier (after USDC refused a payout) to an address they choose. If the issuer clawed back part of the lockbox's USDC, it pays what is there and keeps the rest held; shortfall() reports the gap. It refuses the lockbox itself as the recipient.", errors: [19, 16, 15] },
   { fn: "extend(id)", who: "Anyone", does: "Keeps an invoice's storage and the lockbox alive on the ledger (Soroban storage expires unless extended).", errors: [1] },
 ];
 

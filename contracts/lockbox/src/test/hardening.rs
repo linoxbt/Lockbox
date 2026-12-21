@@ -254,6 +254,26 @@ fn only_the_financier_can_claim_what_is_held_for_it() {
 }
 
 #[test]
+fn claim_refuses_the_lockbox_itself_as_recipient() {
+    let f = financed_then_frozen();
+    f.lockbox.sweep();
+    f.admin.set_authorized(&f.financier, &true);
+    let lockbox = f.lockbox.address.clone();
+    let before = f.usdc.balance(&lockbox);
+    // Paying into the lockbox would turn the financier's USDC into the
+    // business's withdrawable balance.
+    assert_eq!(f.lockbox.try_claim(&f.financier, &lockbox), Err(Ok(Error::InvalidRecipient)));
+    assert_eq!(f.lockbox.held(&f.financier), 5 * USDC);
+    assert_eq!(f.lockbox.held_total(), 5 * USDC);
+    assert_eq!(f.usdc.balance(&lockbox), before);
+    // A financier with nothing held is still told it may not use the lockbox.
+    let other = Address::generate(&f.env);
+    assert_eq!(f.lockbox.try_claim(&other, &lockbox), Err(Ok(Error::InvalidRecipient)));
+    // The same claim to its own address goes through.
+    assert_eq!(f.lockbox.claim(&f.financier, &f.financier), 5 * USDC);
+}
+
+#[test]
 fn release_still_sweeps_when_the_financier_is_not_frozen() {
     let f = financed_then_frozen();
     f.admin.set_authorized(&f.financier, &true);

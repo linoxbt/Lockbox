@@ -24,6 +24,7 @@ export const LOCKBOX_ERRORS: Record<number, string> = {
   16: "NothingHeld",
   17: "DuplicateReference",
   18: "ReferenceMismatch",
+  19: "InvalidRecipient",
 };
 
 export const FACTORY_ERRORS: Record<number, string> = {

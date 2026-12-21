@@ -47,4 +47,7 @@ pub enum Error {
     DuplicateReference = 17,
     /// `acknowledge` naming a reference other than the invoice's (D-045).
     ReferenceMismatch = 18,
+    /// `claim` paying to the lockbox itself, which would hand the financier's
+    /// USDC to the business (D-050).
+    InvalidRecipient = 19,
 }

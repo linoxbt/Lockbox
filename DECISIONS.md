@@ -1131,3 +1131,19 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   contracts and the recorded testnet runs stay valid; a later version should reject it on-chain.
 - **Fully paid invoice (L).** The pay page said "Pay 0.00 USDC"; it now says "Paid in full".
 - **Stale pages (L).** A cache may serve a page for at most 6 minutes (`expireTime`), not a year.
+
+## D-050 `claim` refuses the lockbox itself as recipient (Dec 21)
+
+- **Finding.** The final review's L-1 (D-049): `claim(financier, to)` accepted the lockbox's own address as `to`. The
+  USDC would stay in the lockbox but stop being held, so it became the business's free balance. Only the financier
+  could do it, and the app already refused it, but the contract should not rely on the app.
+- **Change.** New error **19 InvalidRecipient**, appended (codes 1–18 unchanged). `claim` checks, in order: the
+  financier's auth, then `to` is not the lockbox (19), then something is held (16), then the transfer (15). The
+  recipient check comes before NothingHeld so the lockbox is refused whatever is held. Test:
+  `claim_refuses_the_lockbox_itself_as_recipient`.
+- **Redeploy.** The lockbox is not upgradeable (no admin), so this needs a new factory and lockbox on testnet:
+  factory `CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR`, lockbox
+  `CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R`, deploy ledger 6373105. The
+  previous deployment (D-045) stays on chain but the app, indexer and docs move to the new one; the README's hash
+  tables are re-recorded on it.
+

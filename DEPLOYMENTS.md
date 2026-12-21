@@ -1,6 +1,6 @@
 # Deployments
 
-Written by `scripts/deploy.sh` on 2026-12-16. **Testnet only.**
+Written by `scripts/deploy.sh` on 2026-12-21. **Testnet only.**
 Secrets are never written here; they stay in `.local/stellar` and `.env` (both gitignored).
 
 | What | Value |
@@ -9,12 +9,12 @@ Secrets are never written here; they stay in `.local/stellar` and `.env` (both g
 | RPC | https://soroban-testnet.stellar.org |
 | USDC (Circle testnet) SAC | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | USDC issuer | `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` |
-| LockboxFactory | `CBFPPGFZGJMYHXCR2F5NW7ILF6LQQWAPTLZCF4BIKRFCAAKK6LC7UXL7` |
-| Lockbox (demo business) | `CD3AS6T2QOG3HWF6DVBIIRGLPSGJHONLAT6KD3GXX6ADQQCDQP3M2LQ3` |
-| Lockbox wasm hash | `26625ebe6601476aeb22f2e17ffa6bf8406e78e50868a6cbea2b4dc0de50cdb5` |
+| LockboxFactory | `CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR` |
+| Lockbox (demo business) | `CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R` |
+| Lockbox wasm hash | `4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6` |
 | Factory wasm hash | `a18a6d2b44ad947ae572e7f40a0f99e676de7666ab08f9524f91474c3c688a44` |
 | Max advance | 8000 bps |
-| Deploy ledger (indexer start) | 6272538 |
+| Deploy ledger (indexer start) | 6373105 |
 
 ## Demo accounts (public keys)
 
@@ -30,9 +30,9 @@ Secrets are never written here; they stay in `.local/stellar` and `.env` (both g
 
 | Step | Tx hash |
 |---|---|
-| Upload lockbox wasm | [`4c9570910523a02f5a69ce383a3dbcbb2077688d876108eb6ec7957f5cbcfe79`](https://stellar.expert/explorer/testnet/tx/4c9570910523a02f5a69ce383a3dbcbb2077688d876108eb6ec7957f5cbcfe79) |
-| Deploy factory | [`20fc50832246df92e1a8e22316792e86a983a9f3bd1d0794fe37e929c472457d`](https://stellar.expert/explorer/testnet/tx/20fc50832246df92e1a8e22316792e86a983a9f3bd1d0794fe37e929c472457d) |
-| `factory.deploy(business, 8000)` | [`b5706ec8beedb7ddc169887fbc0e2eec43b07b9bb43d2f5f4cf40d835c51284b`](https://stellar.expert/explorer/testnet/tx/b5706ec8beedb7ddc169887fbc0e2eec43b07b9bb43d2f5f4cf40d835c51284b) |
+| Upload lockbox wasm | already on the network |
+| Deploy factory | [`f88414e397e715ec01f427f8f1ef97f85837e95b3f7caa27063e24ad6a98cda4`](https://stellar.expert/explorer/testnet/tx/f88414e397e715ec01f427f8f1ef97f85837e95b3f7caa27063e24ad6a98cda4) |
+| `factory.deploy(business, 8000)` | [`585becb705594c1e9fee269464ed2e0856133a0229e39cf321b4666a438d6f7a`](https://stellar.expert/explorer/testnet/tx/585becb705594c1e9fee269464ed2e0856133a0229e39cf321b4666a438d6f7a) |
 
-Explorer: [factory](https://stellar.expert/explorer/testnet/contract/CBFPPGFZGJMYHXCR2F5NW7ILF6LQQWAPTLZCF4BIKRFCAAKK6LC7UXL7),
-[lockbox](https://stellar.expert/explorer/testnet/contract/CD3AS6T2QOG3HWF6DVBIIRGLPSGJHONLAT6KD3GXX6ADQQCDQP3M2LQ3).
+Explorer: [factory](https://stellar.expert/explorer/testnet/contract/CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR),
+[lockbox](https://stellar.expert/explorer/testnet/contract/CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R).

@@ -159,7 +159,7 @@ into a box around a coin. Reduced-motion settings are respected. See [D-029](DEC
 | `repay(amount)` | Business | Sweeps first, then moves up to what is owed from the business's wallet into the lockbox and on to the financier (or holds it for them). The business can always close a financing this way. |
 | `release()` | Financier | Sweeps first, then closes the financing: Settled if nothing is owed, Released otherwise. |
 | `withdraw(to, amount)` | Business | The only way money leaves to the business. Locked while a request or financing is open; never touches USDC held for a financier. |
-| `claim(financier, to)` | That financier | Pays the USDC held for it to `to` (itself, or another account if its own can't receive USDC). Pays at most what the lockbox holds, so a clawback leaves the rest held rather than failing. |
+| `claim(financier, to)` | That financier | Pays the USDC held for it to `to` (itself, or another account if its own can't receive USDC; never the lockbox). Pays at most what the lockbox holds, so a clawback leaves the rest held rather than failing. |
 | `extend(id)` | Anyone | Extends the storage lifetime of an invoice and the lockbox. |
 
 Read-only views: `get_invoice`, `get_active`, `get_request`, `owed`, `held(financier)`, `held_total`, `shortfall` (how far an issuer clawback left the balance below what is held), `business`, `usdc`, `max_advance_bps`, `next_id`.
@@ -191,10 +191,11 @@ by a test.
 | 12 | RequestPending | A withdrawal, second request, or cancellation of the requested invoice while a request is open. | [`request_advance_request_pending`](contracts/lockbox/src/test/financing.rs#L178) |
 | 13 | InvalidFinancier | The named financier is the business, the lockbox, or the invoice's own debtor. | [`request_advance_rejects_business_or_lockbox_as_financier`](contracts/lockbox/src/test/financing.rs#L208), [`request_advance_rejects_the_debtor_as_financier`](contracts/lockbox/src/test/hardening.rs#L117) |
 | 14 | InvalidDebtor | An invoice names the business or the lockbox as its debtor. | [`create_invoice_rejects_the_business_or_lockbox_as_debtor`](contracts/lockbox/src/test/hardening.rs#L104) |
-| 15 | TransferFailed | The USDC token refused a transfer the caller depends on (the business's repay or withdrawal, the financier's advance or claim), or the issuer froze the lockbox itself during a sweep or release. A payout refused only because of the financier's own account is held instead. | [`token_refusals_surface_as_transfer_failed`](contracts/lockbox/src/test/hardening.rs#L305), [`a_frozen_lockbox_records_no_repayment`](contracts/lockbox/src/test/issuer.rs#L54) |
+| 15 | TransferFailed | The USDC token refused a transfer the caller depends on (the business's repay or withdrawal, the financier's advance or claim), or the issuer froze the lockbox itself during a sweep or release. A payout refused only because of the financier's own account is held instead. | [`token_refusals_surface_as_transfer_failed`](contracts/lockbox/src/test/hardening.rs#L325), [`a_frozen_lockbox_records_no_repayment`](contracts/lockbox/src/test/issuer.rs#L54) |
 | 16 | NothingHeld | `claim` by a financier with nothing held for it. | [`only_the_financier_can_claim_what_is_held_for_it`](contracts/lockbox/src/test/hardening.rs#L232) |
 | 17 | DuplicateReference | Another live invoice already has this reference. Cancelling an invoice frees it. | [`a_reference_can_be_used_by_one_live_invoice_only`](contracts/lockbox/src/test/references.rs#L8) |
 | 18 | ReferenceMismatch | The debtor's acknowledgment quotes a reference other than the invoice's. | [`acknowledge_must_name_the_invoice_s_reference`](contracts/lockbox/src/test/references.rs#L55) |
+| 19 | InvalidRecipient | `claim` names the lockbox itself as the recipient, which would hand the financier's USDC to the business. | [`claim_refuses_the_lockbox_itself_as_recipient`](contracts/lockbox/src/test/hardening.rs#L257) |
 
 Factory: **1** `AlreadyDeployed`, the business already has a lockbox ([test](contracts/factory/src/test.rs#L57));
 **2** `InvalidMaxAdvance`, the cap is above 10,000 basis points ([test](contracts/factory/src/test.rs#L117)).
@@ -216,10 +217,10 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 
 | Contract | ID |
 |---|---|
-| LockboxFactory | [`CBFPPGFZGJMYHXCR2F5NW7ILF6LQQWAPTLZCF4BIKRFCAAKK6LC7UXL7`](https://stellar.expert/explorer/testnet/contract/CBFPPGFZGJMYHXCR2F5NW7ILF6LQQWAPTLZCF4BIKRFCAAKK6LC7UXL7) |
-| Lockbox (demo business) | [`CD3AS6T2QOG3HWF6DVBIIRGLPSGJHONLAT6KD3GXX6ADQQCDQP3M2LQ3`](https://stellar.expert/explorer/testnet/contract/CD3AS6T2QOG3HWF6DVBIIRGLPSGJHONLAT6KD3GXX6ADQQCDQP3M2LQ3) |
+| LockboxFactory | [`CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR`](https://stellar.expert/explorer/testnet/contract/CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR) |
+| Lockbox (demo business) | [`CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R`](https://stellar.expert/explorer/testnet/contract/CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R) |
 | USDC (Circle testnet, Stellar Asset Contract) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
-| Lockbox wasm hash | `26625ebe6601476aeb22f2e17ffa6bf8406e78e50868a6cbea2b4dc0de50cdb5` |
+| Lockbox wasm hash | `4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6` |
 
 **Hosted services** (Railway redeploys on every push to `main`; the Netlify mirror is deployed by upload):
 
@@ -283,7 +284,7 @@ accounts, import its key into a test wallet with `stellar --config-dir .local/st
 
 | Suite | Command | Coverage |
 |---|---|---|
-| Contracts | `pnpm test:contracts` | 110 Rust tests: 99 for the lockbox (unit and property), 9 for the factory, 2 for the spike. |
+| Contracts | `pnpm test:contracts` | 111 Rust tests: 100 for the lockbox (unit and property), 9 for the factory, 2 for the spike. |
 | TypeScript | `pnpm test:js` | 63 tests: 35 for `packages/core` (event decoding, invoice references, the checklist, RPC paging) and 28 for the indexer (store, payment status, gaps, keeper, API, rate limiting). |
 | Types | `pnpm typecheck` | `tsc --noEmit` in every package. |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | Both must be clean. |
@@ -308,43 +309,44 @@ contract's error code instead of a hash.
 
 | # | Step | Signed by | Tx |
 |---|---|---|---|
-| 1 | `create_invoice(10 USDC, ref sha256("DEMO-20261216-020759-1"))` → id 1 | business | [`b244d039bda3…`](https://stellar.expert/explorer/testnet/tx/b244d039bda3b957d8eeabd5160166f4e4afc9d4b7198fe58ffafbb3ec372069) |
-| | Invoice 1 payment address | | `WD3AS6T2QOG3HWF6DVBIIRGLPSGJHONLAT6KD3GXX6ADQQCDQP3M2AAAAAAAAAAAAHVTE` |
-| 2 | `acknowledge(1, ref)` | client | [`2932f5d2452d…`](https://stellar.expert/explorer/testnet/tx/2932f5d2452d89d722f27dc18568a47746b983cb13a4a162386c5a8e67ff3c50) |
-| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`4c85ed821d72…`](https://stellar.expert/explorer/testnet/tx/4c85ed821d725ad44db063bb051f15327a526cf20e16e24802117f661cc7f4fa) |
+| 1 | `create_invoice(10 USDC, ref sha256("DEMO-20261221-214011-1"))` → id 1 | business | [`90e14143fd3d…`](https://stellar.expert/explorer/testnet/tx/90e14143fd3d91da6b9348808efc0dcf88b59369351bcce93c93e0554d129a92) |
+| | Invoice 1 payment address | | `WCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67MAAAAAAAAAAAAHC5K` |
+| 2 | `acknowledge(1, ref)` | client | [`25a70bc6489a…`](https://stellar.expert/explorer/testnet/tx/25a70bc6489ad5f7f2dda46dce4d14a7e05849b339321280411bcbd82832f7dd) |
+| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`e3fd0470b2a9…`](https://stellar.expert/explorer/testnet/tx/e3fd0470b2a9f2a1eea3e428fc860c9a053999cc783f861a5a6913ca98b69a1c) |
 | – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending |
 | – | Pre-advance checklist | financier | all green |
-| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`7789b8d6508b…`](https://stellar.expert/explorer/testnet/tx/7789b8d6508beed680bccfb462d99b2fdc2a48155d259865fd79d8aa25c37c0b) |
-| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`7313dedd09c7…`](https://stellar.expert/explorer/testnet/tx/7313dedd09c75e205c08b97e8efadb5089249d665ce18b6ba67bc11315e521d5) |
-| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`fb1bef61085e…`](https://stellar.expert/explorer/testnet/tx/fb1bef61085e72de07308772af6e99a9c8d9101ab049809d6f1c18ba75136fed) |
-| 7 | `withdraw(1.8 USDC)` | business | [`0e20a7929d5d…`](https://stellar.expert/explorer/testnet/tx/0e20a7929d5dd63d3a9e25cf406d5a9dd46407c1c195af2b4caabb5a38d0bcd7) |
+| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`6694fa3ed382…`](https://stellar.expert/explorer/testnet/tx/6694fa3ed38251c64c35de3439e86da500a53e4f2d020f6c76d568e72e7d4565) |
+| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`8f183e03f4c7…`](https://stellar.expert/explorer/testnet/tx/8f183e03f4c7fb8f45c309e8ea89a36fe37e7dda5b5a076399f5cbd98bd1074f) |
+| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`c6cd6a68e8b2…`](https://stellar.expert/explorer/testnet/tx/c6cd6a68e8b206336b43f9117bec95ad46633c9a3c5d1a44619b13f55fbe71d8) |
+| 7 | `withdraw(1.8 USDC)` | business | [`4b816e1fa51d…`](https://stellar.expert/explorer/testnet/tx/4b816e1fa51d5fbd59c4cde513f828d309fba4d6d1e9fc0bc88022704516d628) |
 | – | Request an advance on invoice 1 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced |
-| – | Issue a second invoice with the same reference (DEMO-20261216-020759-1) | – | rejected: `Error(Contract, #17)` DuplicateReference |
-| 8 | `create_invoice(5 USDC, ref sha256("DEMO-20261216-020759-2"))` → id 2 | business | [`3ac073eac616…`](https://stellar.expert/explorer/testnet/tx/3ac073eac616cbbd4c0a5ace606b7ce108b76e4d4fea794b2f996b69c786e69d) |
+| – | Issue a second invoice with the same reference (DEMO-20261221-214011-1) | – | rejected: `Error(Contract, #17)` DuplicateReference |
+| 8 | `create_invoice(5 USDC, ref sha256("DEMO-20261221-214011-2"))` → id 2 | business | [`a5285fdae1b0…`](https://stellar.expert/explorer/testnet/tx/a5285fdae1b02dd5035c71e7c13b2edd6e9c334590f6b9b5325b6ac1c6b95ea8) |
 | – | Acknowledge invoice 2 quoting invoice 1's reference | – | rejected: `Error(Contract, #18)` ReferenceMismatch |
-| 9 | `acknowledge(2, ref)` | client | [`e6fd9a33ad69…`](https://stellar.expert/explorer/testnet/tx/e6fd9a33ad69297c5db7a2e0035abecaf0e84546bffd44f3d734575470cca362) |
-| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`95a595a23ea2…`](https://stellar.expert/explorer/testnet/tx/95a595a23ea2f1c5982e948ea9973b01d075409e1f17f095b2558474866d5494) |
+| 9 | `acknowledge(2, ref)` | client | [`d90c38f9d8db…`](https://stellar.expert/explorer/testnet/tx/d90c38f9d8dbe8ecf3c424c054605930126b6927675d29c7c6e416f44a172e67) |
+| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`4f72fcf14f3d…`](https://stellar.expert/explorer/testnet/tx/4f72fcf14f3dbed6b5afa0878b980dc283e129a190de4e9aab5e5b5496258a32) |
 | – | Advance with the earlier request's number (#1) | – | rejected: `Error(Contract, #10)` RequestMismatch |
-| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`31e45c44051c…`](https://stellar.expert/explorer/testnet/tx/31e45c44051c547205d8fbf4ad46ab5920f000225722426729597a6acc399e03) |
+| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`02f05c69e938…`](https://stellar.expert/explorer/testnet/tx/02f05c69e938fbb37d1c752eea530f61fcbf09e08e6f43ebbc9b0974e7a6c5e1) |
 | – | Withdraw while invoice 2 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen |
-| 12 | `repay(4.1)`: business → lockbox → financier, invoice 2 Settled | business | [`fc52c11ba8bb…`](https://stellar.expert/explorer/testnet/tx/fc52c11ba8bbac5c33513c265c459cc76a91d6ec47e86f9334d4fd8f1fc4279c) |
+| 12 | `repay(4.1)`: business → lockbox → financier, invoice 2 Settled | business | [`f38943da5bb6…`](https://stellar.expert/explorer/testnet/tx/f38943da5bb648e7a108f68020c1c59435f89c0770b1d4e157614d8a57726c8e) |
 | – | Create an invoice the business owes itself | – | rejected: `Error(Contract, #14)` InvalidDebtor |
+| – | Claim held USDC into the lockbox itself | – | rejected: `Error(Contract, #19)` InvalidRecipient |
 
 ### Through the web app (`pnpm test:web`)
 
 | Step | Signed by | Transaction |
 |---|---|---|
-| Invoice 3 (6 USDC, invoice number `E2E-…-3`) | business | [`503fa12674f3…`](https://stellar.expert/explorer/testnet/tx/503fa12674f3b8df3d29a9997ac14dcbbbaa233a24580736fa8e1dd6ca99f524) |
+| Invoice 3 (6 USDC, invoice number `E2E-…-3`) | business | [`8057807a680b…`](https://stellar.expert/explorer/testnet/tx/8057807a680bc8b1e8d7c5469c665912eedbdb6e24dc7e5c214ca6bc12e60ebe) |
 | The client types the wrong invoice number: Acknowledge stays disabled (ReferenceMismatch) | – | refused before signing |
-| The client acknowledges invoice 3 with the right number and pays 2 | client | [`894854d68818…`](https://stellar.expert/explorer/testnet/tx/894854d688189c28dc85517f7988e1f8c4d6f85f757564ce0067f59a6c171120), [`f80688f80170…`](https://stellar.expert/explorer/testnet/tx/f80688f80170b97ac4fa2bf3542a726428fc194f177d83967e40adf6fd2eb97e) |
-| The business withdraws the 2, then requests 4 + 0.2 on invoice 3 | business | [`a6b15263067f…`](https://stellar.expert/explorer/testnet/tx/a6b15263067f9eaebdd345faab7a106803af487ca63f5e2344b57de3cdc4c2d4), [`cb629a7a9f7b…`](https://stellar.expert/explorer/testnet/tx/cb629a7a9f7b4feb47e7ab6d44fbef71ed93869348e3a283349bfe39004c39fb) |
+| The client acknowledges invoice 3 with the right number and pays 2 | client | [`2cf1c4f39d69…`](https://stellar.expert/explorer/testnet/tx/2cf1c4f39d694c4c802c2c1a9c07d4f34f4242a22c856b9dbda7800a507c5cf2), [`a6b77202a8a5…`](https://stellar.expert/explorer/testnet/tx/a6b77202a8a5d45b6883fab2265679af36e628207ab089652864071567bc2430) |
+| The business withdraws the 2, then requests 4 + 0.2 on invoice 3 | business | [`40dad74cb5c3…`](https://stellar.expert/explorer/testnet/tx/40dad74cb5c39cafefd47e3e3426ed5d7cef4e7c4db1c6aa803da73eccb055c7), [`e95bcee387df…`](https://stellar.expert/explorer/testnet/tx/e95bcee387df38e3a9ba0262a04f614bd69b0b8705775d3f1c6cf96ad1acfe46) |
 | The checklist: 2 already paid, only 4 still expected, less than 4.2; Advance stays disabled | – | refused before signing |
-| The business revokes the request | business | [`bcfe82307379…`](https://stellar.expert/explorer/testnet/tx/bcfe82307379e8e504aac83a9dcaa4b2eaa6f69aab52a306dff3847a399dafec) |
-| Invoice 4: request, all six checks pass, `advance(4, 4, 0.2, seq)` | business, financier | [`0ecb9b95be31…`](https://stellar.expert/explorer/testnet/tx/0ecb9b95be31012f911aa7f63d39ca3a9e727c95a5b917a08dbd8abe12835bd5), [`84d49355ab72…`](https://stellar.expert/explorer/testnet/tx/84d49355ab7233af1dd5d88737a49893235c1b15e2f69467f3a87e9937048af4) |
-| The client pays 6 USDC from the pay page | client | [`763015ccd491…`](https://stellar.expert/explorer/testnet/tx/763015ccd491224a96cf367baa235f64780d4fe8415dd72c1d96edb30d74c27c) |
-| The keeper sweeps 4.2 to the financier; invoice 4 Settled | keeper | [`1a897c82fcff…`](https://stellar.expert/explorer/testnet/tx/1a897c82fcff91276330d2157d35576fa770a559cfa664f0d0265a4b9a59319a) |
-| The business withdraws the remaining 1.8 | business | [`cedea06e17d0…`](https://stellar.expert/explorer/testnet/tx/cedea06e17d0c7a385c60d3fe10dfb41653cede8dec48010c8e6758f1c1e2e7c) |
-| Invoice 5: advance 0.5, then the financier confirms and releases it with 0.55 unpaid | financier | [`872305e89121…`](https://stellar.expert/explorer/testnet/tx/872305e891211d1f8193f29325f0268800d938b00e2707b1e5ddf4f39eece754), [`4eb005dff720…`](https://stellar.expert/explorer/testnet/tx/4eb005dff720784c23831aee73645da2a871126d3fb3fa29929eee413184e550) |
+| The business revokes the request | business | [`1159d5ba5f66…`](https://stellar.expert/explorer/testnet/tx/1159d5ba5f66791af0782f6f6946ad75c41889763f35fc327b09e610a3d6c85c) |
+| Invoice 4: request, all six checks pass, `advance(4, 4, 0.2, seq)` | business, financier | [`888f98e9f239…`](https://stellar.expert/explorer/testnet/tx/888f98e9f239ed080a60a89259f91dcf88e9003e76e36ac71ad2d8e3f2c08dd0), [`81d6bcebcf4f…`](https://stellar.expert/explorer/testnet/tx/81d6bcebcf4f01cf853b9e92783d924e71fd1d21973d72f7ef2ee23acddaf02d) |
+| The client pays 6 USDC from the pay page | client | [`63de84b43c86…`](https://stellar.expert/explorer/testnet/tx/63de84b43c8630fc52afacccabc513bc8b18f022b0a03e42f3fca940caab3fd1) |
+| The keeper sweeps 4.2 to the financier; invoice 4 Settled | keeper | [`9217c2a357e6…`](https://stellar.expert/explorer/testnet/tx/9217c2a357e6049d3511d7f97de0269c11a53f8e93856f9f000121d22a1caa3e) |
+| The business withdraws the remaining 1.8 | business | [`6944f6dce49a…`](https://stellar.expert/explorer/testnet/tx/6944f6dce49adbbc6f832c54e5556b0e1306b2c21f454a1007e269362bdec1fd) |
+| Invoice 5: advance 0.5, then the financier confirms and releases it with 0.55 unpaid | financier | [`15e43a5a1ebb…`](https://stellar.expert/explorer/testnet/tx/15e43a5a1ebbe0075489e69f31d445819a28d50cef8d68e4b7f16ece97fc7f8b) |
 
 ## Security model
 
@@ -392,8 +394,6 @@ contract's error code instead of a hash.
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
   (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
   while `shortfall` is above zero (D-049). The contract cannot prevent either action.
-- **Claiming into the lockbox.** `claim(financier, to)` accepts the lockbox itself as `to`, which would turn the held
-  USDC into the business's free balance. Only the financier can do it; the app refuses that destination (D-049).
 - **Not audited.** This is hackathon code on testnet.
 
 ## Design decisions

@@ -310,9 +310,13 @@ impl Lockbox {
     /// choosing if its own can't hold USDC for good. Pays what the lockbox
     /// actually holds, up to the held amount; any rest stays held (an issuer
     /// clawback can leave the lockbox short, D-045). Fails with
-    /// TransferFailed, keeping the funds held, if the token refuses.
+    /// TransferFailed, keeping the funds held, if the token refuses, and with
+    /// InvalidRecipient if `to` is the lockbox itself (D-050).
     pub fn claim(env: Env, financier: Address, to: Address) -> Result<i128, Error> {
         financier.require_auth();
+        if to == env.current_contract_address() {
+            return Err(Error::InvalidRecipient);
+        }
         let held = storage::held(&env, &financier);
         if held <= 0 {
             return Err(Error::NothingHeld);
