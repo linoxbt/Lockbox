@@ -1167,13 +1167,24 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   `DEPLOYMENTS.mainnet.md` and `demo-out/walkthrough-mainnet.md`; a testnet RPC, Horizon or issuer left in the shell
   is ignored by a mainnet run. `deploy.sh` and `demo.sh` stop unless `CONFIRM_MAINNET=yes`, and the deploy stops
   before spending anything if the business holds under 60 XLM.
-- **Accounts.** The business is the owner's imported wallet (never generated). It pays the financier's and client's
-  starting balance (2.5 XLM each) and the keeper's (4 XLM); the keeper holds XLM only. USDC for the demo is bought on
-  the DEX at no more than 12 XLM per USDC.
+- **Accounts.** The business is the owner's imported wallet (never generated). It creates the financier (4 XLM),
+  client (3 XLM) and keeper (4 XLM) accounts; the keeper holds XLM only. The business also buys the helpers' demo USDC
+  on the DEX (path payment, at most 12 XLM per USDC), because the helpers hold too little XLM to buy it themselves.
 - **Costs, measured by simulation before any spend.** Mainnet rents every new contract entry for at least 120 days
   (`min_persistent_ttl` 2,073,600 ledgers; testnet: 7 days), so uploads cost far more than on testnet: lockbox wasm
   28.12 XLM, factory wasm 6.61 XLM. The contracts' 120-day TTL extension equals mainnet's minimum and stays under
-  its maximum (3,110,400 ledgers). **Unverified until the deploy runs:** the factory and lockbox deploy fees and the
-  demo's fees.
+  its maximum (3,110,400 ledgers). **Actual (Dec 22):** lockbox wasm upload 24.455 XLM; every fee of the deploy,
+  trustlines, accounts and demo together 30.779 XLM, below the ~49 XLM estimated. Breakdown in `DEPLOYMENTS.mainnet.md`.
+- **Mainnet findings, fixed in the scripts.** (1) The CLI's default inclusion fee (100 stroops) is under mainnet's going
+  rate (200): such transactions sat in the queue and timed out. Mainnet runs now offer up to 100,000 stroops (0.01 XLM;
+  `MAINNET_INCLUSION_FEE`); only the going rate is charged. (2) Even then one transaction was dropped from the queue
+  without being included. On a submission timeout `lib.sh` now asks the RPC for the transaction by hash: if it landed it
+  stops (never sending twice); if it is unknown it sends again, which is safe because a resend carries the same
+  sequence number. (3) `mainnet.sorobanrpc.com` is load-balanced and a read right after a transaction can come from a
+  node a ledger behind: mainnet runs wait `MAINNET_SETTLE_SECONDS` (6) after each transaction, and the demo retries
+  reading the open request. (4) `demo.sh --resume <run>` finishes a run that stopped after its advance.
+- **Hosting.** Railway services `lockbox-api-mainnet` (volume at `/data`) and `lockbox-app-mainnet`, beside the testnet
+  ones. Until the owner sets the keeper's key in the Railway dashboard, the API runs with `--no-keeper` (a start-command
+  override): payments are indexed but not swept automatically. **Unverified:** a real browser wallet paying on mainnet.
 - **Same code as testnet.** The mainnet deploy uses the same lockbox and factory wasm as the testnet deployment of
   D-050 (`4b74ce3a…dfc6`, `a18a6d2b…8a44`).

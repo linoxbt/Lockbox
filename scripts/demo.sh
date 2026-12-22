@@ -17,7 +17,17 @@ set -euo pipefail
 cd "$ROOT"
 
 KEEP_OPEN=0
-[ "${1:-}" = "--keep-open" ] && KEEP_OPEN=1
+RESUME=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --keep-open) KEEP_OPEN=1 ;;
+    # --resume <run>: finish a run that stopped after its advance (step 5), for
+    # example on a dropped mainnet transaction. Appends to its walkthrough.
+    --resume) RESUME="${2:?--resume needs the run id, e.g. 20261222-113127}"; shift ;;
+    *) printf 'unknown argument: %s\n' "$1" >&2; exit 1 ;;
+  esac
+  shift
+done
 
 if [ "$LOCKBOX_NETWORK" = mainnet ]; then
   [ "${CONFIRM_MAINNET:-}" = yes ] || die "this runs the demo on Stellar mainnet with real USDC. Run it again with CONFIRM_MAINNET=yes"
@@ -40,7 +50,7 @@ DUE=$(( $(date +%s) + 30 * 86400 ))
 
 mkdir -p demo-out
 WALK="demo-out/walkthrough${NET_SUFFIX}.md"
-{
+[ -z "$RESUME" ] && {
   echo "# Demo walkthrough ($(date -u +%Y-%m-%dT%H:%M:%SZ), $NET_LABEL)"
   echo
   echo "Lockbox \`$L\`, factory \`$FACTORY_ID\`, USDC \`$USDC_SAC\`."
@@ -49,10 +59,14 @@ WALK="demo-out/walkthrough${NET_SUFFIX}.md"
   echo "|---|---|---|---|"
 } > "$WALK"
 STEP=0
+if [ -n "$RESUME" ]; then
+  [ -f "$WALK" ] || { echo "no $WALK to resume" >&2; exit 1; }
+  STEP="$(grep -cE '^\| [0-9]+ \|' "$WALK")"
+fi
 # record "<step>" "<signer>": prints and logs LAST_TX
 record() {
   STEP=$((STEP + 1))
-  printf '   \033[2mtx\033[0m %s\n   \033[2m   $EXPLORER/tx/%s\033[0m\n' "$LAST_TX" "$LAST_TX" >&2
+  printf '   \033[2mtx\033[0m %s\n   \033[2m   %s/tx/%s\033[0m\n' "$LAST_TX" "$EXPLORER" "$LAST_TX" >&2
   echo "| $STEP | $1 | $2 | [\`${LAST_TX:0:12}…\`]($EXPLORER/tx/$LAST_TX) |" >> "$WALK"
 }
 # reject "<step>" "<expected name>" <invoke args...>: shows a live rejection from simulation
@@ -71,8 +85,20 @@ reject() {
 }
 bal() { usdc "$(usdc_balance "$1")"; }
 # The open request's sequence number (D-032).
-request_seq() { view --id "$L" --source keeper -- get_request | grep -oE 'seq:[0-9]+' | cut -d: -f2; }
+# Retried: a load-balanced RPC can answer from a node a ledger behind the
+# transaction that opened the request.
+request_seq() {
+  local seq
+  for _ in 1 2 3 4 5 6; do
+    seq="$(view --id "$L" --source keeper -- get_request | grep -oE 'seq:[0-9]+' | cut -d: -f2 || true)"
+    [ -n "$seq" ] && { echo "$seq"; return 0; }
+    sleep 3
+  done
+  die "could not read the open request's number"
+}
 inv() { node scripts/tools/w.ts "$L" "$1"; }
+# An invoice's reference: the SHA-256 of its invoice number (D-045).
+ref() { printf '%s' "$1" | sha256sum | cut -c1-64; }
 
 # ---------------------------------------------------------------- indexer + keeper
 STARTED_INDEXER=0
@@ -107,6 +133,7 @@ wait_for_sweep() {
   return 1
 }
 
+if [ -z "$RESUME" ]; then
 # ---------------------------------------------------------------- clean slate
 say "Preflight: a clean lockbox"
 if [ "$(view --id "$L" --source keeper -- get_request)" != null ]; then
@@ -130,7 +157,6 @@ info "lockbox balance $(bal "$L") USDC; business $(bal "$BUSINESS"), financier $
 # invoice number (D-045). The numbers are unique per run.
 RUN="$(date -u +%Y%m%d-%H%M%S)"
 NUM1="DEMO-$RUN-1"; NUM2="DEMO-$RUN-2"
-ref() { printf '%s' "$1" | sha256sum | cut -c1-64; }
 REF1="$(ref "$NUM1")"; REF2="$(ref "$NUM2")"
 say "1. The business creates a $(usdc "$INVOICE") USDC invoice ($NUM1)"
 tx contract invoke --id "$L" --source business -- create_invoice --amount "$INVOICE" --due "$DUE" --debtor "$CLIENT" --reference "$REF1"
@@ -160,6 +186,17 @@ B0="$(bal "$BUSINESS")"
 tx contract invoke --id "$L" --source financier -- advance --id "$ID" --principal "$PRINCIPAL" --fee "$FEE" --seq "$SEQ"
 record "\`advance($ID, $(usdc "$PRINCIPAL"), $(usdc "$FEE"), request #$SEQ)\`: $(usdc "$PRINCIPAL") USDC financier → business" financier
 info "business balance $B0 -> $(bal "$BUSINESS") USDC; owed $(usdc "$(view --id "$L" --source keeper -- owed)")"
+
+else
+  # Resume: the run's open financing, its invoice and request number.
+  RUN="$RESUME"; NUM1="DEMO-$RUN-1"; NUM2="DEMO-$RUN-2"; REF1="$(ref "$NUM1")"; REF2="$(ref "$NUM2")"
+  ID="$(view --id "$L" --source keeper -- get_active | grep -oE 'invoice_id:[0-9]+' | cut -d: -f2)" ||
+    die "nothing to resume: no open financing"
+  SEQ="$(grep -oE 'request #[0-9]+' "$WALK" | tail -1 | grep -oE '[0-9]+')"
+  W="$(inv "$ID")"
+  say "Resuming run $RUN at step 6: invoice $ID is financed (request #$SEQ)"
+  echo "| – | Resumed: the client's payment was dropped by the network (never included) and is sent again | – | – |" >> "$WALK"
+fi
 
 say "6. The client pays $(usdc "$INVOICE") USDC to the W address (plain SAC transfer)"
 F0="$(bal "$FINANCIER")"

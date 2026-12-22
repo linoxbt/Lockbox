@@ -9,9 +9,10 @@ Nobody has to trust the business to pass the money on.
 
 [Live app](https://lockbox-app-production.up.railway.app) · [Protocol reference](https://lockbox-app-production.up.railway.app/protocol) ·
 [System status](https://lockbox-app-production.up.railway.app/status) · [Design decisions](DECISIONS.md) ·
-[Deployments](DEPLOYMENTS.md)
+[Deployments](DEPLOYMENTS.md) · [Mainnet app](https://lockbox-app-mainnet-production.up.railway.app)
 
-> Stellar testnet only. Built for Stellar Hacks: Full Orbit. Not audited.
+> Runs on Stellar testnet (the demo) and on mainnet with real USDC ([details](#mainnet)). Built for Stellar Hacks:
+> Full Orbit. Not audited: on mainnet, use small amounts.
 
 ## Contents
 
@@ -112,7 +113,7 @@ that was never financed stays `Open` on-chain. The interface labels the two sepa
 ```
 
 The indexer and keeper hold no power over funds. `sweep()` pays only the financier recorded in contract state, so a
-caller can only make the correct payment happen sooner. The keeper key holds testnet XLM for fees and nothing else.
+caller can only make the correct payment happen sooner. The keeper key holds XLM for fees and nothing else.
 
 **Indexer API** (read-only, JSON, gzipped): `/health`, `/ready` (200 only when the history is complete and current),
 `/invoices`, `/invoices/<id>` (with its events), `/events`, `/payments?from=<account>`, `/outflows`, `/flags`
@@ -213,6 +214,8 @@ with the invoice id in the muxed destination.
 
 ## Deployments
 
+### Testnet
+
 Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
 | Contract | ID |
@@ -235,6 +238,32 @@ Railway volume mounted at `/data`, so a restart resumes where it left off instea
 builds the same web app with its Next.js runtime from [`netlify.toml`](netlify.toml). If the indexer's history is ever incomplete, the checklist's indexer check fails
 rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the move from Render and
 [D-045](DECISIONS.md) for the current deployment, which replaced the first one when invoices gained references.
+
+### Mainnet
+
+Lockbox also runs on **Stellar mainnet with Circle's real USDC**, next to the testnet deployment, from the same
+contract code (identical wasm hashes). **The contracts have not had an outside security audit: use small amounts.**
+Accounts, deploy transactions and costs are in [DEPLOYMENTS.mainnet.md](DEPLOYMENTS.mainnet.md); the reasoning and
+safeguards are in [D-051](DECISIONS.md).
+
+| Contract | ID |
+|---|---|
+| LockboxFactory | [`CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ`](https://stellar.expert/explorer/public/contract/CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ) |
+| Lockbox | [`CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V`](https://stellar.expert/explorer/public/contract/CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V) |
+| USDC (Circle, Stellar Asset Contract) | `CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75` |
+
+| Service | Host | URL |
+|---|---|---|
+| Web app (mainnet) | Railway | https://lockbox-app-mainnet-production.up.railway.app |
+| Indexer, keeper and API (mainnet) | Railway | https://lockbox-api-mainnet-production.up.railway.app/health |
+
+Mainnet is opt-in everywhere: `LOCKBOX_NETWORK=mainnet` plus mainnet's passphrase, and `CONFIRM_MAINNET=yes` for the
+scripts. A mismatched network, RPC or USDC contract is refused at start-up and at build time.
+
+**Verified on mainnet** (Dec 22, 2026): a 0.50 USDC invoice advanced 0.40 USDC, paid by the client to its W address
+and swept to the financier by the keeper, followed by a second 0.20 USDC invoice closed early with `repay`. Every
+transaction succeeded and every expected refusal came back with its error code. Full log:
+[DEPLOYMENTS.mainnet.md](DEPLOYMENTS.mainnet.md#demo-run).
 
 ## Getting started
 
@@ -416,13 +445,14 @@ with unverified points marked.
 
 ### What's mocked
 
-- **Money.** Circle's testnet USDC, which has no value.
-- **Parties.** The business, financier, client and keeper are throwaway testnet accounts.
+- **Money (testnet).** Circle's testnet USDC, which has no value. The [mainnet](#mainnet) deployment uses real USDC.
+- **Parties.** On testnet the business, financier, client and keeper are throwaway accounts. On mainnet the business
+  is the owner's wallet and the other three are small accounts it created for the demo.
 - **Wallets in automated tests.** The browser test signs with injected keys instead of a wallet extension.
 - **The invoice document.** The app hashes the invoice number; a real deployment would hash the document itself.
 
-Everything else is real: the contracts run on testnet, the indexer reads real events, and the keeper signs real
-transactions.
+Everything else is real: the contracts run on testnet and mainnet, the indexer reads real events, and the keeper
+signs real transactions.
 
 ### Limitations
 

@@ -1,0 +1,94 @@
+# Deployments (Stellar mainnet)
+
+Written by `scripts/deploy.sh` on 2026-12-22. **Mainnet: real USDC. The contracts have not had an outside security audit.**
+Secrets are never written here; they stay in `.local/stellar-mainnet` and `.env.mainnet` (both gitignored).
+
+| What | Value |
+|---|---|
+| Network | Stellar mainnet (`Public Global Stellar Network ; September 2015`) |
+| RPC | https://mainnet.sorobanrpc.com |
+| USDC (Circle) SAC | `CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75` |
+| USDC issuer | `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` |
+| LockboxFactory | `CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ` |
+| Lockbox (demo business) | `CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V` |
+| Lockbox wasm hash | `4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6` |
+| Factory wasm hash | `a18a6d2b44ad947ae572e7f40a0f99e676de7666ab08f9524f91474c3c688a44` |
+| Max advance | 8000 bps |
+| Deploy ledger (indexer start) | 66129484 |
+
+## Demo accounts (public keys)
+
+| Role | Address |
+|---|---|
+| Business | `GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK` |
+| Financier | `GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7` |
+| Client (payer) | `GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD` |
+| Keeper (pays sweep fees, XLM only) | `GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY` |
+
+
+## Deploy transactions
+
+| Step | Tx hash |
+|---|---|
+| Upload lockbox wasm | [`fbf30adbd8e47851aa661e49f1a6b156d6fc69b306ba3723d77271831247dd4f`](https://stellar.expert/explorer/public/tx/fbf30adbd8e47851aa661e49f1a6b156d6fc69b306ba3723d77271831247dd4f) |
+| Deploy factory | [`4a7066c79387f086e5ddcd117b0d99a5ebd3a8800438f35cf8b8065824550fbe`](https://stellar.expert/explorer/public/tx/4a7066c79387f086e5ddcd117b0d99a5ebd3a8800438f35cf8b8065824550fbe) |
+| `factory.deploy(business, 8000)` | [`6662160d1abcfd2477103696cbccee2cac55245d083dfe4f43319c5c066ed81c`](https://stellar.expert/explorer/public/tx/6662160d1abcfd2477103696cbccee2cac55245d083dfe4f43319c5c066ed81c) |
+
+Explorer: [factory](https://stellar.expert/explorer/public/contract/CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ),
+[lockbox](https://stellar.expert/explorer/public/contract/CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V).
+
+## Hosted services
+
+| Service | URL |
+|---|---|
+| Web app | https://lockbox-app-mainnet-production.up.railway.app |
+| Indexer, keeper and API | https://lockbox-api-mainnet-production.up.railway.app/health |
+
+Railway services `lockbox-app-mainnet` and `lockbox-api-mainnet` (volume `lockbox-mainnet-history` at `/data`), built
+from `deploy/*.Dockerfile` with `LOCKBOX_NETWORK=mainnet`. The keeper's key is set in the Railway dashboard only.
+
+## Costs (actual)
+
+| Item | XLM |
+|---|---|
+| Upload lockbox wasm | 24.455 |
+| All other deploy, trustline, account and demo fees | 6.324 |
+| **Network fees, total (spent)** | **30.779** |
+| Starting balances of financier, client, keeper (recoverable by merging) | 11 |
+| 1.2 USDC bought on the DEX for the demo (still held; recoverable by selling) | 10.759 |
+
+## Demo run
+
+Run of `LOCKBOX_NETWORK=mainnet CONFIRM_MAINNET=yes bash scripts/demo.sh` on 2026-12-22. A first attempt stopped
+after `request_advance` on invoice 1 (a read from the load-balanced RPC ran a ledger behind; that request was revoked
+at the start of the next run). The second stopped when the client's payment was dropped from the network's queue
+without being included (`NOT_FOUND` by hash); it was resumed with `--resume 20261222-113127`.
+
+| # | Step | Signed by | Tx |
+|---|---|---|---|
+| 1 | Revoke leftover request | business | [`9dfa93733f9e…`](https://stellar.expert/explorer/public/tx/9dfa93733f9e4d3d240ac4135dedfcf789c44f67910be162428eb8b0badca739) |
+| 2 | `create_invoice(0.5 USDC, ref sha256("DEMO-20261222-113127-1"))` → id 2 | business | [`f32076f5e1ee…`](https://stellar.expert/explorer/public/tx/f32076f5e1ee74153d1583269284478105e1576ff8a15878192a7ad1b6701cb0) |
+| | Invoice 2 payment address | | `WCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIAAAAAAAAAAAAIEDQ` |
+| 3 | `acknowledge(2, ref)` | client | [`eefc864b2b4d…`](https://stellar.expert/explorer/public/tx/eefc864b2b4dbca0a41189c49d688ca5457a4dbee99737815417d0fd4cce8748) |
+| 4 | `request_advance(2, financier, 0.4, 0.01)` | business | [`b526a70795f1…`](https://stellar.expert/explorer/public/tx/b526a70795f1f529bb2b92e87055af02dc7a14fc78182b83cb7ee1d25e1c8e6c) |
+| – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending |
+| – | Pre-advance checklist | financier | all green |
+| 5 | `advance(2, 0.4, 0.01, request #2)`: 0.4 USDC financier → business | financier | [`cfe6de91eda8…`](https://stellar.expert/explorer/public/tx/cfe6de91eda831a201665345e11d390898ec26f4a38ed3a477ba665fb9df363e) |
+| – | Resumed: the client's payment was dropped by the network (never included) and is sent again | – | – |
+| 6 | USDC `transfer(client → W, 0.5)`: event has `to_muxed_id = 2` | client | [`b89727694118…`](https://stellar.expert/explorer/public/tx/b89727694118dc9e243d98bed6f5391e0d978676b3aee262af1700ab7af5d63a) |
+| 7 | `sweep()` by the keeper: 0.41 USDC lockbox → financier | keeper | [`485e5784fb8e…`](https://stellar.expert/explorer/public/tx/485e5784fb8e0209dbb9c611fb9b5f24028aecf91e64d31eae97acddf1f77546) |
+| 8 | `withdraw(0.09 USDC)` | business | [`6bb19a4026b3…`](https://stellar.expert/explorer/public/tx/6bb19a4026b3ef6ee297b99e4daca290eaee4f5e09bea5938dd118eb80f5b916) |
+| – | Request an advance on invoice 2 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced |
+| – | Issue a second invoice with the same reference (DEMO-20261222-113127-1) | – | rejected: `Error(Contract, #17)` DuplicateReference |
+| 9 | `create_invoice(0.2 USDC, ref sha256("DEMO-20261222-113127-2"))` → id 3 | business | [`2b9eb6b52f89…`](https://stellar.expert/explorer/public/tx/2b9eb6b52f89ab629aabc86fa09b1523ea6ababf77ca8219c4c7d1e03e79f1b3) |
+| – | Acknowledge invoice 3 quoting invoice 2's reference | – | rejected: `Error(Contract, #18)` ReferenceMismatch |
+| 10 | `acknowledge(3, ref)` | client | [`e2e908cc796d…`](https://stellar.expert/explorer/public/tx/e2e908cc796d35518b102f71b6fa05610a0c1a12ba62906671c47998e8763e22) |
+| 11 | `request_advance(3, financier, 0.1, 0.01)` | business | [`afb19feccc6b…`](https://stellar.expert/explorer/public/tx/afb19feccc6bea2dadb71ab9452101079a2a7453a66a227f9f56f38320d2e9fd) |
+| – | Advance with the earlier request's number (#2) | – | rejected: `Error(Contract, #10)` RequestMismatch |
+| 12 | `advance(3, 0.1, 0.01, request #3)` | financier | [`614f8123ac7e…`](https://stellar.expert/explorer/public/tx/614f8123ac7e11e58820d85b8de6b710f06524b04892c6ce21a1a60e9c9b91ee) |
+| – | Withdraw while invoice 3 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen |
+| 13 | `repay(0.11)`: business → lockbox → financier, invoice 3 Settled | business | [`2bb521a3a310…`](https://stellar.expert/explorer/public/tx/2bb521a3a310b44d5e9055620cca6f901f16f8e26cb2f2b6db365d43fddb7931) |
+| – | Create an invoice the business owes itself | – | rejected: `Error(Contract, #14)` InvalidDebtor |
+| – | Claim held USDC into the lockbox itself | – | rejected: `Error(Contract, #19)` InvalidRecipient |
+
+Final balances: lockbox 0 USDC; business 0.48, financier 0.52, client 0.20 USDC.

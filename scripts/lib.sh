@@ -42,6 +42,10 @@ USDC_ASSET="USDC:${USDC_ISSUER}"
 
 st() { stellar --config-dir "$CONFIG_DIR" "$@"; }
 if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+  # The CLI's default inclusion fee (100 stroops) is under mainnet's going rate
+  # (200 when this was written, with bursts far above): such transactions wait
+  # in the queue and are dropped. Offer up to 0.01 XLM per transaction (D-051).
+  export STELLAR_INCLUSION_FEE="${MAINNET_INCLUSION_FEE:-100000}"
   mkdir -p "$CONFIG_DIR"; chmod 700 "$CONFIG_DIR"
   st network add "$NETWORK" --rpc-url "$RPC_URL" --network-passphrase "$PASSPHRASE" >/dev/null 2>&1 || true
 fi
@@ -65,14 +69,44 @@ tx() {
     args+=("$a")
   done
   [ "$seen" = 1 ] || args+=(--network "$NETWORK")
-  if ! st "${args[@]}" 2>"$err" >"$out"; then
+  local attempt=1
+  until st "${args[@]}" 2>"$err" >"$out"; do
+    # A submission timeout means the network may or may not have the
+    # transaction. Ask for it by hash: if it landed, stop (never send twice);
+    # if it is unknown, send again. The resend carries the same sequence
+    # number, so at most one of the two can ever be applied.
+    local h; h="$(grep -oE 'Signing transaction: [0-9a-f]{64}' "$err" | tail -1 | grep -oE '[0-9a-f]{64}' || true)"
+    if [ -n "$h" ] && grep -q "submission timeout" "$err" && [ "$attempt" -lt 4 ]; then
+      local status=""
+      for _ in 1 2 3 4 5 6; do
+        sleep 5
+        status="$(tx_status "$h")"
+        [ "$status" = NOT_FOUND ] || break
+      done
+      if [ "$status" = SUCCESS ] || [ "$status" = FAILED ]; then
+        cat "$err" >&2; rm -f "$err" "$out"
+        die "transaction $h landed late ($status) after a submission timeout: check it before rerunning"
+      fi
+      printf '   \033[33mtimeout\033[0m %s was not included; sending again (attempt %s)\n' "$h" "$((attempt + 1))" >&2
+      attempt=$((attempt + 1)); continue
+    fi
     cat "$err" "$out" >&2; rm -f "$err" "$out"; return 1
-  fi
+  done
   # Take the hash from the CLI's "Signing transaction: <hash>" line or its
   # explorer link: the log also prints events, whose data (an invoice
   # reference, say) can be 64 hex characters too.
   LAST_TX="$(grep -oE '(Signing transaction: |/tx/)[0-9a-f]{64}' "$err" | tail -1 | grep -oE '[0-9a-f]{64}' || true)"
   TX_OUT="$(tr -d '"' <"$out")"; rm -f "$err" "$out"
+  # Mainnet's public RPC is load-balanced: give the other nodes a ledger to
+  # catch up before the next read (D-051).
+  if [ "$LOCKBOX_NETWORK" = mainnet ]; then sleep "${MAINNET_SETTLE_SECONDS:-6}"; fi
+}
+
+# A transaction's status from the RPC: SUCCESS, FAILED or NOT_FOUND.
+tx_status() {
+  curl -fsS -H 'content-type: application/json' "$RPC_URL" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"getTransaction\",\"params\":{\"hash\":\"$1\"}}" 2>/dev/null |
+    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).result.status)}catch{console.log("UNKNOWN")}})'
 }
 
 # Read-only contract call (simulation only, nothing is sent). Fails, with the
@@ -105,7 +139,7 @@ account_exists() { curl -fsS -o /dev/null "$HORIZON/accounts/$1" 2>/dev/null; }
 
 # Creates an identity if it doesn't exist yet and makes sure its account is
 # on the network: friendbot funds it on testnet; on mainnet the business pays
-# its starting XLM (MAINNET_START_<NAME>, default 2.5; keeper 4). The mainnet
+# its starting XLM (MAINNET_START_<NAME>: financier 4, client 3, keeper 4). The mainnet
 # business itself is never generated: it is the owner's own wallet.
 ensure_identity() {
   local name="$1" addr
@@ -125,7 +159,8 @@ ensure_identity() {
   if [ "$LOCKBOX_NETWORK" = mainnet ] && ! account_exists "$addr"; then
     [ "$name" = business ] && die "the business account $addr does not exist on mainnet yet: send it XLM first"
     local var; var="MAINNET_START_$(tr '[:lower:]-' '[:upper:]_' <<<"$name")"
-    local xlm="${!var:-$([ "$name" = keeper ] && echo 4 || echo 2.5)}"
+    local def=4; [ "$name" = client ] && def=3
+    local xlm="${!var:-$def}"
     tx tx new create-account --source business --destination "$addr" --starting-balance "$(stroops "$xlm")" \
       || die "could not create $name's mainnet account"
     info "$name: account created with $xlm XLM from the business"
@@ -162,7 +197,9 @@ ensure_usdc() {
   if [ "$bal" -lt "$want" ]; then
     local max=50000000000
     [ "$LOCKBOX_NETWORK" = mainnet ] && max=$(( (want - bal) * ${MAINNET_MAX_XLM_PER_USDC:-12} ))
-    tx tx new path-payment-strict-receive --source "$name" \
+    # On mainnet the business buys it: the helper accounts hold only a little XLM.
+    local src="$name"; [ "$LOCKBOX_NETWORK" = mainnet ] && src=business
+    tx tx new path-payment-strict-receive --source "$src" \
       --send-asset native --send-max "$max" \
       --destination "$addr" --dest-asset "$USDC_ASSET" --dest-amount $((want - bal)) \
       || die "could not buy USDC for $name on the $NET_LABEL DEX"
