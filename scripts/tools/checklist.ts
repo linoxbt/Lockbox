@@ -1,12 +1,12 @@
 // The financier's pre-advance checklist from the command line.
 //   node scripts/tools/checklist.ts --id 1 --principal 80000000 --fee 2000000 --seq 3 [--indexer http://localhost:8787]
-// Reads .env. Exits 0 only if every check passes.
+// Reads .env (or $LOCKBOX_ENV_FILE). Exits 0 only if every check passes.
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { rpc } from "@stellar/stellar-sdk";
 import { preAdvanceChecklist } from "@lockbox/core";
 
-process.loadEnvFile(resolve(import.meta.dirname, "../../.env"));
+process.loadEnvFile(resolve(import.meta.dirname, "../..", process.env.LOCKBOX_ENV_FILE ?? ".env"));
 const { values: a } = parseArgs({
   options: {
     id: { type: "string" }, principal: { type: "string" }, fee: { type: "string" }, seq: { type: "string" },

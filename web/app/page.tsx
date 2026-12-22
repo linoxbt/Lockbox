@@ -170,7 +170,7 @@ export default function Home() {
             </ul>
           </div>
           <ul className="m-vault-right">
-            {["Financier first", "Permissionless sweep", "Six-point checklist", "No admin key", "Testnet only"].map((t, i) => (
+            {["Financier first", "Permissionless sweep", "Six-point checklist", "No admin key", CONFIG.mainnet ? "Unaudited: small amounts" : "Testnet only"].map((t, i) => (
               <li key={t} data-rise={String(i * 0.08)}>{t}</li>
             ))}
           </ul>
@@ -225,7 +225,9 @@ export default function Home() {
               ["What does the financier check before advancing?", "Six things: the lockbox came from the factory, it uses the known USDC, the request matches the terms, the invoice is acknowledged, open, never financed and not past due, and nothing was paid to it before. Advance stays disabled until all six pass."],
             ]} />
             <Faq group="Safety" items={[
-              ["Is this real money?", "No. Lockbox runs on Stellar testnet only, with Circle's testnet USDC. Nothing here touches mainnet."],
+              CONFIG.mainnet
+                ? ["Is this real money?", "Yes. This deployment runs on Stellar mainnet with Circle's USDC. The contracts have not had an outside security audit, so use small amounts. The same app also runs on testnet with free test money."]
+                : ["Is this real money?", "No. This deployment runs on Stellar testnet, with Circle's testnet USDC. A separate mainnet deployment uses real USDC."],
               ["Can anyone change the rules after deployment?", "No. The contracts are not upgradeable and there is no admin key over funds. The indexer and keeper can read and sweep, but sweeping only ever pays the financier what is owed."],
             ]} />
           </div>
@@ -246,13 +248,13 @@ export default function Home() {
               <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
               <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">USDC</a>
             </div>
-            <div><span>Network</span><span className="v">Stellar testnet</span><span className="v">{health.error ? "Indexer offline" : "Indexer online"}</span></div>
+            <div><span>Network</span><span className="v">{CONFIG.networkLabel}</span><span className="v">{health.error ? "Indexer offline" : "Indexer online"}</span></div>
           </div>
         </div>
         <div className="m-foot-mark" aria-hidden><Mark size={520} /></div>
         <div className="m-foot-bottom">
           <Logo size={18} />
-          <span>Testnet only. No mainnet assets, ever.</span>
+          <span>{CONFIG.mainnet ? "Stellar mainnet, real USDC. Unaudited contracts: use small amounts." : "Stellar testnet. Test money only."}</span>
           <span>Built for Stellar Hacks: Full Orbit</span>
         </div>
       </footer>

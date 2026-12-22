@@ -1147,3 +1147,33 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   previous deployment (D-045) stays on chain but the app, indexer and docs move to the new one; the README's hash
   tables are re-recorded on it.
 
+
+## D-051 Mainnet, beside testnet, behind an explicit opt-in (Dec 22)
+
+- **Request.** The owner asked for a mainnet deployment, overriding the earlier "testnet only" rule. Their choices:
+  mainnet is **added alongside** testnet (the hosted testnet demo is unchanged), the business is their own wallet
+  (`GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK`, created in this session and funded by them), and the
+  contracts are deployed, verified and run once through a **tiny demo with real USDC** (a 0.50 USDC invoice).
+- **Risk, stated plainly.** The contracts have had no outside security audit. Mainnet holds real money; the app says
+  so on every page (a "Mainnet · real USDC" chip, the FAQ, the footer). Use small amounts. The owner's wallet key was
+  generated in a cloud sandbox and shown in chat, so it suits small amounts only.
+- **One code base, two networks.** `packages/core` has a `TESTNET` and a `MAINNET` table (passphrase, RPC, Horizon,
+  explorer, Circle USDC issuer and SAC). Testnet is the default everywhere. Mainnet needs `LOCKBOX_NETWORK=mainnet`
+  *and* mainnet's passphrase: `resolveNetwork` refuses a mainnet passphrase without the opt-in, an opt-in with
+  another network's passphrase, and unknown networks (tested). The indexer also refuses a `USDC_SAC` that is not
+  Circle's USDC on its network and an RPC that serves another network; the web build refuses the same mismatches
+  and the injected test wallet on mainnet.
+- **Kept apart.** Mainnet keys live in `.local/stellar-mainnet`, its config in `.env.mainnet`, its record in
+  `DEPLOYMENTS.mainnet.md` and `demo-out/walkthrough-mainnet.md`; a testnet RPC, Horizon or issuer left in the shell
+  is ignored by a mainnet run. `deploy.sh` and `demo.sh` stop unless `CONFIRM_MAINNET=yes`, and the deploy stops
+  before spending anything if the business holds under 60 XLM.
+- **Accounts.** The business is the owner's imported wallet (never generated). It pays the financier's and client's
+  starting balance (2.5 XLM each) and the keeper's (4 XLM); the keeper holds XLM only. USDC for the demo is bought on
+  the DEX at no more than 12 XLM per USDC.
+- **Costs, measured by simulation before any spend.** Mainnet rents every new contract entry for at least 120 days
+  (`min_persistent_ttl` 2,073,600 ledgers; testnet: 7 days), so uploads cost far more than on testnet: lockbox wasm
+  28.12 XLM, factory wasm 6.61 XLM. The contracts' 120-day TTL extension equals mainnet's minimum and stays under
+  its maximum (3,110,400 ledgers). **Unverified until the deploy runs:** the factory and lockbox deploy fees and the
+  demo's fees.
+- **Same code as testnet.** The mainnet deploy uses the same lockbox and factory wasm as the testnet deployment of
+  D-050 (`4b74ce3a…dfc6`, `a18a6d2b…8a44`).

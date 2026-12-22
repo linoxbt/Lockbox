@@ -1,16 +1,50 @@
 # Shared helpers for deploy.sh and demo.sh. Source it; don't run it.
-# Testnet only. CLI identities live in .local/stellar (gitignored, D-008).
+# Testnet by default. LOCKBOX_NETWORK=mainnet switches to Stellar mainnet,
+# real money (D-051): its keys, .env and deploy record are kept apart from
+# testnet's so neither network can pick up the other's. CLI identities live in
+# .local/stellar[-mainnet] (gitignored, D-008).
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-NETWORK=testnet
-RPC_URL="${RPC_URL:-https://soroban-testnet.stellar.org}"
-HORIZON="${HORIZON:-https://horizon-testnet.stellar.org}"
-PASSPHRASE="Test SDF Network ; September 2015"
-USDC_ISSUER="${USDC_ISSUER:-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5}"
-USDC_ASSET="USDC:${USDC_ISSUER}"
+LOCKBOX_NETWORK="${LOCKBOX_NETWORK:-testnet}"
 WASM_DIR="$ROOT/target/wasm32v1-none/release"
+case "$LOCKBOX_NETWORK" in
+  testnet)
+    NETWORK=testnet
+    RPC_URL="${RPC_URL:-https://soroban-testnet.stellar.org}"
+    HORIZON="${HORIZON:-https://horizon-testnet.stellar.org}"
+    PASSPHRASE="Test SDF Network ; September 2015"
+    USDC_ISSUER="${USDC_ISSUER:-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5}"
+    EXPLORER="https://stellar.expert/explorer/testnet"
+    CONFIG_DIR="$ROOT/.local/stellar"
+    ENV_FILE="$ROOT/.env"
+    DEPLOYMENTS_FILE="$ROOT/DEPLOYMENTS.md"
+    NET_SUFFIX=""
+    NET_LABEL="Stellar testnet"
+    ;;
+  mainnet)
+    # Outside RPC_URL/HORIZON/USDC_ISSUER values are ignored here: a testnet
+    # value left in the shell must not leak into a mainnet run.
+    NETWORK=lockbox-mainnet
+    RPC_URL="${MAINNET_RPC_URL:-https://mainnet.sorobanrpc.com}"
+    HORIZON="https://horizon.stellar.org"
+    PASSPHRASE="Public Global Stellar Network ; September 2015"
+    USDC_ISSUER="GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    EXPLORER="https://stellar.expert/explorer/public"
+    CONFIG_DIR="$ROOT/.local/stellar-mainnet"
+    ENV_FILE="$ROOT/.env.mainnet"
+    DEPLOYMENTS_FILE="$ROOT/DEPLOYMENTS.mainnet.md"
+    NET_SUFFIX="-mainnet"
+    NET_LABEL="Stellar mainnet"
+    ;;
+  *) printf 'LOCKBOX_NETWORK must be testnet or mainnet, got %s\n' "$LOCKBOX_NETWORK" >&2; exit 1 ;;
+esac
+USDC_ASSET="USDC:${USDC_ISSUER}"
 
-st() { stellar --config-dir "$ROOT/.local/stellar" "$@"; }
+st() { stellar --config-dir "$CONFIG_DIR" "$@"; }
+if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+  mkdir -p "$CONFIG_DIR"; chmod 700 "$CONFIG_DIR"
+  st network add "$NETWORK" --rpc-url "$RPC_URL" --network-passphrase "$PASSPHRASE" >/dev/null 2>&1 || true
+fi
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*" >&2; }
 info() { printf '   %s\n' "$*" >&2; }
@@ -60,16 +94,43 @@ would_fail() {
   grep -oE 'Error\(Contract, #[0-9]+\)' <<<"$out" | head -1 || echo "${out##*$'\n'}"
 }
 
-usdc_balance() { view --id "$USDC_SAC" --source keeper -- balance --id "$1"; }
+usdc_balance() { view --id "$USDC_SAC" --source "${VIEW_SOURCE:-keeper}" -- balance --id "$1"; }
+# An account's XLM balance from Horizon ("12.3456789"), or 0 if it doesn't exist.
+xlm_balance() {
+  curl -fsS "$HORIZON/accounts/$1" 2>/dev/null |
+    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const b=(JSON.parse(s).balances||[]).find(b=>b.asset_type==="native");console.log(b?b.balance:"0")})' || echo 0
+}
 
-# Creates (and friendbot-funds) an identity if it doesn't exist yet.
+account_exists() { curl -fsS -o /dev/null "$HORIZON/accounts/$1" 2>/dev/null; }
+
+# Creates an identity if it doesn't exist yet and makes sure its account is
+# on the network: friendbot funds it on testnet; on mainnet the business pays
+# its starting XLM (MAINNET_START_<NAME>, default 2.5; keeper 4). The mainnet
+# business itself is never generated: it is the owner's own wallet.
 ensure_identity() {
-  local name="$1"
+  local name="$1" addr
   if ! st keys address "$name" >/dev/null 2>&1; then
-    st keys generate "$name" --network "$NETWORK" --fund >/dev/null 2>&1 || die "could not create $name"
+    if [ "$LOCKBOX_NETWORK" = mainnet ] && [ "$name" = business ]; then
+      die "no mainnet business key: import the owner's wallet with
+  stellar --config-dir $CONFIG_DIR keys add business --secret-key"
+    fi
+    if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+      st keys generate "$name" >/dev/null 2>&1 || die "could not create $name"
+    else
+      st keys generate "$name" --network "$NETWORK" --fund >/dev/null 2>&1 || die "could not create $name"
+    fi
     info "created $name"
   fi
-  st keys address "$name"
+  addr="$(st keys address "$name")"
+  if [ "$LOCKBOX_NETWORK" = mainnet ] && ! account_exists "$addr"; then
+    [ "$name" = business ] && die "the business account $addr does not exist on mainnet yet: send it XLM first"
+    local var; var="MAINNET_START_$(tr '[:lower:]-' '[:upper:]_' <<<"$name")"
+    local xlm="${!var:-$([ "$name" = keeper ] && echo 4 || echo 2.5)}"
+    tx tx new create-account --source business --destination "$addr" --starting-balance "$(stroops "$xlm")" \
+      || die "could not create $name's mainnet account"
+    info "$name: account created with $xlm XLM from the business"
+  fi
+  echo "$addr"
 }
 
 # Exit status: 0 has the USDC trustline, 1 doesn't, 2 couldn't tell (Horizon
@@ -91,16 +152,20 @@ ensure_trustline() {
 }
 
 # Tops an account up to at least $2 USDC stroops by buying USDC with XLM on
-# the testnet DEX (the Circle faucet is a captcha web form, D-003).
+# the DEX (testnet: the Circle faucet is a captcha web form, D-003). On
+# mainnet the purchase pays at most MAINNET_MAX_XLM_PER_USDC (default 12) XLM
+# per USDC: a thin order book fails the purchase instead of overpaying.
 ensure_usdc() {
   local name="$1" want="$2" addr bal
   addr="$(st keys address "$name")"
   bal="$(usdc_balance "$addr")"; bal="${bal:-0}"
   if [ "$bal" -lt "$want" ]; then
+    local max=50000000000
+    [ "$LOCKBOX_NETWORK" = mainnet ] && max=$(( (want - bal) * ${MAINNET_MAX_XLM_PER_USDC:-12} ))
     tx tx new path-payment-strict-receive --source "$name" \
-      --send-asset native --send-max 50000000000 \
+      --send-asset native --send-max "$max" \
       --destination "$addr" --dest-asset "$USDC_ASSET" --dest-amount $((want - bal)) \
-      || die "could not buy USDC for $name on the testnet DEX"
+      || die "could not buy USDC for $name on the $NET_LABEL DEX"
     bal="$(usdc_balance "$addr")"
   fi
   echo "$bal"
@@ -116,8 +181,10 @@ latest_ledger() {
 # scripts never need it, and exporting it would hand it to every child
 # process (the indexer reads it from .env itself).
 load_env() {
-  [ -f "$ROOT/.env" ] || die ".env not found: run scripts/deploy.sh first"
-  set -a; . <(grep -v '^KEEPER_SECRET=' "$ROOT/.env"); set +a
+  [ -f "$ENV_FILE" ] || die "$(basename "$ENV_FILE") not found: run scripts/deploy.sh first"
+  set -a; . <(grep -v '^KEEPER_SECRET=' "$ENV_FILE"); set +a
+  # The indexer and the CLI tools read the same file.
+  export LOCKBOX_ENV_FILE="$(basename "$ENV_FILE")" LOCKBOX_NETWORK
 }
 
 # "12.5" -> 125000000 (7 decimals)

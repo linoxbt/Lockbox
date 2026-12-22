@@ -1,5 +1,13 @@
-// Public configuration (from the root .env via next.config.ts). Testnet only.
+// Public configuration (from the root .env via next.config.ts). Testnet by
+// default; a mainnet build (LOCKBOX_NETWORK=mainnet) handles real money (D-051).
+const MAINNET = process.env.NEXT_PUBLIC_NETWORK === "mainnet";
 export const CONFIG = {
+  network: (MAINNET ? "mainnet" : "testnet") as "mainnet" | "testnet",
+  mainnet: MAINNET,
+  /** "Stellar testnet" / "Stellar mainnet" */
+  networkLabel: MAINNET ? "Stellar mainnet" : "Stellar testnet",
+  /** "testnet USDC" / "USDC" */
+  usdcLabel: MAINNET ? "USDC" : "testnet USDC",
   rpcUrl: process.env.NEXT_PUBLIC_RPC_URL!,
   passphrase: process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE!,
   usdcSac: process.env.NEXT_PUBLIC_USDC_SAC!,
@@ -15,5 +23,6 @@ export const CONFIG = {
   },
 };
 
-export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
-export const explorerContract = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+const EXPLORER = `https://stellar.expert/explorer/${MAINNET ? "public" : "testnet"}`;
+export const explorerTx = (hash: string) => `${EXPLORER}/tx/${hash}`;
+export const explorerContract = (id: string) => `${EXPLORER}/contract/${id}`;

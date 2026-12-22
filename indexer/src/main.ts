@@ -11,7 +11,7 @@ import { existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
-import { ContractError, cursorLedger, fromStroops, TESTNET, view } from "@lockbox/core";
+import { ContractError, cursorLedger, fromStroops, resolveNetwork, view } from "@lockbox/core";
 import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
 import { Keeper, rpcKeeperChain } from "./keeper.ts";
@@ -32,7 +32,10 @@ const { values: opt } = parseArgs({
   },
 });
 
-if (existsSync(resolve(ROOT, ".env"))) process.loadEnvFile(resolve(ROOT, ".env"));
+// LOCKBOX_ENV_FILE picks another file (e.g. .env.mainnet, written by
+// `LOCKBOX_NETWORK=mainnet scripts/deploy.sh`); variables already set win.
+const envFile = resolve(ROOT, process.env.LOCKBOX_ENV_FILE ?? ".env");
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 const need = (k: string) => {
   const v = process.env[k];
   if (!v) throw new Error(`${k} missing: run scripts/deploy.sh first (it writes .env)`);
@@ -54,9 +57,12 @@ const cfg = {
   lockbox: contractId("LOCKBOX_ID"),
   deployLedger: int("DEPLOY_LEDGER", need("DEPLOY_LEDGER"), 1, 2 ** 32 - 1),
 };
-// Testnet only, always (AGENTS.md).
-if (cfg.passphrase !== TESTNET.passphrase) throw new Error("NETWORK_PASSPHRASE is not testnet's: refusing to run");
-if (!/^https:\/\//.test(cfg.rpcUrl) || /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Error(`RPC_URL must be a testnet https URL: ${cfg.rpcUrl}`);
+// Testnet unless LOCKBOX_NETWORK=mainnet opts in (D-051).
+const net = resolveNetwork(cfg.passphrase, process.env.LOCKBOX_NETWORK);
+if (!/^https:\/\//.test(cfg.rpcUrl)) throw new Error(`RPC_URL must be https: ${cfg.rpcUrl}`);
+if (net.name === "testnet" && /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Error(`RPC_URL looks like a mainnet endpoint: ${cfg.rpcUrl}`);
+// The lockbox only ever holds Circle's USDC on its network: a SAC from the other network is a config error.
+if (cfg.usdcSac !== net.usdc.sac) throw new Error(`USDC_SAC ${cfg.usdcSac} is not ${net.label}'s USDC (${net.usdc.sac})`);
 const port = int("--port", opt.port!, 1, 65535);
 const interval = int("--interval", opt.interval!, 500, 600_000);
 
@@ -64,7 +70,7 @@ const interval = int("--interval", opt.interval!, 500, 600_000);
 const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
 // The URL check above is a name check; ask the server which network it serves.
 const network = await server.getNetwork();
-if (network.passphrase !== TESTNET.passphrase) throw new Error(`RPC ${cfg.rpcUrl} serves "${network.passphrase}", not testnet: refusing to run`);
+if (network.passphrase !== net.passphrase) throw new Error(`RPC ${cfg.rpcUrl} serves "${network.passphrase}", not ${net.label}: refusing to run`);
 const dbPath = opt.db ?? process.env.INDEXER_DB ??
   resolve(process.env.INDEXER_DATA_DIR ?? resolve(ROOT, ".local"), `indexer-${cfg.lockbox}.sqlite`);
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -247,6 +253,7 @@ function health(): Record<string, unknown> {
   const cursorAt = cursor ? cursorLedger(cursor) : 0;
   const rpcLatest = Number(store.getMeta("latest_ledger") ?? 0);
   return {
+    network: net.name,
     lockbox: cfg.lockbox,
     usdcSac: cfg.usdcSac,
     ready: isReady(),

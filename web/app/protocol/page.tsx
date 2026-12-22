@@ -165,7 +165,7 @@ export default function ProtocolPage() {
       </section>
 
       <section className="card doc" id="contracts">
-        <div className="card-h"><h2>This deployment</h2><span className="eyebrow">Stellar testnet</span></div>
+        <div className="card-h"><h2>This deployment</h2><span className="eyebrow">{CONFIG.networkLabel}</span></div>
         <dl className="kv wide">
           <dt>Factory</dt><dd><a className="tx" href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">{CONFIG.factory} ↗</a></dd>
           <dt>Demo lockbox</dt><dd><a className="tx" href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">{CONFIG.lockbox} ↗</a></dd>

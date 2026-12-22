@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { canvasTexture, Stage, studioEnvironment } from "./stage.ts";
 import { PATH_A, PATH_B, MARK } from "../logo.tsx";
+import { CONFIG } from "@/lib/config.ts";
 
 export interface TileData { id: string; amount: string; status: string; addr: string }
 export interface CardData { id: string; amount: string; addr: string }
@@ -81,7 +82,7 @@ function frontTex(c: CardData) {
     split(c.addr).forEach((line, i) => g.fillText(line, 84, 1360 + i * 48));
     g.fillStyle = "#8b9192";
     g.font = `500 28px ${SANS}`;
-    g.fillText("STELLAR TESTNET", w - 340, 146);
+    g.fillText(CONFIG.mainnet ? "STELLAR MAINNET" : "STELLAR TESTNET", w - 340, 146);
   });
 }
 

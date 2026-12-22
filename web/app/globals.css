@@ -199,6 +199,7 @@ html.motion [data-lines], html.motion [data-rise] { visibility: hidden; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .netchip { font-size: 12.5px; color: var(--text-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
 .netchip-short { display: none; }
+.netchip-live { color: var(--warn, #e0b35a); border-color: color-mix(in srgb, var(--warn, #e0b35a) 45%, transparent); }
 .sync { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .sync::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--good); box-shadow: 0 0 10px var(--good); }
 .sync.off::before { background: var(--warn); box-shadow: none; }

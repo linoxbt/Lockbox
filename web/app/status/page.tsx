@@ -69,7 +69,7 @@ export default function StatusPage() {
         <span className="overall-mark">{overall === "good" ? <Icon.Check size={22} /> : <Icon.X size={22} />}</span>
         <div>
           <h2>{loading ? "Checking…" : overall === "good" ? "All systems operational" : overall === "warn" ? "Partly degraded" : "Something is down"}</h2>
-          <p className="small muted">Stellar testnet, ledger {latest?.toLocaleString("en-US") ?? "…"}</p>
+          <p className="small muted">{CONFIG.networkLabel}, ledger {latest?.toLocaleString("en-US") ?? "…"}</p>
         </div>
       </section>
 
@@ -104,7 +104,7 @@ export default function StatusPage() {
         <Service title="Contracts" tone={chainTone} detail={contracts.error ?? undefined}>
           <dt>Factory</dt><dd><a className="tx" href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">{CONFIG.factory.slice(0, 10)}… ↗</a></dd>
           <dt>Lockbox</dt><dd><a className="tx" href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">{CONFIG.lockbox.slice(0, 10)}… ↗</a> {contracts.data ? (contracts.data.genuine ? <Pill tone="good">from the factory</Pill> : <Pill tone="bad">not from the factory</Pill>) : null}</dd>
-          <dt>Token</dt><dd>{contracts.data ? (contracts.data.token === CONFIG.usdcSac ? <Pill tone="good">testnet USDC</Pill> : <Pill tone="bad">unexpected token</Pill>) : "…"}</dd>
+          <dt>Token</dt><dd>{contracts.data ? (contracts.data.token === CONFIG.usdcSac ? <Pill tone="good">{CONFIG.usdcLabel}</Pill> : <Pill tone="bad">unexpected token</Pill>) : "…"}</dd>
           <dt>Lockbox code</dt><dd className="mono small" title={contracts.data?.hash}>{contracts.data ? `${contracts.data.hash.slice(0, 16)}…` : "…"}</dd>
           <dt>Deployed at</dt><dd>ledger {CONFIG.deployLedger.toLocaleString("en-US")}</dd>
         </Service>

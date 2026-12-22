@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { getLenis, gsap, reducedMotion } from "@/lib/motion.tsx";
+import { CONFIG } from "@/lib/config.ts";
 
 interface Item { href: string; label: string; note: string; also?: string[] }
 
@@ -107,7 +108,7 @@ export function SiteMenu() {
         ))}
         <div className="menu-foot">
           <Link href="/" onClick={() => setOpen(false)}>Home</Link>
-          <span>Stellar testnet</span>
+          <span>{CONFIG.networkLabel}</span>
         </div>
       </div>
     </div>

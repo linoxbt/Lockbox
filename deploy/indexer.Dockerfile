@@ -16,7 +16,8 @@ WORKDIR /app
 COPY --from=deps --chown=node:node /app ./
 COPY --chown=node:node packages/core packages/core
 COPY --chown=node:node indexer indexer
-# Config comes from the service's environment: RPC_URL, NETWORK_PASSPHRASE,
+# Config comes from the service's environment: LOCKBOX_NETWORK (mainnet only;
+# testnet is the default), RPC_URL, NETWORK_PASSPHRASE,
 # USDC_SAC, LOCKBOX_ID, DEPLOY_LEDGER, KEEPER_SECRET, and optionally
 # INDEXER_BACKUP_URL / INDEXER_BACKUP_AUTHORIZATION (indexer/src/backup.ts).
 # The SQLite history lives in /data: mount a disk there, or set a backup URL

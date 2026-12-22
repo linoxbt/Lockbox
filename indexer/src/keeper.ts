@@ -8,7 +8,7 @@
 //   - at most one submission per `minIntervalMs`.
 // A sweep that was sent but not confirmed in time is reported as pending,
 // so the caller can record it; the indexed `swept` event settles it later.
-// Its key holds testnet XLM only.
+// Its key holds XLM only, for fees: never USDC.
 
 import { Keypair, rpc } from "@stellar/stellar-sdk";
 import { invoke, TxPendingError, view } from "@lockbox/core";

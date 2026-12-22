@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The Lockbox demo, headless, on testnet (spec v2, section 6). Prints every
-# transaction hash and writes demo-out/walkthrough.md.
+# The Lockbox demo, headless (spec v2, section 6). Prints every transaction
+# hash and writes demo-out/walkthrough.md. Testnet by default;
+# LOCKBOX_NETWORK=mainnet CONFIRM_MAINNET=yes runs it on mainnet with real
+# USDC at tiny amounts (D-051) and writes demo-out/walkthrough-mainnet.md.
 #
 #   scripts/demo.sh               run the demo (deploys first if .env is missing)
 #   scripts/demo.sh --keep-open   leave the second financing open at the end
@@ -17,22 +19,29 @@ cd "$ROOT"
 KEEP_OPEN=0
 [ "${1:-}" = "--keep-open" ] && KEEP_OPEN=1
 
-[ -f .env ] || { say "No deployment yet: running scripts/deploy.sh"; bash scripts/deploy.sh; }
+if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+  [ "${CONFIRM_MAINNET:-}" = yes ] || die "this runs the demo on Stellar mainnet with real USDC. Run it again with CONFIRM_MAINNET=yes"
+  # Real money: a 0.50 USDC invoice, then a 0.20 one (D-051).
+  D=(0.50 0.40 0.01 0.20 0.10 0.01)
+else
+  D=(10 8 0.20 5 4 0.10)
+fi
+[ -f "$ENV_FILE" ] || { say "No deployment yet: running scripts/deploy.sh"; bash scripts/deploy.sh; }
 load_env
 INDEXER_URL="${INDEXER_URL:-http://localhost:8787}"
-INVOICE="$(stroops "${DEMO_INVOICE:-10}")"
-PRINCIPAL="$(stroops "${DEMO_PRINCIPAL:-8}")"
-FEE="$(stroops "${DEMO_FEE:-0.20}")"
-INVOICE2="$(stroops "${DEMO2_INVOICE:-5}")"
-PRINCIPAL2="$(stroops "${DEMO2_PRINCIPAL:-4}")"
-FEE2="$(stroops "${DEMO2_FEE:-0.10}")"
+INVOICE="$(stroops "${DEMO_INVOICE:-${D[0]}}")"
+PRINCIPAL="$(stroops "${DEMO_PRINCIPAL:-${D[1]}}")"
+FEE="$(stroops "${DEMO_FEE:-${D[2]}}")"
+INVOICE2="$(stroops "${DEMO2_INVOICE:-${D[3]}}")"
+PRINCIPAL2="$(stroops "${DEMO2_PRINCIPAL:-${D[4]}}")"
+FEE2="$(stroops "${DEMO2_FEE:-${D[5]}}")"
 L="$LOCKBOX_ID"
 DUE=$(( $(date +%s) + 30 * 86400 ))
 
 mkdir -p demo-out
-WALK="demo-out/walkthrough.md"
+WALK="demo-out/walkthrough${NET_SUFFIX}.md"
 {
-  echo "# Demo walkthrough ($(date -u +%Y-%m-%dT%H:%M:%SZ), testnet)"
+  echo "# Demo walkthrough ($(date -u +%Y-%m-%dT%H:%M:%SZ), $NET_LABEL)"
   echo
   echo "Lockbox \`$L\`, factory \`$FACTORY_ID\`, USDC \`$USDC_SAC\`."
   echo
@@ -43,8 +52,8 @@ STEP=0
 # record "<step>" "<signer>": prints and logs LAST_TX
 record() {
   STEP=$((STEP + 1))
-  printf '   \033[2mtx\033[0m %s\n   \033[2m   https://stellar.expert/explorer/testnet/tx/%s\033[0m\n' "$LAST_TX" "$LAST_TX" >&2
-  echo "| $STEP | $1 | $2 | [\`${LAST_TX:0:12}…\`](https://stellar.expert/explorer/testnet/tx/$LAST_TX) |" >> "$WALK"
+  printf '   \033[2mtx\033[0m %s\n   \033[2m   $EXPLORER/tx/%s\033[0m\n' "$LAST_TX" "$LAST_TX" >&2
+  echo "| $STEP | $1 | $2 | [\`${LAST_TX:0:12}…\`]($EXPLORER/tx/$LAST_TX) |" >> "$WALK"
 }
 # reject "<step>" "<expected name>" <invoke args...>: shows a live rejection from simulation
 reject() {
@@ -76,12 +85,12 @@ else
   PORT="$(node -e 'const u=new URL(process.argv[1]);if(!/^(localhost|127\.0\.0\.1)$/.test(u.hostname))process.exit(1);console.log(u.port||(u.protocol==="https:"?443:80))' "$INDEXER_URL")" ||
     die "INDEXER_URL=$INDEXER_URL is not a local URL and nothing answers there"
 
-  node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > demo-out/indexer.log 2>&1 &
+  node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > "demo-out/indexer${NET_SUFFIX}.log" 2>&1 &
   INDEXER_PID=$!; STARTED_INDEXER=1
   trap '[ "$STARTED_INDEXER" = 1 ] && kill $INDEXER_PID 2>/dev/null || true' EXIT
   for _ in $(seq 30); do curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" && break; sleep 1; done
-  curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" || die "indexer did not start (demo-out/indexer.log)"
-  info "indexer on $INDEXER_URL (log: demo-out/indexer.log)"
+  curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" || die "indexer did not start (demo-out/indexer${NET_SUFFIX}.log)"
+  info "indexer on $INDEXER_URL (log: demo-out/indexer${NET_SUFFIX}.log)"
 fi
 # Waits for the first `swept` event on invoice $1 and prints its tx hash and
 # amount. It watches the lockbox's own events, not this keeper's run list, so
@@ -158,7 +167,7 @@ tx contract invoke --id "$USDC_SAC" --source client -- transfer --from client --
 record "USDC \`transfer(client → W, $(usdc "$INVOICE"))\`: event has \`to_muxed_id = $ID\`" client
 
 say "7. The keeper sweeps: the financier is repaid first"
-read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep "$ID") || die "no keeper sweep within 2 minutes (demo-out/indexer.log)"
+read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep "$ID") || die "no keeper sweep within 2 minutes (demo-out/indexer${NET_SUFFIX}.log)"
 LAST_TX="$SWEEP_TX"; record "\`sweep()\` by the keeper: $(usdc "$SWEEP_PAID") USDC lockbox → financier" keeper
 info "financier $F0 -> $(bal "$FINANCIER") USDC; lockbox holds $(bal "$L") USDC"
 S="$(view --id "$L" --source keeper -- get_invoice --id "$ID" | grep -oE 'status:[0-9]+' | cut -d: -f2)"
@@ -204,5 +213,5 @@ say "Indexer view"
 sleep 4
 node scripts/tools/status.ts "$INDEXER_URL" | sed 's/^/   /' >&2 || true
 
-say "Done: demo-out/walkthrough.md"
+say "Done: $WALK"
 cat "$WALK"

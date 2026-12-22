@@ -61,7 +61,7 @@ async function verify(t: Target): Promise<Result> {
     attempt(() => read<bigint>(t.lockbox, "next_id")),
   ]);
   const usdcOk = !!token && token === factoryToken && token === CONFIG.usdcSac;
-  checks.push({ key: "usdc", label: "Pays in testnet USDC", ok: usdcOk,
+  checks.push({ key: "usdc", label: `Pays in ${CONFIG.usdcLabel}`, ok: usdcOk,
     detail: usdcOk ? `Its token is the USDC contract ${CONFIG.usdcSac.slice(0, 6)}…, the same one the factory fixes for every lockbox.` : token ? `Its token is ${token.slice(0, 6)}…, not the known USDC.` : "It does not answer as a lockbox." });
   if (!usdcOk) return untrusted();
 

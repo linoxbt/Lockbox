@@ -116,8 +116,13 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           </nav>
           <div className="topbar-right">
             <SyncChip />
-            <span className="netchip">Stellar testnet</span>
-            <span className="netchip netchip-short" title="Stellar testnet: no real money">Testnet</span>
+            {CONFIG.mainnet ? <>
+              <span className="netchip netchip-live" title="Real USDC. The contracts have not had an outside security audit: use small amounts.">Mainnet · real USDC</span>
+              <span className="netchip netchip-live netchip-short" title="Stellar mainnet: real USDC, unaudited contracts">Mainnet</span>
+            </> : <>
+              <span className="netchip">Stellar testnet</span>
+              <span className="netchip netchip-short" title="Stellar testnet: no real money">Testnet</span>
+            </>}
             <SiteMenu />
           </div>
         </div>
@@ -165,7 +170,7 @@ function CheckoutShell({ children }: { children: ReactNode }) {
       <div className="checkout-top">
         <Brand />
         <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Check this link against the Lockbox factory">
-          <Icon.Shield size={15} /> Stellar testnet. <u>Check this link</u>
+          <Icon.Shield size={15} /> {CONFIG.networkLabel}. <u>Check this link</u>
         </Link>
       </div>
       <main className="checkout" ref={main}>

@@ -8,7 +8,10 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --filter "@lockbox/web..."
 # next.config.ts bakes these public values into the browser bundle at build
 # time, so they are build arguments. Public ids only: no secret is read here,
-# and the build fails if a contract id is missing or the network isn't testnet.
+# and the build fails if a contract id is missing or doesn't match the network.
+# LOCKBOX_NETWORK=mainnet (with mainnet's RPC_URL and passphrase) builds the
+# mainnet app (D-051); the default is testnet.
+ARG LOCKBOX_NETWORK=testnet
 ARG RPC_URL=https://soroban-testnet.stellar.org
 ARG NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 ARG USDC_SAC
@@ -19,7 +22,7 @@ ARG INDEXER_URL
 ARG BUSINESS
 ARG FINANCIER
 ARG CLIENT
-ENV RPC_URL=$RPC_URL NETWORK_PASSPHRASE=$NETWORK_PASSPHRASE USDC_SAC=$USDC_SAC FACTORY_ID=$FACTORY_ID \
+ENV LOCKBOX_NETWORK=$LOCKBOX_NETWORK RPC_URL=$RPC_URL NETWORK_PASSPHRASE=$NETWORK_PASSPHRASE USDC_SAC=$USDC_SAC FACTORY_ID=$FACTORY_ID \
     LOCKBOX_ID=$LOCKBOX_ID DEPLOY_LEDGER=$DEPLOY_LEDGER INDEXER_URL=$INDEXER_URL \
     BUSINESS=$BUSINESS FINANCIER=$FINANCIER CLIENT=$CLIENT NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
 RUN pnpm --filter @lockbox/web build

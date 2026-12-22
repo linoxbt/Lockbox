@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guide for coding agents (and people) working in this repo. Testnet only, always.
+Guide for coding agents (and people) working in this repo. Testnet by default; mainnet only through the opt-in below (D-051).
 
 ## Run
 
@@ -64,7 +64,10 @@ host without a disk.
 - **Secrets never enter git.** CLI keys live in `.local/stellar/`, the keeper key in `.env`; both are gitignored.
   `DEPLOYMENTS.md` and `.env.example` hold public values only. Scan staged changes for `S…` secret keys before
   committing.
-- **Testnet only.** No mainnet RPC, passphrase or assets anywhere.
+- **Testnet by default.** Mainnet runs only with `LOCKBOX_NETWORK=mainnet` (and `CONFIRM_MAINNET=yes` for the
+  scripts), uses Circle's mainnet USDC, keeps its keys in `.local/stellar-mainnet` and its config in `.env.mainnet`
+  (D-051). It holds real money and the contracts are unaudited: never spend on mainnet without the owner's go-ahead,
+  and never point a test, CI job or the injected test wallet at it.
 - **Record decisions.** Anything the spec leaves open, any finding from testnet, any assumption: add a numbered
   entry to `DECISIONS.md` and mark what is unverified.
 - **Contract changes:** keep the error codes, event names and check order (D-014) stable; they are in the README,

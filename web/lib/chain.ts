@@ -141,7 +141,9 @@ export class SendError extends Error {
 function humanize(msg: string): string {
   if (/refusing to sign/.test(msg)) return `Lockbox refused to send this to your wallet: ${msg.replace(/^.*refusing to sign: /, "")}.`;
   if (/Error\(Auth/.test(msg)) return "Not authorized: this wallet can't sign for that call.";
-  if (/Account not found/i.test(msg)) return "This account doesn't exist on testnet yet (fund it with friendbot).";
+  if (/Account not found/i.test(msg)) return CONFIG.mainnet
+    ? "This account doesn't exist on Stellar mainnet yet: send it at least 1 XLM first."
+    : "This account doesn't exist on testnet yet (fund it with friendbot).";
   if (/insufficient.?balance|txInsufficientBalance/i.test(msg)) return "Not enough XLM in this wallet for the network fee.";
   return msg.length > 300 ? msg.slice(0, 300) + "…" : msg;
 }

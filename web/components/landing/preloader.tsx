@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Mark } from "../logo.tsx";
 import { gsap, reducedMotion } from "@/lib/motion.tsx";
+import { CONFIG } from "@/lib/config.ts";
 
 export function Preloader({ ready, onDone, ledger }: { ready: boolean; onDone: () => void; ledger: number | null }) {
   const root = useRef<HTMLDivElement>(null);
@@ -47,10 +48,10 @@ export function Preloader({ ready, onDone, ledger }: { ready: boolean; onDone: (
         <Mark size={44} />
         <span className="pre-word">Lockbox</span>
       </div>
-      <span className="pre-corner tl">Stellar testnet</span>
+      <span className="pre-corner tl">{CONFIG.networkLabel}</span>
       <span className="pre-corner tr">{ledger ? `Ledger ${ledger.toLocaleString("en-US")}` : "Reading the chain"}</span>
       <span className="pre-corner bl">Invoice finance, repaid first</span>
-      <span className="pre-corner br">Testnet only</span>
+      <span className="pre-corner br">{CONFIG.mainnet ? "Real USDC, unaudited" : "Testnet only"}</span>
       <div className="pre-bar"><span /></div>
     </div>
   );

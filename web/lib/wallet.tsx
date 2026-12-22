@@ -24,7 +24,8 @@ declare global {
 type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
 let kitPromise: Promise<Kit> | null = null;
 const TEST_MODULE_ID = "lockbox-test-keypair";
-const TEST_HOOK = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_TEST_WALLET === "1";
+// Never on mainnet: the injected key signs whatever it is handed.
+const TEST_HOOK = !CONFIG.mainnet && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_TEST_WALLET === "1");
 const testSecret = () => (TEST_HOOK && typeof window !== "undefined" ? window.__lockboxTestSecret : undefined);
 
 async function kit(): Promise<Kit> {
@@ -61,7 +62,7 @@ async function kit(): Promise<Kit> {
         getNetwork: async () => ({ network: "testnet", networkPassphrase: CONFIG.passphrase }),
       } as import("@creit.tech/stellar-wallets-kit/types").ModuleInterface);
     }
-    StellarWalletsKit.init({ modules, network: types.Networks.TESTNET });
+    StellarWalletsKit.init({ modules, network: CONFIG.mainnet ? types.Networks.PUBLIC : types.Networks.TESTNET });
     return StellarWalletsKit;
   })();
   return kitPromise;
@@ -93,14 +94,14 @@ export async function signXdr(xdr: string, address: string): Promise<string> {
   try {
     signed = sdk.TransactionBuilder.fromXDR(signedTxXdr, CONFIG.passphrase);
   } catch {
-    throw new Error("The wallet returned something that isn't a testnet transaction.");
+    throw new Error(`The wallet returned something that isn't a ${CONFIG.networkLabel} transaction.`);
   }
   const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   const hash = signed.hash();
   if (hex(hash) !== hex(sent.hash())) throw new Error("The wallet changed the transaction before signing it. Nothing was sent.");
   const kp = sdk.Keypair.fromPublicKey(address);
   if (!signed.signatures.some((sig) => kp.verify(hash, sig.signature))) {
-    throw new Error("The wallet didn't sign as the connected account on Stellar testnet. Check the wallet's account and network.");
+    throw new Error(`The wallet didn't sign as the connected account on ${CONFIG.networkLabel}. Check the wallet's account and network.`);
   }
   return signedTxXdr;
 }

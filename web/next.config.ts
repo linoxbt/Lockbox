@@ -5,16 +5,25 @@ import { resolve } from "node:path";
 // Public values come from the root .env written by scripts/deploy.sh (or the
 // host's environment). Only the keys below reach the browser: KEEPER_SECRET
 // and anything else in .env never do.
-const rootEnv = resolve(import.meta.dirname, "../.env");
+// LOCKBOX_ENV_FILE picks another file (.env.mainnet for a mainnet build).
+const rootEnv = resolve(import.meta.dirname, "..", process.env.LOCKBOX_ENV_FILE ?? ".env");
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-const TESTNET = "Test SDF Network ; September 2015";
+// Kept in step with packages/core/src/config.ts (this file can't import it
+// before transpilePackages applies). Mainnet needs LOCKBOX_NETWORK=mainnet (D-051).
+const NETWORKS = {
+  testnet: { passphrase: "Test SDF Network ; September 2015", rpc: "https://soroban-testnet.stellar.org", usdcSac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" },
+  mainnet: { passphrase: "Public Global Stellar Network ; September 2015", rpc: "https://mainnet.sorobanrpc.com", usdcSac: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75" },
+} as const;
+const networkName = process.env.LOCKBOX_NETWORK || "testnet";
+const NET = networkName === "mainnet" ? NETWORKS.mainnet : NETWORKS.testnet;
 // An empty value counts as unset.
 const pub = (k: string, fallback = "") => process.env[k] || fallback;
 
 const values = {
-  NEXT_PUBLIC_RPC_URL: pub("RPC_URL", "https://soroban-testnet.stellar.org"),
-  NEXT_PUBLIC_NETWORK_PASSPHRASE: pub("NETWORK_PASSPHRASE", TESTNET),
+  NEXT_PUBLIC_NETWORK: networkName,
+  NEXT_PUBLIC_RPC_URL: pub("RPC_URL", NET.rpc),
+  NEXT_PUBLIC_NETWORK_PASSPHRASE: pub("NETWORK_PASSPHRASE", NET.passphrase),
   NEXT_PUBLIC_USDC_SAC: pub("USDC_SAC"),
   NEXT_PUBLIC_FACTORY_ID: pub("FACTORY_ID"),
   NEXT_PUBLIC_LOCKBOX_ID: pub("LOCKBOX_ID"),
@@ -26,17 +35,25 @@ const values = {
   NEXT_PUBLIC_TEST_WALLET: pub("NEXT_PUBLIC_TEST_WALLET", "0"),
 };
 
-// Fail the build, not the visitor: a missing id or a non-testnet network is a
+// Fail the build, not the visitor: a missing id or a mismatched network is a
 // configuration error (audit S11). Dev servers only warn, so `pnpm web` still
 // starts before the first deploy.
 const problems: string[] = [];
 for (const k of ["NEXT_PUBLIC_USDC_SAC", "NEXT_PUBLIC_FACTORY_ID", "NEXT_PUBLIC_LOCKBOX_ID"] as const) {
   if (!/^C[A-Z2-7]{55}$/.test(values[k])) problems.push(`${k.replace("NEXT_PUBLIC_", "")} is missing or not a contract id`);
 }
-if (values.NEXT_PUBLIC_NETWORK_PASSPHRASE !== TESTNET) problems.push("NETWORK_PASSPHRASE is not the testnet passphrase");
-if (!/^https:\/\//.test(values.NEXT_PUBLIC_RPC_URL) || /mainnet|pubnet/i.test(values.NEXT_PUBLIC_RPC_URL)) {
-  problems.push("RPC_URL must be an https testnet endpoint");
+if (networkName !== "testnet" && networkName !== "mainnet") problems.push(`LOCKBOX_NETWORK must be testnet or mainnet, got ${networkName}`);
+if (values.NEXT_PUBLIC_NETWORK_PASSPHRASE !== NET.passphrase) {
+  problems.push(values.NEXT_PUBLIC_NETWORK_PASSPHRASE === NETWORKS.mainnet.passphrase
+    ? "NETWORK_PASSPHRASE is mainnet's but LOCKBOX_NETWORK is not mainnet (set LOCKBOX_NETWORK=mainnet to opt in)"
+    : `NETWORK_PASSPHRASE does not match LOCKBOX_NETWORK=${networkName}`);
 }
+if (values.NEXT_PUBLIC_USDC_SAC && values.NEXT_PUBLIC_USDC_SAC !== NET.usdcSac) problems.push(`USDC_SAC is not ${networkName}'s USDC`);
+if (!/^https:\/\//.test(values.NEXT_PUBLIC_RPC_URL) || (networkName === "testnet" && /mainnet|pubnet/i.test(values.NEXT_PUBLIC_RPC_URL))) {
+  problems.push(`RPC_URL must be an https ${networkName} endpoint`);
+}
+// The injected test key signs whatever it is given: never on mainnet.
+if (networkName === "mainnet" && values.NEXT_PUBLIC_TEST_WALLET === "1") problems.push("NEXT_PUBLIC_TEST_WALLET must be off on mainnet");
 if (!/^\d+$/.test(values.NEXT_PUBLIC_DEPLOY_LEDGER)) problems.push("DEPLOY_LEDGER must be a ledger number");
 // A production build pointing at localhost would ship a site whose payment
 // history never loads (second audit): require a real https indexer there.
