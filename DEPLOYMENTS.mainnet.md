@@ -21,8 +21,8 @@ Secrets are never written here; they stay in `.local/stellar-mainnet` and `.env.
 | Role | Address |
 |---|---|
 | Business | `GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK` |
-| Financier | `GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7` |
-| Client (payer) | `GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD` |
+| Financier (closed) | `GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7` |
+| Client (payer, closed) | `GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD` |
 | Keeper (pays sweep fees, XLM only) | `GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY` |
 
 
@@ -92,3 +92,17 @@ without being included (`NOT_FOUND` by hash); it was resumed with `--resume 2026
 | – | Claim held USDC into the lockbox itself | – | rejected: `Error(Contract, #19)` InvalidRecipient |
 
 Final balances: lockbox 0 USDC; business 0.48, financier 0.52, client 0.20 USDC.
+
+## Demo accounts closed
+
+On 2026-12-22, at the owner's request, the financier and client sent their USDC to the business, removed their USDC
+trustlines and merged into the business (`account_merge`), returning everything they held. Both accounts no longer
+exist; the invoices and events they took part in stay on chain. The keeper stays open for the hosted sweeps. A new
+mainnet demo run needs new helper accounts (`deploy.sh` recreates missing ones).
+
+| Account | USDC to business | Trustline removed | Merged into business |
+|---|---|---|---|
+| Financier | [`40847e178d60…`](https://stellar.expert/explorer/public/tx/40847e178d6088fe895e0b7c680a350eba8902174e4c13d5b33d0301926f0012) | [`01f858292585…`](https://stellar.expert/explorer/public/tx/01f858292585e33ca2c103eb9c543371d5844763c3685cfd248971dbeda4f058) | [`664302a1e4e8…`](https://stellar.expert/explorer/public/tx/664302a1e4e81dee80a06e3a3613131a8810e4a7556a9291dc3b595b31428ba8) |
+| Client | [`5ff642b71be5…`](https://stellar.expert/explorer/public/tx/5ff642b71be59a894a97ec4fc71bd84272ee929a62f97fc590a2ee5f2dd5c19d) | [`cf17fe93a36f…`](https://stellar.expert/explorer/public/tx/cf17fe93a36fefdc7430e9d0d4d3138fa891f15ab0220f1b2bcef6c6876ee766) | [`9cfd1caf352b…`](https://stellar.expert/explorer/public/tx/9cfd1caf352b23f713800076bb73d4c36ee7f4f86b47f37c0cc90c8287c1acfe) |
+
+Business afterwards: 54.36 XLM, 1.20 USDC.
