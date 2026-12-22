@@ -1184,7 +1184,8 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   node a ledger behind: mainnet runs wait `MAINNET_SETTLE_SECONDS` (6) after each transaction, and the demo retries
   reading the open request. (4) `demo.sh --resume <run>` finishes a run that stopped after its advance.
 - **Hosting.** Railway services `lockbox-api-mainnet` (volume at `/data`) and `lockbox-app-mainnet`, beside the testnet
-  ones. Until the owner sets the keeper's key in the Railway dashboard, the API runs with `--no-keeper` (a start-command
-  override): payments are indexed but not swept automatically. **Unverified:** a real browser wallet paying on mainnet.
+  ones. The API first ran with `--no-keeper` (a start-command override) until the keeper's key was set on the service
+  with the owner's approval; the keeper has run since Dec 22. Its 4 XLM is under the 5 XLM low-balance warning, so
+  `/health` flags it, though at ~0.001 XLM a sweep it covers thousands of sweeps. **Unverified:** a real browser wallet paying on mainnet.
 - **Same code as testnet.** The mainnet deploy uses the same lockbox and factory wasm as the testnet deployment of
   D-050 (`4b74ce3a…dfc6`, `a18a6d2b…8a44`).

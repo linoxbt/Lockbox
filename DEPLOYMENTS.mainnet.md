@@ -45,7 +45,7 @@ Explorer: [factory](https://stellar.expert/explorer/public/contract/CCLY6WEIJJCN
 | Indexer, keeper and API | https://lockbox-api-mainnet-production.up.railway.app/health |
 
 Railway services `lockbox-app-mainnet` and `lockbox-api-mainnet` (volume `lockbox-mainnet-history` at `/data`), built
-from `deploy/*.Dockerfile` with `LOCKBOX_NETWORK=mainnet`. The keeper's key is set in the Railway dashboard only.
+from `deploy/*.Dockerfile` with `LOCKBOX_NETWORK=mainnet`. The keeper's key is set only as a Railway service variable, never in a file in git.
 
 ## Costs (actual)
 
