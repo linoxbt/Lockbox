@@ -19,6 +19,7 @@
     "web": "pnpm --filter @lockbox/web dev",
     "web:build": "pnpm --filter @lockbox/web build",
     "web:start": "pnpm --filter @lockbox/web start",
-    "test:web": "bash scripts/web-e2e.sh"
+    "test:web": "bash scripts/web-e2e.sh",
+    "verify": "node --disable-warning=ExperimentalWarning scripts/tools/verify.ts"
   }
 }

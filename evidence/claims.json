@@ -1,0 +1,82 @@
+{
+  "about": "Every number in the README's results table, the record it comes from, and how scripts/tools/verify.ts checks it. Run `pnpm verify` (chain and hosting) or `pnpm verify --tests` (also re-runs the test suites).",
+  "deployments": {
+    "testnet": {
+      "factory": "CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR",
+      "lockbox": "CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R",
+      "api": "https://lockbox-api-production.up.railway.app"
+    },
+    "mainnet": {
+      "factory": "CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ",
+      "lockbox": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "api": "https://lockbox-api-mainnet-production.up.railway.app"
+    },
+    "lockboxWasmSha256": "4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6",
+    "maxAdvanceBps": 8000
+  },
+  "claims": [
+    {
+      "id": "contract-tests",
+      "claim": "111 contract tests pass (100 lockbox, 9 factory, 2 spike)",
+      "value": 111,
+      "evidence": "evidence/tests/contracts.txt",
+      "check": { "kind": "tests", "command": "pnpm test:contracts", "pattern": "test result: ok\\. (\\d+) passed" }
+    },
+    {
+      "id": "ts-tests",
+      "claim": "64 TypeScript tests pass (36 core, 28 indexer)",
+      "value": 64,
+      "evidence": "evidence/tests/js.txt",
+      "check": { "kind": "tests", "command": "pnpm test:js", "pattern": "# pass (\\d+)" }
+    },
+    {
+      "id": "browser-e2e",
+      "claim": "36 browser steps pass on live testnet, and its 17 transactions succeeded",
+      "value": 36,
+      "evidence": "evidence/testnet/browser-e2e-2026-12-22.log",
+      "check": { "kind": "log", "network": "testnet", "passLine": "web e2e: PASS", "steps": 36, "transactions": 17 }
+    },
+    {
+      "id": "testnet-demo",
+      "claim": "Testnet demo: 12 transactions succeeded and 8 wrong moves were refused",
+      "value": 12,
+      "evidence": "evidence/testnet/demo-2026-12-22.md",
+      "check": { "kind": "walkthrough", "network": "testnet", "transactions": 12, "refusals": 8 }
+    },
+    {
+      "id": "mainnet-demo",
+      "claim": "Mainnet demo with real USDC: 13 transactions succeeded and 8 wrong moves were refused",
+      "value": 13,
+      "evidence": "evidence/mainnet/demo-2026-12-22.md",
+      "check": { "kind": "walkthrough", "network": "mainnet", "transactions": 13, "refusals": 8 }
+    },
+    {
+      "id": "mainnet-cost",
+      "claim": "The whole mainnet deploy and demo cost 30.78 XLM in network fees, over 28 transactions",
+      "value": 307790251,
+      "evidence": "evidence/mainnet/fees.json",
+      "check": { "kind": "fees", "network": "mainnet", "transactions": 28 }
+    },
+    {
+      "id": "factory-origin",
+      "claim": "On both networks the factory vouches for the lockbox and refuses other contracts",
+      "value": 2,
+      "evidence": "evidence/claims.json#deployments",
+      "check": { "kind": "contracts" }
+    },
+    {
+      "id": "same-code",
+      "claim": "Testnet and mainnet run byte-identical lockbox code",
+      "value": 1,
+      "evidence": "evidence/claims.json#deployments",
+      "check": { "kind": "wasm" }
+    },
+    {
+      "id": "hosted",
+      "claim": "Both hosted backends are caught up with the chain",
+      "value": 2,
+      "evidence": "evidence/claims.json#deployments",
+      "check": { "kind": "hosted" }
+    }
+  ]
+}

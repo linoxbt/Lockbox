@@ -1,0 +1,203 @@
+{
+ "network": "mainnet",
+ "note": "Every fee-paying transaction of the mainnet deploy and demo (Dec 22, 2026), from all four demo accounts, before the helper accounts were closed.",
+ "transactions": [
+  {
+   "hash": "d8d591d2194b4250e49d2d60b2d06e4539a604c5302e44016c3902b8482134be",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129472,
+   "at": "2026-12-22T11:25:58Z"
+  },
+  {
+   "hash": "89b6a5b24a3af5e0bd536f279c8cf7b7291c598f2a2e37791cafa4dc34290e3c",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129474,
+   "at": "2026-12-22T11:26:08Z"
+  },
+  {
+   "hash": "db4b2411ec89ea2089e10571ee6e25eab1f40f46e83b21fa7f4dca697ca12ae0",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129476,
+   "at": "2026-12-22T11:26:18Z"
+  },
+  {
+   "hash": "edd6d1091cc3bbe53fa477efc603453fb0ca6dc2da6c5cde0b2826dee8ad5fc0",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129477,
+   "at": "2026-12-22T11:26:23Z"
+  },
+  {
+   "hash": "0463909d2907e9e4ecc74c0805b43efc11f026bda896d0d2e362b6282e679113",
+   "paidBy": "financier",
+   "feeStroops": 100,
+   "ledger": 66129479,
+   "at": "2026-12-22T11:26:33Z"
+  },
+  {
+   "hash": "2d9534e87aa21bfc18285adb5c53804bd9cfa853c09c3333d4fbd88b71e7298d",
+   "paidBy": "client",
+   "feeStroops": 100,
+   "ledger": 66129481,
+   "at": "2026-12-22T11:26:43Z"
+  },
+  {
+   "hash": "030471f3eacd1ad3dddb6ce8e77ffddcdcd23dccd87bd09854c5384ae0344ae3",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129483,
+   "at": "2026-12-22T11:26:53Z"
+  },
+  {
+   "hash": "091179ba52c03b3339a5f941d144ce01139caf6ca4d1dcaa4e81f885e53b5532",
+   "paidBy": "business",
+   "feeStroops": 100,
+   "ledger": 66129484,
+   "at": "2026-12-22T11:26:58Z"
+  },
+  {
+   "hash": "fbf30adbd8e47851aa661e49f1a6b156d6fc69b306ba3723d77271831247dd4f",
+   "paidBy": "business",
+   "feeStroops": 244549960,
+   "ledger": 66129486,
+   "at": "2026-12-22T11:27:08Z"
+  },
+  {
+   "hash": "81e0f769cb7f4367e76c2a199fb8f083681a97db3df206ab6258be458badac06",
+   "paidBy": "business",
+   "feeStroops": 57433386,
+   "ledger": 66129487,
+   "at": "2026-12-22T11:27:13Z"
+  },
+  {
+   "hash": "4a7066c79387f086e5ddcd117b0d99a5ebd3a8800438f35cf8b8065824550fbe",
+   "paidBy": "business",
+   "feeStroops": 405145,
+   "ledger": 66129489,
+   "at": "2026-12-22T11:27:23Z"
+  },
+  {
+   "hash": "6662160d1abcfd2477103696cbccee2cac55245d083dfe4f43319c5c066ed81c",
+   "paidBy": "business",
+   "feeStroops": 1071443,
+   "ledger": 66129491,
+   "at": "2026-12-22T11:27:33Z"
+  },
+  {
+   "hash": "b33fb4739e3c3f4fd210bf69585b293033d9fd9fbbcef86497b9139d6cb5d425",
+   "paidBy": "business",
+   "feeStroops": 863491,
+   "ledger": 66129517,
+   "at": "2026-12-22T11:29:43Z"
+  },
+  {
+   "hash": "af7c6a7de10f39847b3848fa79b6ec053309648723097f11af96549679894441",
+   "paidBy": "client",
+   "feeStroops": 3998,
+   "ledger": 66129519,
+   "at": "2026-12-22T11:29:53Z"
+  },
+  {
+   "hash": "a1fb317daf4688f21bf67af93d6d2624aa5f4a52ef2ebf15fd94beec433e0b16",
+   "paidBy": "business",
+   "feeStroops": 464600,
+   "ledger": 66129521,
+   "at": "2026-12-22T11:30:03Z"
+  },
+  {
+   "hash": "9dfa93733f9e4d3d240ac4135dedfcf789c44f67910be162428eb8b0badca739",
+   "paidBy": "business",
+   "feeStroops": 3519,
+   "ledger": 66129535,
+   "at": "2026-12-22T11:31:13Z"
+  },
+  {
+   "hash": "f32076f5e1ee74153d1583269284478105e1576ff8a15878192a7ad1b6701cb0",
+   "paidBy": "business",
+   "feeStroops": 863514,
+   "ledger": 66129539,
+   "at": "2026-12-22T11:31:33Z"
+  },
+  {
+   "hash": "eefc864b2b4dbca0a41189c49d688ca5457a4dbee99737815417d0fd4cce8748",
+   "paidBy": "client",
+   "feeStroops": 3999,
+   "ledger": 66129542,
+   "at": "2026-12-22T11:31:48Z"
+  },
+  {
+   "hash": "b526a70795f1f529bb2b92e87055af02dc7a14fc78182b83cb7ee1d25e1c8e6c",
+   "paidBy": "business",
+   "feeStroops": 391267,
+   "ledger": 66129545,
+   "at": "2026-12-22T11:32:03Z"
+  },
+  {
+   "hash": "cfe6de91eda831a201665345e11d390898ec26f4a38ed3a477ba665fb9df363e",
+   "paidBy": "financier",
+   "feeStroops": 31486,
+   "ledger": 66129550,
+   "at": "2026-12-22T11:32:28Z"
+  },
+  {
+   "hash": "b89727694118dc9e243d98bed6f5391e0d978676b3aee262af1700ab7af5d63a",
+   "paidBy": "client",
+   "feeStroops": 382229,
+   "ledger": 66129590,
+   "at": "2026-12-22T11:35:48Z"
+  },
+  {
+   "hash": "485e5784fb8e0209dbb9c611fb9b5f24028aecf91e64d31eae97acddf1f77546",
+   "paidBy": "keeper",
+   "feeStroops": 10409,
+   "ledger": 66129592,
+   "at": "2026-12-22T11:35:58Z"
+  },
+  {
+   "hash": "6bb19a4026b3ef6ee297b99e4daca290eaee4f5e09bea5938dd118eb80f5b916",
+   "paidBy": "business",
+   "feeStroops": 7110,
+   "ledger": 66129594,
+   "at": "2026-12-22T11:36:08Z"
+  },
+  {
+   "hash": "2b9eb6b52f89ab629aabc86fa09b1523ea6ababf77ca8219c4c7d1e03e79f1b3",
+   "paidBy": "business",
+   "feeStroops": 863513,
+   "ledger": 66129597,
+   "at": "2026-12-22T11:36:23Z"
+  },
+  {
+   "hash": "e2e908cc796d35518b102f71b6fa05610a0c1a12ba62906671c47998e8763e22",
+   "paidBy": "client",
+   "feeStroops": 3999,
+   "ledger": 66129600,
+   "at": "2026-12-22T11:36:38Z"
+  },
+  {
+   "hash": "afb19feccc6bea2dadb71ab9452101079a2a7453a66a227f9f56f38320d2e9fd",
+   "paidBy": "business",
+   "feeStroops": 391256,
+   "ledger": 66129603,
+   "at": "2026-12-22T11:36:53Z"
+  },
+  {
+   "hash": "614f8123ac7e11e58820d85b8de6b710f06524b04892c6ce21a1a60e9c9b91ee",
+   "paidBy": "financier",
+   "feeStroops": 31485,
+   "ledger": 66129606,
+   "at": "2026-12-22T11:37:08Z"
+  },
+  {
+   "hash": "2bb521a3a310b44d5e9055620cca6f901f16f8e26cb2f2b6db365d43fddb7931",
+   "paidBy": "business",
+   "feeStroops": 13642,
+   "ledger": 66129609,
+   "at": "2026-12-22T11:37:23Z"
+  }
+ ],
+ "totalFeeStroops": 307790251
+}

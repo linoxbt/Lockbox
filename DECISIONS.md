@@ -1189,3 +1189,22 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   `/health` flags it, though at ~0.001 XLM a sweep it covers thousands of sweeps. **Unverified:** a real browser wallet paying on mainnet.
 - **Same code as testnet.** The mainnet deploy uses the same lockbox and factory wasm as the testnet deployment of
   D-050 (`4b74ce3a…dfc6`, `a18a6d2b…8a44`).
+
+## D-052 Evidence before numbers; one reader for the README (Dec 23)
+
+- **Request.** The owner set the submission's shape: a one-sentence GitHub description with no jargon; `main` as the
+  default branch, with the demo video on YouTube rather than in git; a fixed README order (one sentence, one person,
+  a results table, a four-click tour, then architecture); an `evidence/` folder and a verify command before any
+  number goes into the README; and one audience.
+- **Evidence.** `evidence/claims.json` lists every number in the README's results table, the record behind it and
+  how to check it. The records are the test suites' result lines, the testnet demo, the browser test log, the mainnet
+  demo and every mainnet fee (`evidence/mainnet/fees.json`, read from Horizon). `pnpm verify` re-checks each claim
+  against Horizon, Stellar RPC (factory origin, USDC, advance cap, wasm hash on both networks) and the hosted
+  backends; `--tests` re-runs both suites and counts the passes. Planting a wrong number makes it exit 1 (tested).
+  It is read-only, but it reads mainnet, so it is not part of CI (AGENTS.md: no CI job points at mainnet).
+- **Finding.** Writing the evidence first caught a stale README number: it said 63 TypeScript tests; there are 64.
+- **One audience.** The README is written to the business owner waiting to be paid (Maya). The lender and the client
+  appear only as people in her story. The old "problem" section, the hackathon line and the duplicated Dec 21
+  transaction tables were removed; the runs behind the results now live in `evidence/`.
+- **Not done here.** The GitHub description is a repository setting that this environment cannot write; the owner
+  sets it. The leftover `claude/…` branch is left for the owner to delete.

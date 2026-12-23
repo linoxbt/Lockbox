@@ -23,3 +23,11 @@ test_snapshots/
 
 # written by `next dev` on every run
 web/AGENTS.md
+
+# Video and audio renders live on YouTube, never in git
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3

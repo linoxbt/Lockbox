@@ -31,6 +31,7 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `pnpm web` | Next.js dev server on :3000 (`pnpm web:build`, `pnpm web:start`) |
 | `pnpm demo` | the scripted testnet demo |
 | `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm indexer` and either `pnpm web` or a production build made with `NEXT_PUBLIC_TEST_WALLET=1` |
+| `pnpm verify` | re-checks every README results number against `evidence/` and the chain (`--tests` re-runs the suites); read-only, reads mainnet, so never in CI |
 
 CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `cargo fmt`, the wasm build through a pinned
 `stellar` CLI, clippy, every Rust test, typecheck, `test:js` and a production web build. Keep it green.
@@ -69,6 +70,8 @@ host without a disk.
   scripts), uses Circle's mainnet USDC, keeps its keys in `.local/stellar-mainnet` and its config in `.env.mainnet`
   (D-051). It holds real money and the contracts are unaudited: never spend on mainnet without the owner's go-ahead,
   and never point a test, CI job or the injected test wallet at it.
+- **Evidence before numbers.** A number in the README's results table needs a record in `evidence/` and a claim in
+  `evidence/claims.json` first; `pnpm verify` must pass (D-052). Videos and audio renders never go into git.
 - **Record decisions.** Anything the spec leaves open, any finding from testnet, any assumption: add a numbered
   entry to `DECISIONS.md` and mark what is unverified.
 - **Contract changes:** keep the error codes, event names and check order (D-014) stable; they are in the README,

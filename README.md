@@ -1,91 +1,49 @@
 # Lockbox
 
-**The client pays a normal Stellar address. The lender is repaid from that address before the business can touch the money.**
+**Get paid today for an invoice your client pays next month, with the lender repaid automatically from that payment.**
 
-Lockbox is programmable invoice collection and invoice financing on Stellar. Each business gets one Soroban
-contract, its lockbox, and every invoice gets its own payment address. When a financier advances money against an
-invoice, the contract itself redirects incoming payments to the financier until the advance and its fee are repaid.
-Nobody has to trust the business to pass the money on.
+## One person
 
-[Live app](https://lockbox-app-production.up.railway.app) · [Protocol reference](https://lockbox-app-production.up.railway.app/protocol) ·
-[System status](https://lockbox-app-production.up.railway.app/status) · [Design decisions](DECISIONS.md) ·
-[Deployments](DEPLOYMENTS.md) · [Mainnet app](https://lockbox-app-mainnet-production.up.railway.app)
+Maya runs a small design studio. She has finished a job and sent the invoice, but her client won't pay for weeks and
+her rent is due now. A lender would advance her most of the invoice, except that the client's money will land in
+Maya's account, and the lender would have to trust her to pass the repayment on.
 
-> Runs on Stellar testnet (the demo) and on mainnet with real USDC ([details](#mainnet)). Built for Stellar Hacks:
-> Full Orbit. Not audited: on mainnet, use small amounts.
+With Lockbox, Maya's invoice gets its own payment address, owned by a contract rather than by her. Her client pays
+that address with an ordinary USDC transfer. Before lending, the lender checks on-chain that the invoice is real,
+acknowledged by the client and not already paid or financed. Once the lender has advanced the money, the contract
+sends the client's payment to the lender first, fee included, and only then lets Maya withdraw the rest. Nobody has to
+trust Maya to pay anyone back, so a lender can say yes.
 
-## Contents
+## Results
 
-1. [The problem](#the-problem)
-2. [How Lockbox works](#how-lockbox-works)
-3. [Architecture](#architecture)
-4. [The application](#the-application)
-5. [Smart contracts](#smart-contracts)
-6. [Deployments](#deployments)
-7. [Getting started](#getting-started)
-8. [Testing](#testing)
-9. [Verified on testnet](#verified-on-testnet)
-10. [Security model](#security-model)
-11. [Design decisions](#design-decisions)
-12. [Scope, limitations and what's mocked](#scope-limitations-and-whats-mocked)
-13. [Repository layout](#repository-layout)
-14. [Technology](#technology)
-15. [License](#license)
+| What was checked | Result | Record |
+|---|---|---|
+| Contract tests | 111 pass | [tests/contracts.txt](evidence/tests/contracts.txt) |
+| TypeScript tests | 64 pass | [tests/js.txt](evidence/tests/js.txt) |
+| Browser test on live testnet | 36 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-22.log) |
+| Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
+| Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
+| Cost of the whole mainnet deploy and demo | 30.78 XLM in network fees, over 28 transactions | [mainnet/fees.json](evidence/mainnet/fees.json) |
+| Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
+| Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |
 
-## The problem
+Check every row yourself. `pnpm verify` re-reads each one from the chain and the hosted backends;
+`pnpm verify --tests` also re-runs both test suites. See [evidence/](evidence/README.md).
 
-Small businesses often wait weeks or months to be paid. Invoice financing closes that gap: a financier advances most of an
-invoice's value now and is repaid when the client pays. Two things make it hard to offer to small businesses:
+## Try it in 4 clicks
 
-- **The money goes through the business.** The client pays the business, and the business is trusted to pass the
-  repayment on. If it doesn't, the financier is left chasing it.
-- **The invoice may not be what it seems.** It may already be paid, financed twice, or issued against a contract
-  that only looks like the real one.
+No wallet needed; this is the live testnet app.
 
-Lockbox moves both checks on-chain. The payment address belongs to a contract, the contract decides who gets paid,
-and the financier can verify the invoice's state and payment history before advancing a single unit.
+1. Open [invoice 7](https://lockbox-app-production.up.railway.app/invoices/7). Its timeline shows the lender's
+   advance, the client's payment, and the payment going to the lender before anything else.
+2. Click the transaction next to **Swept to financier**. The explorer shows the lender's repayment moving out of the
+   lockbox contract, sent by the contract itself.
+3. Back on the invoice, click **Open pay page**: what Maya's client sees. It checks that the lockbox really came from
+   the Lockbox factory before it shows where to pay.
+4. Click **Activity** at the foot of the invoice: every event and payment of this lockbox, each linked to its
+   transaction.
 
-## How Lockbox works
-
-```
-client ──USDC transfer──▶ W(lockbox, invoice id) ──credits──▶ lockbox ──sweep()──▶ financier   (while financed)
-                                                                 └──withdraw()──▶ business    (otherwise)
-```
-
-**One address per invoice.** An invoice's payment address is a muxed contract address (`W…`, CAP-67) made from the
-lockbox's address and the invoice id. Any wallet or exchange that can send USDC on Stellar can pay it. The USDC
-lands in the lockbox and the transfer event carries the invoice id, so payments are attributed without any memo.
-
-**A financing, step by step:**
-
-1. **Issue.** The business creates an invoice with an amount, a due date and a debtor.
-2. **Acknowledge.** The debtor confirms the invoice on-chain from the pay page. This ties their account to the
-   invoice's payment address.
-3. **Request.** The business requests an advance, naming the financier, the principal and a fixed fee. From this
-   moment withdrawals are locked.
-4. **Check.** The financier desk runs the pre-advance checklist: the lockbox came from the factory, it uses the known
-   USDC contract, the request matches the terms on screen, the invoice is acknowledged, open, never financed and not
-   past due, and there is no earlier payment to this invoice or from the debtor, checked against both Stellar RPC
-   and the indexer's full history. Advance stays disabled until all six pass.
-5. **Advance.** The financier signs `advance` with the same id, principal and fee; any difference fails with
-   `RequestMismatch`. The principal moves from the financier to the business in the same transaction.
-6. **Repay.** Every payment into the lockbox is now swept to the financier by `sweep()`, which anyone may call; a
-   keeper calls it after each payment. The business can also repay early from its own wallet.
-7. **Close.** When principal plus fee is reached the financing is **Settled** and withdrawals reopen. The financier
-   can instead **release** the financing early, which closes it as **Released** with the unpaid amount recorded.
-
-Every step is a single transaction signed by a single wallet. No party ever signs another party's authorization.
-
-**Invoice lifecycle:**
-
-```
-Open ──advance()──▶ Financed ──repaid in full──▶ Settled
- │                     └──────release()───────▶ Released
- └──cancel_invoice()──▶ Cancelled
-```
-
-On-chain status tracks financing. Whether an invoice has been paid comes from the indexer, because a paid invoice
-that was never financed stays `Open` on-chain. The interface labels the two separately.
+A mainnet copy runs with real USDC at https://lockbox-app-mainnet-production.up.railway.app.
 
 ## Architecture
 
@@ -143,6 +101,48 @@ The front page uses a motion system of smooth scrolling, scroll-driven three.js 
 built entirely from original assets. The logo is two L-shaped halves, the business's and the financier's, closing
 into a box around a coin. Reduced-motion settings are respected. See [D-029](DECISIONS.md) and
 [D-030](DECISIONS.md).
+
+## How Lockbox works
+
+```
+client ──USDC transfer──▶ W(lockbox, invoice id) ──credits──▶ lockbox ──sweep()──▶ financier   (while financed)
+                                                                 └──withdraw()──▶ business    (otherwise)
+```
+
+**One address per invoice.** An invoice's payment address is a muxed contract address (`W…`, CAP-67) made from the
+lockbox's address and the invoice id. Any wallet or exchange that can send USDC on Stellar can pay it. The USDC
+lands in the lockbox and the transfer event carries the invoice id, so payments are attributed without any memo.
+
+**A financing, step by step:**
+
+1. **Issue.** The business creates an invoice with an amount, a due date and a debtor.
+2. **Acknowledge.** The debtor confirms the invoice on-chain from the pay page. This ties their account to the
+   invoice's payment address.
+3. **Request.** The business requests an advance, naming the financier, the principal and a fixed fee. From this
+   moment withdrawals are locked.
+4. **Check.** The financier desk runs the pre-advance checklist: the lockbox came from the factory, it uses the known
+   USDC contract, the request matches the terms on screen, the invoice is acknowledged, open, never financed and not
+   past due, and there is no earlier payment to this invoice or from the debtor, checked against both Stellar RPC
+   and the indexer's full history. Advance stays disabled until all six pass.
+5. **Advance.** The financier signs `advance` with the same id, principal and fee; any difference fails with
+   `RequestMismatch`. The principal moves from the financier to the business in the same transaction.
+6. **Repay.** Every payment into the lockbox is now swept to the financier by `sweep()`, which anyone may call; a
+   keeper calls it after each payment. The business can also repay early from its own wallet.
+7. **Close.** When principal plus fee is reached the financing is **Settled** and withdrawals reopen. The financier
+   can instead **release** the financing early, which closes it as **Released** with the unpaid amount recorded.
+
+Every step is a single transaction signed by a single wallet. No party ever signs another party's authorization.
+
+**Invoice lifecycle:**
+
+```
+Open ──advance()──▶ Financed ──repaid in full──▶ Settled
+ │                     └──────release()───────▶ Released
+ └──cancel_invoice()──▶ Cancelled
+```
+
+On-chain status tracks financing. Whether an invoice has been paid comes from the indexer, because a paid invoice
+that was never financed stays `Open` on-chain. The interface labels the two separately.
 
 ## Smart contracts
 
@@ -260,7 +260,7 @@ safeguards are in [D-051](DECISIONS.md).
 Mainnet is opt-in everywhere: `LOCKBOX_NETWORK=mainnet` plus mainnet's passphrase, and `CONFIRM_MAINNET=yes` for the
 scripts. A mismatched network, RPC or USDC contract is refused at start-up and at build time.
 
-**Verified on mainnet** (Dec 22, 2026): a 0.50 USDC invoice advanced 0.40 USDC, paid by the client to its W address
+**Verified on mainnet** ([record](evidence/mainnet/demo-2026-12-22.md), Dec 22, 2026): a 0.50 USDC invoice advanced 0.40 USDC, paid by the client to its W address
 and swept to the financier by the keeper, followed by a second 0.20 USDC invoice closed early with `repay`. Every
 transaction succeeded and every expected refusal came back with its error code. Full log:
 [DEPLOYMENTS.mainnet.md](DEPLOYMENTS.mainnet.md#demo-run).
@@ -313,11 +313,12 @@ accounts, import its key into a test wallet with `stellar --config-dir .local/st
 
 | Suite | Command | Coverage |
 |---|---|---|
-| Contracts | `pnpm test:contracts` | 111 Rust tests: 100 for the lockbox (unit and property), 9 for the factory, 2 for the spike. |
-| TypeScript | `pnpm test:js` | 63 tests: 35 for `packages/core` (event decoding, invoice references, the checklist, RPC paging) and 28 for the indexer (store, payment status, gaps, keeper, API, rate limiting). |
+| Contracts | `pnpm test:contracts` | The lockbox (unit and property tests), the factory and the spike. |
+| TypeScript | `pnpm test:js` | `packages/core` (event decoding, invoice references, the checklist, RPC paging) and the indexer (store, payment status, gaps, keeper, API, rate limiting). |
 | Types | `pnpm typecheck` | `tsc --noEmit` in every package. |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | Both must be clean. |
-| Browser | `pnpm test:web` | 36 steps in headless Chromium against testnet, with `pnpm web` (or a build made with `NEXT_PUBLIC_TEST_WALLET=1`) and `pnpm indexer` running. |
+| Browser | `pnpm test:web` | Headless Chromium against testnet, with `pnpm web` (or a build made with `NEXT_PUBLIC_TEST_WALLET=1`) and `pnpm indexer` running. |
+| Evidence | `pnpm verify` (`--tests` to re-run the suites) | Every number in the [results table](#results), against the chain, the hosted backends and the test suites. |
 
 **Property test.** [`fuzz.rs`](contracts/lockbox/src/test/fuzz.rs) runs random sequences of inflows, sweeps,
 repayments, withdrawal attempts, releases, issuer freezes and claims. It checks that the financier never receives more than principal plus
@@ -329,53 +330,16 @@ acknowledgment quoting the wrong invoice number is refused, that the checklist r
 sweep and settles, that a release closes a financing with the unpaid amount, and that a lockbox the factory did not
 create is flagged on the pay page.
 
-## Verified on testnet
+## Verified on testnet and mainnet
 
-### Scripted demo (`pnpm demo`)
+The runs behind the [results table](#results), with every step, signer and transaction linked:
 
-From [docs/demo-walkthrough.md](docs/demo-walkthrough.md). Rejected calls fail in simulation, so they show the
-contract's error code instead of a hash.
+- [Scripted testnet demo](evidence/testnet/demo-2026-12-22.md) (`pnpm demo`). A call the contract refuses fails in
+  simulation, so it shows the contract's error code instead of a transaction.
+- [Browser test log](evidence/testnet/browser-e2e-2026-12-22.log) (`pnpm test:web`), signing with injected keys.
+- [Mainnet demo](evidence/mainnet/demo-2026-12-22.md) with real USDC, and [every fee it paid](evidence/mainnet/fees.json).
 
-| # | Step | Signed by | Tx |
-|---|---|---|---|
-| 1 | `create_invoice(10 USDC, ref sha256("DEMO-20261221-214011-1"))` → id 1 | business | [`90e14143fd3d…`](https://stellar.expert/explorer/testnet/tx/90e14143fd3d91da6b9348808efc0dcf88b59369351bcce93c93e0554d129a92) |
-| | Invoice 1 payment address | | `WCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67MAAAAAAAAAAAAHC5K` |
-| 2 | `acknowledge(1, ref)` | client | [`25a70bc6489a…`](https://stellar.expert/explorer/testnet/tx/25a70bc6489ad5f7f2dda46dce4d14a7e05849b339321280411bcbd82832f7dd) |
-| 3 | `request_advance(1, financier, 8, 0.2)` | business | [`e3fd0470b2a9…`](https://stellar.expert/explorer/testnet/tx/e3fd0470b2a9f2a1eea3e428fc860c9a053999cc783f861a5a6913ca98b69a1c) |
-| – | Withdraw while the request is open | – | rejected: `Error(Contract, #12)` RequestPending |
-| – | Pre-advance checklist | financier | all green |
-| 4 | `advance(1, 8, 0.2, request #1)`: 8 USDC financier → business | financier | [`6694fa3ed382…`](https://stellar.expert/explorer/testnet/tx/6694fa3ed38251c64c35de3439e86da500a53e4f2d020f6c76d568e72e7d4565) |
-| 5 | USDC `transfer(client → W, 10)`: event has `to_muxed_id = 1` | client | [`8f183e03f4c7…`](https://stellar.expert/explorer/testnet/tx/8f183e03f4c7fb8f45c309e8ea89a36fe37e7dda5b5a076399f5cbd98bd1074f) |
-| 6 | `sweep()` by the keeper: 8.2 USDC lockbox → financier | keeper | [`c6cd6a68e8b2…`](https://stellar.expert/explorer/testnet/tx/c6cd6a68e8b206336b43f9117bec95ad46633c9a3c5d1a44619b13f55fbe71d8) |
-| 7 | `withdraw(1.8 USDC)` | business | [`4b816e1fa51d…`](https://stellar.expert/explorer/testnet/tx/4b816e1fa51d5fbd59c4cde513f828d309fba4d6d1e9fc0bc88022704516d628) |
-| – | Request an advance on invoice 1 again | – | rejected: `Error(Contract, #4)` AlreadyFinanced |
-| – | Issue a second invoice with the same reference (DEMO-20261221-214011-1) | – | rejected: `Error(Contract, #17)` DuplicateReference |
-| 8 | `create_invoice(5 USDC, ref sha256("DEMO-20261221-214011-2"))` → id 2 | business | [`a5285fdae1b0…`](https://stellar.expert/explorer/testnet/tx/a5285fdae1b02dd5035c71e7c13b2edd6e9c334590f6b9b5325b6ac1c6b95ea8) |
-| – | Acknowledge invoice 2 quoting invoice 1's reference | – | rejected: `Error(Contract, #18)` ReferenceMismatch |
-| 9 | `acknowledge(2, ref)` | client | [`d90c38f9d8db…`](https://stellar.expert/explorer/testnet/tx/d90c38f9d8dbe8ecf3c424c054605930126b6927675d29c7c6e416f44a172e67) |
-| 10 | `request_advance(2, financier, 4, 0.1)` | business | [`4f72fcf14f3d…`](https://stellar.expert/explorer/testnet/tx/4f72fcf14f3dbed6b5afa0878b980dc283e129a190de4e9aab5e5b5496258a32) |
-| – | Advance with the earlier request's number (#1) | – | rejected: `Error(Contract, #10)` RequestMismatch |
-| 11 | `advance(2, 4, 0.1, request #2)` | financier | [`02f05c69e938…`](https://stellar.expert/explorer/testnet/tx/02f05c69e938fbb37d1c752eea530f61fcbf09e08e6f43ebbc9b0974e7a6c5e1) |
-| – | Withdraw while invoice 2 is financed | – | rejected: `Error(Contract, #5)` FinancingOpen |
-| 12 | `repay(4.1)`: business → lockbox → financier, invoice 2 Settled | business | [`f38943da5bb6…`](https://stellar.expert/explorer/testnet/tx/f38943da5bb648e7a108f68020c1c59435f89c0770b1d4e157614d8a57726c8e) |
-| – | Create an invoice the business owes itself | – | rejected: `Error(Contract, #14)` InvalidDebtor |
-| – | Claim held USDC into the lockbox itself | – | rejected: `Error(Contract, #19)` InvalidRecipient |
-
-### Through the web app (`pnpm test:web`)
-
-| Step | Signed by | Transaction |
-|---|---|---|
-| Invoice 3 (6 USDC, invoice number `E2E-…-3`) | business | [`8057807a680b…`](https://stellar.expert/explorer/testnet/tx/8057807a680bc8b1e8d7c5469c665912eedbdb6e24dc7e5c214ca6bc12e60ebe) |
-| The client types the wrong invoice number: Acknowledge stays disabled (ReferenceMismatch) | – | refused before signing |
-| The client acknowledges invoice 3 with the right number and pays 2 | client | [`2cf1c4f39d69…`](https://stellar.expert/explorer/testnet/tx/2cf1c4f39d694c4c802c2c1a9c07d4f34f4242a22c856b9dbda7800a507c5cf2), [`a6b77202a8a5…`](https://stellar.expert/explorer/testnet/tx/a6b77202a8a5d45b6883fab2265679af36e628207ab089652864071567bc2430) |
-| The business withdraws the 2, then requests 4 + 0.2 on invoice 3 | business | [`40dad74cb5c3…`](https://stellar.expert/explorer/testnet/tx/40dad74cb5c39cafefd47e3e3426ed5d7cef4e7c4db1c6aa803da73eccb055c7), [`e95bcee387df…`](https://stellar.expert/explorer/testnet/tx/e95bcee387df38e3a9ba0262a04f614bd69b0b8705775d3f1c6cf96ad1acfe46) |
-| The checklist: 2 already paid, only 4 still expected, less than 4.2; Advance stays disabled | – | refused before signing |
-| The business revokes the request | business | [`1159d5ba5f66…`](https://stellar.expert/explorer/testnet/tx/1159d5ba5f66791af0782f6f6946ad75c41889763f35fc327b09e610a3d6c85c) |
-| Invoice 4: request, all six checks pass, `advance(4, 4, 0.2, seq)` | business, financier | [`888f98e9f239…`](https://stellar.expert/explorer/testnet/tx/888f98e9f239ed080a60a89259f91dcf88e9003e76e36ac71ad2d8e3f2c08dd0), [`81d6bcebcf4f…`](https://stellar.expert/explorer/testnet/tx/81d6bcebcf4f01cf853b9e92783d924e71fd1d21973d72f7ef2ee23acddaf02d) |
-| The client pays 6 USDC from the pay page | client | [`63de84b43c86…`](https://stellar.expert/explorer/testnet/tx/63de84b43c8630fc52afacccabc513bc8b18f022b0a03e42f3fca940caab3fd1) |
-| The keeper sweeps 4.2 to the financier; invoice 4 Settled | keeper | [`9217c2a357e6…`](https://stellar.expert/explorer/testnet/tx/9217c2a357e6049d3511d7f97de0269c11a53f8e93856f9f000121d22a1caa3e) |
-| The business withdraws the remaining 1.8 | business | [`6944f6dce49a…`](https://stellar.expert/explorer/testnet/tx/6944f6dce49adbbc6f832c54e5556b0e1306b2c21f454a1007e269362bdec1fd) |
-| Invoice 5: advance 0.5, then the financier confirms and releases it with 0.55 unpaid | financier | [`15e43a5a1ebb…`](https://stellar.expert/explorer/testnet/tx/15e43a5a1ebbe0075489e69f31d445819a28d50cef8d68e4b7f16ece97fc7f8b) |
+`pnpm verify` checks each of these against the chain again.
 
 ## Security model
 
@@ -423,7 +387,7 @@ contract's error code instead of a hash.
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
   (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
   while `shortfall` is above zero (D-049). The contract cannot prevent either action.
-- **Not audited.** This is hackathon code on testnet.
+- **Not audited.** No outside security review yet: on mainnet, keep amounts small.
 
 ## Design decisions
 
