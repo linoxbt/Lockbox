@@ -26,7 +26,7 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | lint; both must be clean |
 | `pnpm test:js` | TypeScript unit tests (`node --test`) |
 | `pnpm typecheck` | `tsc --noEmit` in every package |
-| `pnpm deploy:testnet` | idempotent deploy; `-- --fresh` for a new factory and lockbox |
+| `pnpm deploy:testnet` | idempotent deploy; `-- --fresh` for a new factory and lockbox, `-- --fund` to create and fund the demo accounts (always on testnet) |
 | `pnpm indexer` | indexer + keeper + API on :8787 (`pnpm indexer:once` for one pass) |
 | `pnpm web` | Next.js dev server on :3000 (`pnpm web:build`, `pnpm web:start`) |
 | `pnpm demo` | the scripted testnet demo |
@@ -35,8 +35,9 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `node scripts/tools/mainnet-ledger.ts`, then `node scripts/tools/proof-data.ts` | rebuild `evidence/mainnet/all-transactions.json` from Horizon after new mainnet transactions, then the proof page's data (`pnpm verify` fails until both are current) |
 | `pnpm verify` | re-checks every README results number against `evidence/` and the chain (`--tests` re-runs the suites); read-only, reads mainnet, so never in CI |
 
-CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `cargo fmt`, the wasm build through a pinned
-`stellar` CLI, clippy, every Rust test, typecheck, `test:js` and a production web build. Keep it green.
+CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan (gitleaks, `.gitleaks.toml`), shellcheck,
+`cargo fmt`, the wasm build through a pinned `stellar` CLI, clippy, every Rust test, typecheck, `test:js`, a
+production web build for both networks and the backend image build. Keep it green.
 
 ## Hosting
 
@@ -55,7 +56,7 @@ host without a disk.
 
 - `contracts/lockbox`: the contract. `src/lib.rs` (entry points), `types.rs`, `storage.rs`, `error.rs` (codes are stable:
   never renumber), `events.rs`, tests in `src/test/` (`harness.rs`, `invoices.rs`, `financing.rs`, `hardening.rs`, `issuer.rs`, `references.rs`,
-  `fuzz.rs`).
+  `fuzz.rs`, `accounts.rs`).
 - `contracts/factory`: deploys one lockbox per business; tests in `src/test.rs`.
 - `packages/core`: shared TypeScript used by the indexer, scripts and web (W addresses, event decoding, RPC
   helpers, error names, the pre-advance checklist).

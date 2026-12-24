@@ -263,6 +263,7 @@ html.motion [data-lines], html.motion [data-rise] { visibility: hidden; }
 .addr:hover { color: var(--text); border-color: var(--line-2); }
 .addr.block { display: block; width: 100%; padding: 12px 14px; line-height: 1.6; word-break: break-all; font-size: 13px; border-radius: 12px; }
 .copied { color: var(--good); font-family: var(--sans); }
+.copied.copy-failed { color: var(--warn); }
 .idchip { display: inline-grid; place-items: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 500 15px/1 var(--sans); border-radius: 999px; padding: 13px 22px; border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; position: relative; overflow: hidden; isolation: isolate; transition: color 0.5s var(--ease), border-color 0.5s var(--ease), opacity 0.3s, transform 0.5s var(--ease); }
@@ -724,5 +725,14 @@ details.proof-attempt > summary::-webkit-details-marker { display: none; }
 .netswitch.compact button { font-size: 12px; padding: 4px 9px; }
 .menu-foot .netswitch { margin-left: auto; }
 /* While the page waits to switch networks it stays hidden; if scripts never run it shows after 4 s anyway. */
-html[data-net-pending] body { visibility: hidden; animation: net-reveal 0s 4s forwards; }
+/* While the other network is being applied the prerendered page (built for the default network) stays hidden, so a
+   slow connection never shows one network's figures under the other's name (audit B9). A note says what is
+   happening; if the script never runs, the page appears after 15 s rather than never. */
+html[data-net-pending] body { visibility: hidden; animation: net-reveal 0s 15s forwards; }
+html[data-net-pending]::before {
+  content: "Switching network\2026"; position: fixed; inset: 0; display: grid; place-items: center;
+  color: var(--muted, #8a8f98); font: 500 14px/1.4 var(--sans, system-ui); z-index: 1;
+  animation: net-note-hide 0s 15s forwards;
+}
 @keyframes net-reveal { to { visibility: visible; } }
+@keyframes net-note-hide { to { visibility: hidden; } }

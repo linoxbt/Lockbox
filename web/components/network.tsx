@@ -15,8 +15,9 @@ export function NetworkGate({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState<Network>(CONFIG.network);
   useIsoLayoutEffect(() => {
     const want = wantedNetwork();
-    // A link that names its network sets the visitor's choice too, so the rest of the visit stays on it.
-    if (new URLSearchParams(window.location.search).get("network") === want) {
+    // A link that names its network sets the visitor's choice too, so the rest of the visit stays on it. A pay link
+    // doesn't: paying one invoice shouldn't change the network the visitor's own desk opens on (audit B5).
+    if (new URLSearchParams(window.location.search).get("network") === want && !window.location.pathname.startsWith("/pay/")) {
       try { window.localStorage.setItem(NETWORK_KEY, want); } catch { /* storage blocked */ }
     }
     if (applyNetwork(want)) setNetwork(want);

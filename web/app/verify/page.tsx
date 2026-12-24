@@ -2,13 +2,14 @@
 // Check a lockbox, a pay link or an invoice address before paying into it or
 // lending against it. Every check is a read of the chain, nothing is signed.
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { fromW, isW, toW } from "@lockbox/core";
+import { useEffect, useRef, useState } from "react";
+import { ContractError, fromW, isW, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG, explorerContract, withNetwork, isNetwork } from "@/lib/config.ts";
 import { day } from "@/lib/describe.ts";
+import { withTimeout } from "@/lib/hooks.ts";
 
 const FORGED = "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z";
 
@@ -48,7 +49,15 @@ async function parse(raw: string): Promise<Target> {
 
 async function verify(t: Target): Promise<Result> {
   const checks: Check[] = [];
-  const attempt = async <T,>(fn: () => Promise<T>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
+  // A failed simulation is the chain's answer (no such contract, no such invoice): the check fails. A request
+  // that got no answer is not: the whole check stops with an error rather than call a genuine lockbox forged
+  // (audit B4).
+  const attempt = async <T,>(fn: () => Promise<T>): Promise<T | null> => {
+    try { return await fn(); } catch (e) {
+      if (e instanceof ContractError) return null;
+      throw new Error(`Couldn't reach Stellar ${CONFIG.network} to check this (${e instanceof Error ? e.message : String(e)}). Nothing was checked; try again.`);
+    }
+  };
 
   const genuine = await attempt(() => read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(t.lockbox)]));
   checks.push({ key: "factory", label: "Created by the Lockbox factory", ok: genuine === true,
@@ -95,18 +104,22 @@ export default function VerifyPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  // Only the latest check's answer is shown: an earlier, slower one finishing later is dropped (audit B9).
+  const latest = useRef(0);
 
   const run = async (value: string) => {
+    const n = ++latest.current;
     setInput(value);
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      setResult(await verify(await parse(value)));
+      const r = await withTimeout(verify(await parse(value)), 30_000, `Stellar ${CONFIG.network}`);
+      if (n === latest.current) setResult(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (n === latest.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (n === latest.current) setBusy(false);
     }
   };
 

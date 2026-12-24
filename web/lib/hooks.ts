@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CONFIG } from "./config.ts";
 
 /**
  * Loads `fn` now and every `everyMs`; `reload()` refreshes on demand.
@@ -10,7 +11,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * - Data resets when `deps` change, so the previous subject is never shown as this one.
  * - Polling pauses while the tab is hidden and resumes with a load when it is shown.
  * - After an error the interval doubles, up to a minute, until a load succeeds.
+ * - A component rendered for one network that mounts after the switch to the other doesn't load at all: the
+ *   network gate is about to mount it again for the new network, and its reads would only be thrown away (audit P4).
+ * - A load that takes longer than `POLL_TIMEOUT_MS` counts as failed, so a hung request can't leave the page
+ *   loading forever or block the next poll (audit B6).
  */
+export const POLL_TIMEOUT_MS = 20_000;
+
+/** `p`, or a rejection after `ms` (the request itself may still finish; its answer is then ignored). */
+export function withTimeout<T>(p: Promise<T>, ms = POLL_TIMEOUT_MS, what = "the network"): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error(`${what} didn't answer within ${Math.round(ms / 1000)} s; retrying`)), ms); }),
+  ]).finally(() => clearTimeout(t));
+}
+
 export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +37,7 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[]
   const seq = useRef(0); // bumps per load
   const inFlight = useRef(false);
   const failures = useRef(0);
+  const renderedFor = CONFIG.network;
 
   const load = useCallback(async (force: boolean) => {
     if (inFlight.current && !force) return;
@@ -28,7 +45,7 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[]
     const g = gen.current;
     const n = ++seq.current;
     try {
-      const v = await fnRef.current();
+      const v = await withTimeout(fnRef.current());
       if (g !== gen.current || n !== seq.current) return;
       setData(v);
       setError(null);
@@ -48,6 +65,7 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[]
 
   const depKey = JSON.stringify(deps, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
   useEffect(() => {
+    if (renderedFor !== CONFIG.network) return;
     gen.current++;
     inFlight.current = false;
     failures.current = 0;
@@ -72,7 +90,7 @@ export function usePoll<T>(fn: () => Promise<T>, everyMs = 5000, deps: unknown[]
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [load, everyMs, depKey]);
+  }, [load, everyMs, depKey, renderedFor]);
 
   return { data, error, loading, reload };
 }

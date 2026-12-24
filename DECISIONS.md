@@ -1336,3 +1336,62 @@ The owner asked for a full live end-to-end run on both networks; the record is `
   3.10). The stranger run, which needs one wallet with 1.2 XLM and sends nothing, ran and passed; the wallet was closed
   back into the business right after.
 
+
+## D-059 Audit fixes stay off-chain: no contract redeploy (Dec 24)
+
+The Dec 24 audit listed contract findings (S1, G3, G7, G8 and smaller limits). A new contract means a new mainnet
+deployment: about 15 XLM in fees (D-051 costs) against the business wallet's 3.10 XLM, new ids in every record, and
+the end of the claim that testnet and mainnet run the same code (hash `4b74ce3a…`, unchanged by this round). So each
+finding is handled off-chain or recorded as a limit, and the contracts are unchanged.
+- **G3, storage archival: fixed off-chain.** The keeper reads every entry's TTL every six hours (free) and calls the
+  contracts' own `extend` only when an entry has under 29 days left (`indexer/src/upkeep.ts`). `/health` reports it
+  under `upkeep`. Verified read-only on both networks; it has not needed to extend anything yet.
+- **G7, tests with real accounts: added.** `src/test/accounts.rs` runs the money paths with G accounts holding USDC
+  on trustlines (6 tests), including a claim or withdrawal to an account without a trustline.
+- **G8, narrow property test: added.** `sequential_financings` runs up to four financings in a row by two financiers
+  while time passes and the issuer freezes and unfreezes them (passes 2,000 cases).
+- **Accepted limits**, now in the README's security model:
+  - **S1, duplicate invoices.** References are unique within one lockbox only. The factory keeps no list of
+    lockboxes and RPC keeps its deploy events for about 7 days, so the checklist can't search them all reliably.
+    A registry in the factory would fix it and needs a redeploy. The debtor's acknowledgment of each invoice is the
+    defence meanwhile.
+  - **Claims after a clawback are first come.** `claim` pays `min(held, balance)`, so with two financiers held for and
+    a clawback, the first claimant can take the other's share. Pro-rata payout needs a contract change.
+  - **No release while the issuer has frozen the lockbox:** `release` sweeps first and the sweep fails. The financier
+    waits for the unfreeze.
+  - **Held entries have no extend call.** They exist only while a frozen financier's payout waits. Any account can
+    renew one with `ExtendFootprintTTL`, or restore it with `RestoreFootprint` before claiming; held money is never
+    lost.
+  - **A factory deploy with 0 bps is accepted.** That lockbox can never take an advance (every request exceeds 0% of
+    the invoice), so it is harmless.
+  - **Self-dealing.** Nothing on-chain stops a business from acting as its own financier with a second account; that
+    harms no one but itself.
+
+## D-060 The rest of the Dec 24 audit (Dec 24)
+
+What changed outside the contracts, and what was left as a known limit.
+- **Backend.** A failing keeper is reported (`keeperFailingSince` on `/health`), and a mainnet keeper refuses to start
+  without `CONFIRM_MAINNET=yes` (S7). Pre-creation payments are returned with their invoice and the checklist counts
+  them as paid (S2, fails closed). `/flags` is paged and the invoice scan grouped (S3). Rate-limit keys group IPv6 by
+  /64 (S9). Unknown lockbox events are stored as "unrecognized" rather than dropped. Every URL in a log line, a crash
+  report or `/health` is cut to its origin, so an API key in an RPC or backup URL never reaches a log (S10). A test
+  with a key-like RPC path showed the first version still printed it on a crash; the handler now runs before the
+  first network call.
+- **Web.** Desks read contract state in one `getLedgerEntries` call instead of hundreds of simulations (P1: 6 RPC
+  requests in 15 s, from 205 in 35 s), with simulation as fallback. Every request has a timeout. A pay link opens on
+  its own network whatever the visitor's saved choice, and a link for the other network says so (B5). The wallet's
+  network is checked at connect. The CSP lists only the hosts the app uses (S5).
+- **Ops.** `deploy.sh` checks for an existing deployment before touching any account and creates demo accounts on
+  mainnet only with `--fund`; a new deployment keeps the old record under `deployments-archive/`. `pnpm verify` also
+  checks the contract and function of each recorded call. CI adds gitleaks, shellcheck, the backend image build and a
+  two-network web build, with timeouts. The browser test refuses mainnet (S6). The wallet extension for live runs is
+  pinned by checksum (S8). `/status` shows the commit the app and the backend run, and proof links point at it.
+- **Known limits, unchanged:**
+  - **P2.** The Stellar SDK is in every page's bundle, because the shell reads chain state on every page.
+  - **G5.** A pay page for another factory lockbox can't be vouched for by this backend, which indexes one lockbox,
+    so its indexer check fails closed.
+  - **CSP `script-src 'unsafe-inline'`.** Next.js writes inline scripts that differ per page and build, and a
+    static export has no per-request nonce. Unverified whether a hash list could be generated at build time.
+- **Owner actions, outside the code:** report the Blockaid verdict, rotate the mainnet keeper key to one entered by
+  hand, protect `main` and turn on Railway's "wait for CI" (S4), back up the Railway volumes, delete the stray
+  pre-rewrite branch.

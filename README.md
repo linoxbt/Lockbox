@@ -29,7 +29,8 @@ trust Maya to pay anyone back, so a lender can say yes.
 | Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
 | Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |
 
-Check every row yourself. `pnpm verify` re-reads each one from the chain and the hosted backends;
+Check every row yourself. `pnpm verify` re-reads each one from the chain and the hosted backends: every recorded
+transaction's success, ledger and fee on Horizon, and for each contract call the contract and function it invoked;
 `pnpm verify --tests` also re-runs both test suites. See [evidence/](evidence/README.md).
 
 ## Try it in 4 clicks
@@ -315,16 +316,23 @@ accounts, import its key into a test wallet with `stellar --config-dir .local/st
 | Suite | Command | Coverage |
 |---|---|---|
 | Contracts | `pnpm test:contracts` | The lockbox (unit and property tests), the factory and the spike. |
-| TypeScript | `pnpm test:js` | `packages/core` (event decoding, invoice references, the checklist, RPC paging) and the indexer (store, payment status, gaps, keeper, API, rate limiting). |
+| TypeScript | `pnpm test:js` | `packages/core` (event decoding, invoice references, the checklist, RPC paging) and the indexer (store, payment status, gaps, keeper, storage upkeep, API, rate limiting, log redaction). |
 | Types | `pnpm typecheck` | `tsc --noEmit` in every package. |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | Both must be clean. |
 | Browser | `pnpm test:web` | Headless Chromium against testnet, with `pnpm web` (or a build made with `NEXT_PUBLIC_TEST_WALLET=1`) and `pnpm indexer` running. |
 | Evidence | `pnpm verify` (`--tests` to re-run the suites) | Every number in the [results table](#results), against the chain, the hosted backends and the test suites. |
 
-**Property test.** [`fuzz.rs`](contracts/lockbox/src/test/fuzz.rs) runs random sequences of inflows, sweeps,
-repayments, withdrawal attempts, releases, issuer freezes and claims. It checks that the financier never receives more than principal plus
-fee, receives exactly `min(inflows + repayments, principal + fee)` when nothing is released, that the lockbox never
-pays out more than it received, and that a withdrawal never succeeds while a request or financing is open.
+**Property tests.** [`fuzz.rs`](contracts/lockbox/src/test/fuzz.rs) runs random sequences of inflows, sweeps,
+repayments, withdrawal attempts, releases, issuer freezes and claims. It checks that the financier never receives more
+than principal plus fee, receives exactly `min(inflows + repayments, principal + fee)` when nothing is released, that
+the lockbox never pays out more than it received, and that a withdrawal never succeeds while a request or financing
+is open. A second test runs several financings in a row by two financiers while time passes and the issuer freezes
+and unfreezes them, and checks that each is paid at most what it is owed and that every held balance is claimed
+exactly once.
+
+**Real accounts.** [`accounts.rs`](contracts/lockbox/src/test/accounts.rs) runs the money paths with Stellar
+accounts (G addresses) holding USDC on trustlines, as on the network: a frozen trustline, a claim or withdrawal to
+an account without a trustline, and an advance from a frozen financier.
 
 **Browser test.** The end-to-end run signs real testnet transactions with injected keys. It confirms that an
 acknowledgment quoting the wrong invoice number is refused, that the checklist refuses a partly paid invoice, that a clean advance is repaid by the client's payment through the keeper's
@@ -392,6 +400,16 @@ The runs behind the [results table](#results), with every step, signer and trans
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
   (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
   while `shortfall` is above zero (D-049). The contract cannot prevent either action.
+- **Duplicate invoices across lockboxes.** A reference is unique within one lockbox. The same document financed
+  twice, by hashing it differently or from a second business account's lockbox, is stopped only by the debtor
+  having to acknowledge each one; the factory keeps no list of lockboxes to search (D-059).
+- **Held funds after a clawback are first come, first served.** If the issuer claws USDC back while two financiers
+  have money held, the first to `claim` can take more than its share of what remains (D-059).
+- **A frozen lockbox can't be released.** `release` sweeps first, and a sweep fails while the issuer has frozen the
+  lockbox, so the financier waits for the unfreeze (D-059).
+- **Storage upkeep.** Soroban archives idle entries after about 120 days. The hosted keeper renews the lockbox's,
+  its invoices' and the factory's entries before that, from a free TTL read every six hours; a held balance's entry
+  has no renew call and is restored with `RestoreFootprint` if it was archived (D-059).
 - **Not audited.** No outside security review yet: on mainnet, keep amounts small.
 
 ## Design decisions

@@ -49,3 +49,13 @@ test("repay()'s own inflow is a repayment, not an unattributed client payment", 
   assert.deepEqual(r.repayments.map((f) => f.amount), [4n]);
   assert.deepEqual(r.unattributed.map((f) => f.amount), [1n]);
 });
+
+test("payments from before an invoice existed are listed on that invoice, not counted as paid (audit S2)", () => {
+  const early = pay(1n, 4n);
+  const later = { ...pay(1n, 3n), ledger: early.ledger + 10 };
+  const r = reconcile([{ ...inv(1n, 10n), createdLedger: early.ledger + 5 }], [early, later]);
+  const i = r.invoices[0]!;
+  assert.equal(i.beforeCreation.length, 1);
+  assert.equal(i.beforeCreation[0]!.amount, 4n);
+  assert.equal(r.beforeCreation.length, 1);
+});

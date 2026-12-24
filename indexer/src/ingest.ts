@@ -135,7 +135,13 @@ export class Ingestor {
 
       if (contract === this.#cfg.lockbox) {
         const le = decodeLockboxEvent(ev.topic, ev.value);
-        if (!le) continue;
+        if (!le) {
+          // A name this indexer doesn't know (a newer contract?): keep it raw rather than skip it for good, since the
+          // cursor moves past it (audit L3). It changes no invoice.
+          const raw = { topics: ev.topic.map((t) => t.toXDR("base64")), value: ev.value.toXDR("base64") };
+          if (this.#store.addEvent({ ...base, name: "unrecognized", invoiceId: null, data: raw }, STATUS_AFTER)) c.events++;
+          continue;
+        }
         const data = le.to ? { ...le.data, [le.name === "withdrawn" ? "to" : "financier"]: le.to } : le.data;
         if (this.#store.addEvent({ ...base, name: le.name, invoiceId: le.id, data }, STATUS_AFTER)) c.events++;
         continue;

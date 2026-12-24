@@ -509,7 +509,9 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     type Pay = { from: string; amount: string; muxedId: string | null; eventId?: string; ledger: number };
     const all = await fetchAll<Row>("/invoices");
     const indexed = new Map<bigint, Row>(all.map((x) => [BigInt(x.id), x]));
-    const toInvoice = (one as { payments?: Pay[] }).payments ?? [];
+    // Payments to this id from before the invoice existed count as paid here (audit S2): the business can hand
+    // out W(lockbox, next id) early, take the money and finance the invoice once RPC has forgotten the payment.
+    const toInvoice = [...((one as { payments?: Pay[] }).payments ?? []), ...((one as { beforeCreation?: Pay[] }).beforeCreation ?? [])];
     const fromDebtor = await fetchAll<Pay>(`/payments?from=${encodeURIComponent(invoice.debtor)}`);
 
     // Every other invoice the debtor paid: its live state from the contract

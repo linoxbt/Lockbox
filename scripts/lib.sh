@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for deploy.sh and demo.sh. Source it; don't run it.
 # Testnet by default. LOCKBOX_NETWORK=mainnet switches to Stellar mainnet,
 # real money (D-051): its keys, .env and deploy record are kept apart from
@@ -219,9 +220,14 @@ latest_ledger() {
 # process (the indexer reads it from .env itself).
 load_env() {
   [ -f "$ENV_FILE" ] || die "$(basename "$ENV_FILE") not found: run scripts/deploy.sh first"
-  set -a; . <(grep -v '^KEEPER_SECRET=' "$ENV_FILE"); set +a
+  # the deployment's .env file, written by deploy.sh
+  set -a
+  # shellcheck disable=SC1090
+  . <(grep -v '^KEEPER_SECRET=' "$ENV_FILE")
+  set +a
   # The indexer and the CLI tools read the same file.
-  export LOCKBOX_ENV_FILE="$(basename "$ENV_FILE")" LOCKBOX_NETWORK
+  LOCKBOX_ENV_FILE="$(basename "$ENV_FILE")"
+  export LOCKBOX_ENV_FILE LOCKBOX_NETWORK
 }
 
 # "12.5" -> 125000000 (7 decimals)

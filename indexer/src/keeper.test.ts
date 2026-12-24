@@ -46,3 +46,17 @@ test("a sweep sent but not confirmed is reported as pending, with its hash", asy
   const { c } = chain(2_000_000n, 10_000_000n, async () => { throw new TxPendingError("abc", "timeout"); });
   assert.deepEqual(await new Keeper(c).run(), { kind: "pending", hash: "abc", paid: 2_000_000n });
 });
+
+test("a keeper pass that failed is never skipped as 'nothing changed' (audit B1)", async () => {
+  const { ActivityGate } = await import("./keeper.ts");
+  const g = new ActivityGate(60_000);
+  assert.equal(g.start(7, 0), true, "first pass runs");
+  g.done(7);
+  assert.equal(g.start(7, 1_000), false, "nothing changed: skipped");
+  assert.equal(g.start(8, 2_000), true, "history changed: runs");
+  // That pass throws, so done() is never called: the next pass must run again, even with no new activity.
+  assert.equal(g.start(8, 3_000), true, "after a failure the next pass runs");
+  g.done(8);
+  assert.equal(g.start(8, 4_000), false);
+  assert.equal(g.start(8, 64_000), true, "the backstop runs it after a minute");
+});

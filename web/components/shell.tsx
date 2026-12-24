@@ -13,9 +13,9 @@ import { Logo } from "./logo.tsx";
 import { SiteMenu } from "./menu.tsx";
 import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
-import { read, usdc, usdcBalance, type Financing, type Request } from "@/lib/chain.ts";
-import { CONFIG, onNetworkChange } from "@/lib/config.ts";
-import { L } from "@/lib/lockbox.ts";
+import { usdc, type Financing, type Request } from "@/lib/chain.ts";
+import { CONFIG } from "@/lib/config.ts";
+import { L, loadCore } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
 import { gsap, reducedMotion, useReveal } from "@/lib/motion.tsx";
@@ -56,30 +56,10 @@ export interface LockState {
   owed: bigint;
 }
 
-let lockCache: { at: number; p: Promise<LockState> } | null = null;
-onNetworkChange(() => { lockCache = null; });
-
-/**
- * The lockbox's state, shared: the header, the overview and the front page
- * all ask for it, so calls within 3 seconds of each other share one read.
- */
-export function loadLockState(): Promise<LockState> {
-  if (lockCache && Date.now() - lockCache.at < 3000) return lockCache.p;
-  const p = readLockState();
-  lockCache = { at: Date.now(), p };
-  p.catch(() => { if (lockCache?.p === p) lockCache = null; });
-  return p;
-}
-
-async function readLockState(): Promise<LockState> {
-  const [balance, nextId, active, request, owed] = await Promise.all([
-    usdcBalance(L),
-    read<bigint>(L, "next_id"),
-    read<Financing | undefined>(L, "get_active"),
-    read<Request | undefined>(L, "get_request"),
-    read<bigint>(L, "owed"),
-  ]);
-  return { balance, invoices: Number(nextId) - 1, active: active ?? null, request: request ?? null, owed: BigInt(owed) };
+/** The header's view of the lockbox: one shared storage read (lib/lockbox.ts loadCore). */
+export async function loadLockState(): Promise<LockState> {
+  const c = await loadCore();
+  return { balance: c.balance, invoices: c.total, active: c.active, request: c.request, owed: c.owed };
 }
 
 /** What the lockbox does with the next payment, in one line. */

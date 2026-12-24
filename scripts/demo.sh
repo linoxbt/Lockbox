@@ -102,7 +102,7 @@ ref() { printf '%s' "$1" | sha256sum | cut -c1-64; }
 
 # ---------------------------------------------------------------- indexer + keeper
 STARTED_INDEXER=0
-if curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\""; then
+if grep -q "\"$L\"" <<<"$(curl -fsS "$INDEXER_URL/health" 2>/dev/null)"; then
   info "using the indexer already serving $INDEXER_URL"
 elif curl -fsS "$INDEXER_URL/health" >/dev/null 2>&1; then
   die "$INDEXER_URL is serving an indexer for another lockbox. Stop it, or run with INDEXER_URL=http://localhost:8788"
@@ -114,8 +114,8 @@ else
   node --disable-warning=ExperimentalWarning indexer/src/main.ts --port "$PORT" --interval 3000 > "demo-out/indexer${NET_SUFFIX}.log" 2>&1 &
   INDEXER_PID=$!; STARTED_INDEXER=1
   trap '[ "$STARTED_INDEXER" = 1 ] && kill $INDEXER_PID 2>/dev/null || true' EXIT
-  for _ in $(seq 30); do curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" && break; sleep 1; done
-  curl -fsS "$INDEXER_URL/health" 2>/dev/null | grep -q "\"$L\"" || die "indexer did not start (demo-out/indexer${NET_SUFFIX}.log)"
+  for _ in $(seq 30); do grep -q "\"$L\"" <<<"$(curl -fsS "$INDEXER_URL/health" 2>/dev/null)" && break; sleep 1; done
+  grep -q "\"$L\"" <<<"$(curl -fsS "$INDEXER_URL/health" 2>/dev/null)" || die "indexer did not start (demo-out/indexer${NET_SUFFIX}.log)"
   info "indexer on $INDEXER_URL (log: demo-out/indexer${NET_SUFFIX}.log)"
 fi
 # Waits for the first `swept` event on invoice $1 and prints its tx hash and

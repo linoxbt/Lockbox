@@ -135,9 +135,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       } else {
         ({ address: a } = await k.authModal());
       }
+      // A wallet set to the other network would sign transactions this network rejects: say so now, not after
+      // the first signature (audit B9). Wallets that can't report their network are let through.
+      const net = await k.getNetwork().catch(() => null);
+      if (net?.networkPassphrase && net.networkPassphrase !== CONFIG.passphrase) {
+        setError(`Your wallet is set to a different Stellar network. Switch it to ${CONFIG.mainnet ? "Mainnet (Public)" : "Testnet"}, then connect again.`);
+        return;
+      }
       setAddress(a);
     } catch (e) {
-      setError(walletError(e).message);
+      const msg = walletError(e).message;
+      // Closing the wallet window is a choice, not a failure.
+      setError(/closed the modal|user (closed|rejected|cancel)/i.test(msg) ? "No wallet connected: the wallet window was closed." : msg);
     } finally {
       setConnecting(false);
     }

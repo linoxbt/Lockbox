@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Lockbox web app: business, payer and financier screens. Testnet only.",
+  "description": "Lockbox web app: business, client and financier screens on Stellar testnet and mainnet.",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",

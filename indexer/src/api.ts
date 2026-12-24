@@ -18,7 +18,7 @@
 // each client address gets RATE requests per WINDOW_MS (429 beyond).
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { gzipSync } from "node:zlib";
+import { gzip } from "node:zlib";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { Store } from "./db.ts";
 import { reconcile, repayTxs, type Reconciliation } from "./status.ts";
@@ -29,6 +29,11 @@ const RATE = 300;
 const WINDOW_MS = 60_000;
 /** Distinct clients tracked per window; beyond this, new ones share one bucket. */
 const MAX_CLIENTS = 20_000;
+/** Clients beyond MAX_CLIENTS share one bucket with this many requests per window (audit S9). */
+const OVERFLOW_RATE = RATE * 20;
+/** Default items per list in /flags (audit S3). */
+const FLAGS_LIMIT = 500;
+
 const U64_MAX = (1n << 64n) - 1n;
 
 export interface ApiInfo {
@@ -66,15 +71,39 @@ function clientOf(req: IncomingMessage, header?: string): string {
   if (header) {
     const raw = req.headers[header.toLowerCase()];
     const last = (Array.isArray(raw) ? raw.at(-1) : raw)?.split(",").at(-1)?.trim();
-    if (last) return last;
+    if (last) return clientKey(last);
   }
-  return req.socket.remoteAddress || "?";
+  return clientKey(req.socket.remoteAddress || "?");
+}
+
+/**
+ * The rate-limit key for an address: IPv4 as is, IPv6 by its /64 (one subscriber's allocation), so a client
+ * can't get a fresh bucket per address from its own /64 (audit S9).
+ */
+export function clientKey(addr: string): string {
+  const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(addr);
+  if (v4) return v4[1]!;
+  if (!addr.includes(":")) return addr;
+  const [head, tail] = addr.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail !== undefined ? (tail ? tail.split(":") : []) : [];
+  const groups = tail !== undefined ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return `${groups.slice(0, 4).map((g) => (g || "0").toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** A muxed (M…) account's base G address: SAC events name the base account, never the M form (audit L7). */
+export function baseAccount(a: string): string {
+  if (!StrKey.isValidMed25519PublicKey(a)) return a;
+  return StrKey.encodeEd25519PublicKey(Buffer.from(StrKey.decodeMed25519PublicKey(a).subarray(0, 32)));
 }
 
 const isAddress = (a: string) =>
   StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a) || StrKey.isValidMed25519PublicKey(a);
 
 export function startApi(store: Store, port: number, info: ApiInfo): Server {
+  // Recomputed only when the store changed. A poll writes its whole batch in one synchronous transaction, so this
+  // runs at most once per poll however many events arrive, and is never stale (a checklist must see every
+  // indexed payment, so the view is not throttled).
   let cache: { version: number; r: Reconciliation } | null = null;
   const reconciled = () => {
     if (!cache || cache.version !== store.version) {
@@ -99,14 +128,19 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
         vary: "Accept-Encoding",
       };
       if (total !== undefined) headers["x-total-count"] = String(total);
-      let out: Buffer = Buffer.from(json(body));
+      const out: Buffer = Buffer.from(json(body));
+      const finish = (b: Buffer) => {
+        headers["content-length"] = String(b.length);
+        res.writeHead(status, headers);
+        res.end(head ? undefined : b);
+      };
+      // Compressed off the event loop, so a large response can't stall the poller (audit S3).
       if (out.length > 1024 && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""))) {
-        out = gzipSync(out);
         headers["content-encoding"] = "gzip";
-      }
-      headers["content-length"] = String(out.length);
-      res.writeHead(status, headers);
-      res.end(head ? undefined : out);
+        gzip(out, (err, z) => {
+          if (err) { delete headers["content-encoding"]; finish(out); } else finish(z);
+        });
+      } else finish(out);
     };
     if (req.method === "OPTIONS") {
       res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD" });
@@ -117,7 +151,7 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
     if (!hits.has(who) && hits.size >= MAX_CLIENTS) who = "(overflow)";
     const n = (hits.get(who) ?? 0) + 1;
     hits.set(who, n);
-    if (n > RATE) {
+    if (n > (who === "(overflow)" ? OVERFLOW_RATE : RATE)) {
       res.setHeader("retry-after", String(Math.ceil(WINDOW_MS / 1000)));
       return send(429, { error: "too many requests" });
     }
@@ -144,14 +178,21 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
       }
       if (path.startsWith("/invoices/")) throw new BadRequest("invoice id must be a number");
       if (path === "/flags") {
+        // Newest `limit` of each list (default 500), with full counts (audit S3).
         const { unknownId, beforeCreation, unattributed, totalIn } = reconciled();
-        return send(200, { unknownId, beforeCreation, unattributed, totalIn });
+        const p = url.searchParams.has("limit") ? page(url) : { limit: FLAGS_LIMIT, offset: page(url).offset, newestFirst: true };
+        const cut = <T>(rows: T[]) => [...rows].reverse().slice(p.offset, p.offset + p.limit);
+        return send(200, {
+          unknownId: cut(unknownId), beforeCreation: cut(beforeCreation), unattributed: cut(unattributed), totalIn,
+          counts: { unknownId: unknownId.length, beforeCreation: beforeCreation.length, unattributed: unattributed.length },
+        });
       }
       if (path === "/payments") {
         const from = url.searchParams.get("from");
         if (!from) throw new BadRequest("from= is required");
         if (!isAddress(from)) throw new BadRequest("from= must be a Stellar address");
-        return send(200, store.transfers("in", { from, ...page(url) }), store.countTransfers("in", from));
+        const base = baseAccount(from);
+        return send(200, store.transfers("in", { from: base, ...page(url) }), store.countTransfers("in", base));
       }
       if (path === "/outflows") return send(200, store.transfers("out", page(url)), store.countTransfers("out"));
       if (path === "/events") return send(200, store.events(undefined, page(url)), store.countEvents());
@@ -165,7 +206,11 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
     }
   });
   server.on("close", () => clearInterval(sweep));
-  server.on("error", (e) => (info.log ?? console.error)("api server error:", e));
+  server.on("error", (e) => {
+    (info.log ?? console.error)("api server error:", e);
+    // Couldn't listen (port taken, no permission): a process without its API must not look healthy (audit L5).
+    if (!server.listening) process.exit(1);
+  });
   server.listen(port);
   return server;
 }

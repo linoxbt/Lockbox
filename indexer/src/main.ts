@@ -11,13 +11,24 @@ import { existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
-import { ContractError, cursorLedger, fromStroops, resolveNetwork, view } from "@lockbox/core";
+import { ContractError, cursorLedger, fromStroops, invoke, resolveNetwork, view } from "@lockbox/core";
 import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
-import { Keeper, rpcKeeperChain } from "./keeper.ts";
+import { ActivityGate, Keeper, rpcKeeperChain } from "./keeper.ts";
 import { startApi } from "./api.ts";
 import { Backups, restore, type BackupTarget } from "./backup.ts";
 import { reconcile, repayTxs } from "./status.ts";
+import { liveUntilFromRpc, runUpkeep, type UpkeepResult } from "./upkeep.ts";
+import { redactArg, redactUrls } from "./redact.ts";
+
+// A crash is reported with every URL cut to its origin (redact.ts), so a key in the RPC's or the backup host's
+// URL never reaches the log. Registered before the first network call.
+for (const ev of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(ev, (e) => {
+    console.error(`fatal (${ev}):`, redactArg(e));
+    process.exit(1);
+  });
+}
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const { values: opt } = parseArgs({
@@ -56,11 +67,13 @@ const cfg = {
   usdcSac: contractId("USDC_SAC"),
   lockbox: contractId("LOCKBOX_ID"),
   deployLedger: int("DEPLOY_LEDGER", need("DEPLOY_LEDGER"), 1, 2 ** 32 - 1),
+  // Optional: with it, the keeper also renews the factory's record of this lockbox (upkeep.ts).
+  factory: process.env.FACTORY_ID ? contractId("FACTORY_ID") : null,
 };
 // Testnet unless LOCKBOX_NETWORK=mainnet opts in (D-051).
 const net = resolveNetwork(cfg.passphrase, process.env.LOCKBOX_NETWORK);
-if (!/^https:\/\//.test(cfg.rpcUrl)) throw new Error(`RPC_URL must be https: ${cfg.rpcUrl}`);
-if (net.name === "testnet" && /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Error(`RPC_URL looks like a mainnet endpoint: ${cfg.rpcUrl}`);
+if (!/^https:\/\//.test(cfg.rpcUrl)) throw new Error(redactUrls(`RPC_URL must be https: ${cfg.rpcUrl}`));
+if (net.name === "testnet" && /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Error(redactUrls(`RPC_URL looks like a mainnet endpoint: ${cfg.rpcUrl}`));
 // The lockbox only ever holds Circle's USDC on its network: a SAC from the other network is a config error.
 if (cfg.usdcSac !== net.usdc.sac) throw new Error(`USDC_SAC ${cfg.usdcSac} is not ${net.label}'s USDC (${net.usdc.sac})`);
 const port = int("--port", opt.port!, 1, 65535);
@@ -70,10 +83,11 @@ const interval = int("--interval", opt.interval!, 500, 600_000);
 const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
 // The URL check above is a name check; ask the server which network it serves.
 const network = await server.getNetwork();
-if (network.passphrase !== net.passphrase) throw new Error(`RPC ${cfg.rpcUrl} serves "${network.passphrase}", not ${net.label}: refusing to run`);
+if (network.passphrase !== net.passphrase) throw new Error(`RPC ${redactUrls(cfg.rpcUrl)} serves "${network.passphrase}", not ${net.label}: refusing to run`);
 const dbPath = opt.db ?? process.env.INDEXER_DB ??
   resolve(process.env.INDEXER_DATA_DIR ?? resolve(ROOT, ".local"), `indexer-${cfg.lockbox}.sqlite`);
-const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
+// Every log line goes through redactArg: no URL in a log keeps its path or query, where API keys live.
+const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a.map(redactArg));
 
 // Optional off-box copy of the history (backup.ts), for hosts without a disk.
 const backupTarget: BackupTarget | null = process.env.INDEXER_BACKUP_URL
@@ -124,6 +138,10 @@ if (opt["clear-gap"]) {
 const backups = backupTarget && backupsAllowed ? new Backups(backupTarget, store, dbPath) : null;
 
 const ingestor = new Ingestor(server, store, cfg);
+// A mainnet keeper spends real XLM on fees: it needs the same explicit opt-in as the mainnet scripts (audit S7).
+if (net.name === "mainnet" && !opt["no-keeper"] && !opt["clear-gap"] && process.env.CONFIRM_MAINNET !== "yes") {
+  throw new Error("mainnet keeper: set CONFIRM_MAINNET=yes to let it pay fees, or pass --no-keeper");
+}
 const keeper = opt["no-keeper"]
   ? null
   : new Keeper(rpcKeeperChain(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox), {
@@ -144,14 +162,9 @@ const KEEPER_LOW_XLM = net.name === "mainnet" ? 15_000_000n : 50_000_000n;
  * (remember that, and look again only when something new mentions them).
  */
 async function resolveMissingInvoices(): Promise<void> {
-  // Bounded per tick, so dust payments to many made-up ids can't stall the loop.
-  let lookups = 0;
-  for (const id of store.idsWithoutInvoice()) {
-    const marker = `checked:${id}`;
-    const seen = store.getMeta(marker);
-    const mentions = String(store.transfers("in", { muxedId: id }).length + store.events(id).length);
-    if (seen === mentions) continue;
-    if (++lookups > 20) return;
+  // At most 20 lookups per tick, so dust payments to many made-up ids can't stall the loop; one grouped query finds
+  // them (audit S3). An id whose lookup fails is skipped this tick, not the ones after it (audit L4).
+  for (const { id, mentions } of store.unresolvedIds(20)) {
     try {
       const inv = await view<Record<string, unknown>>(server, cfg.passphrase, cfg.lockbox, "get_invoice", [
         nativeToScVal(id, { type: "u64" }),
@@ -162,12 +175,11 @@ async function resolveMissingInvoices(): Promise<void> {
       }, "rpc");
       log(`invoice ${id}: created before indexed history, loaded from the contract`);
     } catch (e) {
-      if (!(e instanceof ContractError && e.code === 1)) {
-        // RPC trouble: try again next tick, without failing this one.
-        log(`invoice ${id}: lookup failed, will retry: ${e instanceof Error ? e.message : String(e)}`);
-        return;
+      if (e instanceof ContractError && e.code === 1) {
+        store.setMeta(`checked:${id}`, String(mentions)); // 1 = NotFound: really unknown, until it is mentioned again
+      } else {
+        log(`invoice ${id}: lookup failed, will retry: ${publicError(e instanceof Error ? e.message : String(e))}`);
       }
-      store.setMeta(marker, mentions); // 1 = NotFound: really unknown
     }
   }
 }
@@ -178,38 +190,80 @@ const state = {
   lastSuccessMs: 0,
   lastError: null as string | null,
   keeperXlm: null as string | null,
-  keeperCheckedMs: 0,
-  keeperLastActivity: -1,
   keeperLastRunAt: null as string | null,
   keeperLastError: null as string | null,
+  keeperFailingSince: null as string | null,
+  upkeepCheckedMs: 0,
+  upkeep: null as (Omit<UpkeepResult, "extended"> & { at: string; extended: number; lastError: string | null }) | null,
   lastBackup: null as string | null,
 };
 
-async function runKeeper(): Promise<void> {
-  if (!keeper) return;
+/**
+ * One keeper pass. Returns false when it was skipped (nothing changed in the last minute), so the caller doesn't
+ * report a skipped pass as a healthy run. A pass that throws leaves the activity marker unset, so the next pass runs
+ * again instead of being skipped as "nothing changed" (audit B1). The XLM balance is read either way, so a keeper
+ * that fails because it ran out of fees shows the low balance.
+ */
+const keeperGate = new ActivityGate();
+async function runKeeper(): Promise<boolean> {
+  if (!keeper) return false;
   // Only simulate when something changed, or once a minute as a backstop.
-  const activity = store.version;
-  if (activity === state.keeperLastActivity && Date.now() - state.keeperCheckedMs < 60_000) return;
-  state.keeperLastActivity = activity;
-  state.keeperCheckedMs = Date.now();
-  store.settleKeeperRuns();
-  const out = await keeper.run();
-  if (out.kind === "swept") {
-    store.addKeeperRun(out.hash, out.ledger, out.paid);
-    log(`keeper: sweep() paid ${fromStroops(out.paid)} USDC to the financier, tx ${out.hash}`);
-    await poll(); // pick up the sweep's own events now
-  } else if (out.kind === "pending") {
-    store.addKeeperRun(out.hash, 0, out.paid, "pending");
-    log(`keeper: sweep() sent but not confirmed yet, tx ${out.hash}`);
-  } else if (out.wouldPay > 0n) {
-    log(`keeper: not sweeping ${fromStroops(out.wouldPay)} USDC: ${out.reason}`);
-  }
+  if (!keeperGate.start(store.version)) return false;
   try {
-    const xlm = await keeper.xlmBalance();
-    state.keeperXlm = fromStroops(xlm);
-    if (xlm < KEEPER_LOW_XLM) log(`keeper: low balance, ${fromStroops(xlm)} XLM left for fees`);
-  } catch {
-    // balance is informational only
+    store.settleKeeperRuns();
+    const out = await keeper.run();
+    if (out.kind === "swept" && out.paid === 0n) {
+      // Landed, but another account swept first: the fee bought nothing (audit B8).
+      store.addKeeperRun(out.hash, out.ledger, 0n, "noop");
+      log(`keeper: sweep() landed but paid nothing (someone else swept first), tx ${out.hash}`);
+    } else if (out.kind === "swept") {
+      store.addKeeperRun(out.hash, out.ledger, out.paid);
+      log(`keeper: sweep() paid ${fromStroops(out.paid)} USDC to the financier, tx ${out.hash}`);
+      await poll(); // pick up the sweep's own events now
+    } else if (out.kind === "pending") {
+      store.addKeeperRun(out.hash, 0, out.paid, "pending");
+      log(`keeper: sweep() sent but not confirmed yet, tx ${out.hash}`);
+    } else if (out.wouldPay > 0n) {
+      log(`keeper: not sweeping ${fromStroops(out.wouldPay)} USDC: ${out.reason}`);
+    }
+    keeperGate.done(store.version);
+  } finally {
+    try {
+      const xlm = await keeper.xlmBalance();
+      state.keeperXlm = fromStroops(xlm);
+      if (xlm < KEEPER_LOW_XLM) log(`keeper: low balance, ${fromStroops(xlm)} XLM left for fees`);
+    } catch {
+      // balance is informational only
+    }
+  }
+  return true;
+}
+
+/** Checks storage TTLs every 6 hours and renews what is about to be archived (audit G3). Errors are reported, not thrown. */
+const UPKEEP_EVERY_MS = 6 * 3600_000;
+let businessAddr: string | null = null;
+async function runUpkeepIfDue(): Promise<void> {
+  if (!keeper || Date.now() - state.upkeepCheckedMs < UPKEEP_EVERY_MS) return;
+  state.upkeepCheckedMs = Date.now();
+  try {
+    businessAddr ??= String(await view<string>(server, cfg.passphrase, cfg.lockbox, "business"));
+    const ids = { lockbox: cfg.lockbox, factory: cfg.factory, business: businessAddr };
+    const invoiceIds = store.invoices().filter((i) => i.status === "Open" || i.status === "Financed").map((i) => i.id);
+    const signer = Keypair.fromSecret(need("KEEPER_SECRET"));
+    const r = await runUpkeep({
+      latestLedger: async () => (await server.getLatestLedger()).sequence,
+      liveUntil: (t) => liveUntilFromRpc(server, t, ids),
+      extendInvoice: async (id) => (await invoke(server, cfg.passphrase, signer, cfg.lockbox, "extend", [nativeToScVal(id, { type: "u64" })])).hash,
+      extendFactory: async () => (await invoke(server, cfg.passphrase, signer, cfg.factory!, "extend", [nativeToScVal(businessAddr, { type: "address" })])).hash,
+    }, { lockbox: cfg.lockbox, invoiceIds, factory: cfg.factory !== null });
+    for (const x of r.extended) log(`upkeep: extended ${x.what}, tx ${x.tx}`);
+    if (r.archived.length) log(`upkeep: archived, needs a restore: ${r.archived.join(", ")}`);
+    state.upkeep = { at: new Date().toISOString(), checked: r.checked, minLedgersLeft: r.minLedgersLeft, extended: r.extended.length, archived: r.archived, lastError: null };
+  } catch (e) {
+    const msg = publicError(e instanceof Error ? e.message : String(e));
+    log("upkeep failed, retrying in an hour:", msg);
+    state.upkeepCheckedMs = Date.now() - UPKEEP_EVERY_MS + 3600_000;
+    state.upkeep = { ...(state.upkeep ?? { checked: 0, minLedgersLeft: null, archived: [], extended: 0 }), at: new Date().toISOString(), lastError: msg };
   }
 }
 
@@ -249,7 +303,7 @@ function isReady(): boolean {
 
 /** An error message fit for a public endpoint: no URLs (they may carry tokens), one line, bounded. */
 function publicError(msg: string): string {
-  return msg.replace(/https?:\/\/\S+/g, "<url>").replace(/\s+/g, " ").slice(0, 200);
+  return redactUrls(msg).replace(/\s+/g, " ").slice(0, 200);
 }
 
 function health(): Record<string, unknown> {
@@ -272,10 +326,14 @@ function health(): Record<string, unknown> {
     keeper: keeper ? "on" : "off",
     keeperLastRunAt: state.keeperLastRunAt,
     keeperLastError: state.keeperLastError,
+    keeperFailingSince: state.keeperFailingSince,
+    // The commit this backend runs (Railway sets it), so anyone can match the service to the source.
+    build: process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT ?? null,
     keeperXlm: state.keeperXlm,
     keeperLowBalance: state.keeperXlm !== null && Number(state.keeperXlm) < Number(KEEPER_LOW_XLM) / 1e7,
     lastPoll: state.lastPoll,
     lastError: state.lastError === null ? null : publicError(state.lastError),
+    upkeep: state.upkeep,
     backup: backups ? { lastSaved: state.lastBackup } : null,
   };
 }
@@ -328,15 +386,20 @@ if (opt.once) {
         await new Promise((r) => setTimeout(r, wait));
         if (!state.ready) continue; // sweep only on a current history
         try {
-          await runKeeper();
-          state.keeperLastRunAt = new Date().toISOString();
-          state.keeperLastError = null;
-          wait = interval;
+          if (await runKeeper()) {
+            // Only a pass that really ran clears the error (audit B1).
+            state.keeperLastRunAt = new Date().toISOString();
+            state.keeperLastError = null;
+            state.keeperFailingSince = null;
+            wait = interval;
+          }
         } catch (e) {
           state.keeperLastError = publicError(e instanceof Error ? e.message : String(e));
+          state.keeperFailingSince ??= new Date().toISOString();
           log("keeper failed, retrying:", state.keeperLastError);
           wait = Math.min(wait * 2, 60_000);
         }
+        await runUpkeepIfDue();
       }
     })();
   }
@@ -347,7 +410,7 @@ if (opt.once) {
       backoff = interval;
     } catch (e) {
       state.lastError = e instanceof Error ? e.message : String(e);
-      log("poll failed, retrying:", state.lastError);
+      log("poll failed, retrying:", publicError(state.lastError));
       backoff = Math.min(backoff * 2, 60_000);
     }
     await new Promise((r) => setTimeout(r, backoff));

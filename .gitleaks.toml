@@ -1,0 +1,9 @@
+# gitleaks (CI, audit): the default rules, minus Stellar public addresses. Account (G…), contract (C…) and muxed
+# (M…) addresses are public by design and fill the docs; secret keys (S…) are still caught, here and by the CI's
+# own S… scan.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Stellar public addresses"
+regexes = ['''\b[GCM][A-Z2-7]{55}\b''', '''\bM[A-Z2-7]{68}\b''']

@@ -35,6 +35,23 @@ export interface IndexedEvent {
   data: Record<string, string>;
 }
 
+/** An indexer request that takes longer than this is abandoned (audit B6). */
+const FETCH_TIMEOUT_MS = 15_000;
+
+async function fetchIndexer(path: string): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(CONFIG.indexerUrl + path, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  } catch (e) {
+    if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) {
+      throw new Error(`the indexer didn't answer within ${FETCH_TIMEOUT_MS / 1000} s`);
+    }
+    throw new Error(`the indexer can't be reached (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
+  return res;
+}
+
 const recent = new Map<string, { at: number; p: Promise<unknown> }>();
 
 /** GETs `path`; components asking for the same path within 2 s share one request. */
@@ -42,8 +59,7 @@ function get<T>(path: string): Promise<T> {
   const hit = recent.get(path);
   if (hit && Date.now() - hit.at < 2000) return hit.p as Promise<T>;
   const p = (async () => {
-    const res = await fetch(CONFIG.indexerUrl + path, { cache: "no-store" });
-    if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
+    const res = await fetchIndexer(path);
     return res.json() as Promise<T>;
   })();
   recent.set(path, { at: Date.now(), p });
@@ -53,8 +69,7 @@ function get<T>(path: string): Promise<T> {
 
 /** One page of a list endpoint and the list's total (X-Total-Count). */
 async function getPage<T>(path: string): Promise<{ rows: T[]; total: number }> {
-  const res = await fetch(CONFIG.indexerUrl + path, { cache: "no-store" });
-  if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
+  const res = await fetchIndexer(path);
   const total = Number(res.headers.get("x-total-count"));
   const rows = (await res.json()) as T[];
   return { rows, total: Number.isSafeInteger(total) ? total : rows.length };
@@ -119,6 +134,8 @@ onNetworkChange(() => {
 /** The indexer's /health payload (indexer/src/main.ts). */
 export interface Health {
   lockbox: string;
+  /** The commit the backend runs, when its host reports one. */
+  build?: string | null;
   usdcSac?: string;
   /** Polling works and the last successful poll is recent. */
   ready?: boolean;

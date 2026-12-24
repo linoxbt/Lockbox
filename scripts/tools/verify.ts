@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Address, rpc } from "@stellar/stellar-sdk";
+import { Address, rpc, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { MAINNET, TESTNET, view, type Network } from "@lockbox/core";
 import { proofJson } from "./proof-data.ts";
 
@@ -72,6 +72,24 @@ async function allSucceeded(network: Network, list: string[]): Promise<string[]>
   return list.filter((h) => !got.get(h)?.successful).map((h) => `${h.slice(0, 12)}… not successful on ${network.name}`);
 }
 
+/**
+ * The contract and function a transaction's (single) invoke-host-function operation calls, from its envelope, or
+ * null for any other transaction (a payment, an account change, a wasm upload).
+ */
+function invocation(envelopeXdr: string, passphrase: string): { contract: string; fn: string } | null {
+  let tx = TransactionBuilder.fromXDR(envelopeXdr, passphrase);
+  if ("innerTransaction" in tx) tx = tx.innerTransaction;
+  for (const op of tx.operations) {
+    if (op.type !== "invokeHostFunction") continue;
+    // Read through the XDR's JSON form: its accessors differ between SDK versions, the JSON does not.
+    const j = (op.func as unknown as { toJSON(): { invoke_contract?: { contract_address?: string; function_name?: string } } }).toJSON();
+    const call = j.invoke_contract;
+    if (!call?.contract_address || !call.function_name || !StrKey.isValidContract(call.contract_address)) return null;
+    return { contract: call.contract_address, fn: call.function_name };
+  }
+  return null;
+}
+
 type Result = { ok: boolean; detail: string };
 
 async function check(c: Claim): Promise<Result> {
@@ -128,15 +146,25 @@ async function check(c: Claim): Promise<Result> {
       for (const h of named) if (!inFile.has(h)) problems.push(`${h.slice(0, 12)}… is in a record but not in ${c.evidence}`);
       const got = await transactions(net(k.network), all.transactions.map((t) => t.hash));
       let fees = 0;
-      for (const t of all.transactions) {
+      let calls = 0;
+      // A recorded call ("lockbox advance()") must be what the transaction actually invoked (audit: verify depth).
+      const d = file.deployments.mainnet;
+      const ids: Record<string, string> = { lockbox: d.lockbox, factory: d.factory, USDC: net(k.network).usdc.sac };
+      for (const t of all.transactions as unknown as { hash: string; ledger: number; feeStroops: number; contract: string | null; function: string | null }[]) {
         const h = got.get(t.hash);
-        if (!h?.successful) problems.push(`${t.hash.slice(0, 12)}… not successful`);
-        else if (h.ledger !== t.ledger || Number(h.fee_charged) !== t.feeStroops) problems.push(`${t.hash.slice(0, 12)}… differs from Horizon`);
-        else fees += Number(h.fee_charged);
+        if (!h?.successful) { problems.push(`${t.hash.slice(0, 12)}… not successful`); continue; }
+        if (h.ledger !== t.ledger || Number(h.fee_charged) !== t.feeStroops) { problems.push(`${t.hash.slice(0, 12)}… differs from Horizon`); continue; }
+        fees += Number(h.fee_charged);
+        if (t.function && t.contract && ids[t.contract]) {
+          const call = invocation(h.envelope_xdr, net(k.network).passphrase);
+          if (!call || call.contract !== ids[t.contract] || call.fn !== t.function) {
+            problems.push(`${t.hash.slice(0, 12)}… recorded as ${t.contract}.${t.function}() but called ${call ? `${call.contract.slice(0, 6)}….${call.fn}()` : "no contract"}`);
+          } else calls++;
+        }
       }
       if (all.transactions.length !== c.value) problems.push(`${all.transactions.length} transactions, not ${c.value}`);
       if (fees !== all.totalFeeStroops) problems.push(`Horizon fees ${fees}, recorded ${all.totalFeeStroops}`);
-      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `Horizon: ${all.transactions.length}/${all.transactions.length} successful at their recorded ledgers, ${(fees / 1e7).toFixed(7)} XLM in fees` };
+      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `Horizon: ${all.transactions.length}/${all.transactions.length} successful at their recorded ledgers, ${calls} contract calls match the contract and function recorded, ${(fees / 1e7).toFixed(7)} XLM in fees` };
     }
     case "proof-page": {
       const want = proofJson();

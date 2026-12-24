@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   PRIMARY KEY (lockbox, id)
 );
 
--- sweep() calls the keeper submitted. status: 'confirmed' or 'pending'
+-- sweep() calls the keeper submitted. status: 'confirmed', 'pending' or 'noop'
+-- (landed but paid 0: another account swept first);
 -- (sent, outcome not seen yet; resolved from the swept events by tx hash).
 CREATE TABLE IF NOT EXISTS keeper_runs (
   tx_hash TEXT PRIMARY KEY,
@@ -191,12 +192,30 @@ export class Store {
 
   /** Ids seen in payments or lockbox events with no invoice row yet. */
   idsWithoutInvoice(): bigint[] {
+    return this.unresolvedIds(Number.MAX_SAFE_INTEGER).map((r) => r.id);
+  }
+
+  /**
+   * Ids with no invoice row whose mention count (payments + events) differs from the count recorded when they were
+   * last looked up (meta `checked:<id>`), at most `limit`, oldest id first. One grouped query over the indexes, so
+   * dust payments to many made-up ids cost one scan per tick, not several queries per id (audit S3).
+   */
+  unresolvedIds(limit: number): Array<{ id: bigint; mentions: number }> {
     const rows = this.db.prepare(
-      `SELECT muxed_id AS id FROM transfers WHERE lockbox = ? AND direction = 'in' AND muxed_id IS NOT NULL
-       UNION SELECT invoice_id AS id FROM lockbox_events WHERE lockbox = ? AND invoice_id IS NOT NULL
-       EXCEPT SELECT id FROM invoices WHERE lockbox = ?`,
-    ).all(this.lockbox, this.lockbox, this.lockbox) as Array<{ id: string }>;
-    return rows.map((r) => BigInt(r.id));
+      `WITH m AS (
+         SELECT muxed_id AS id, COUNT(*) AS n FROM transfers
+           WHERE lockbox = ? AND direction = 'in' AND muxed_id IS NOT NULL GROUP BY muxed_id
+         UNION ALL
+         SELECT invoice_id AS id, COUNT(*) AS n FROM lockbox_events
+           WHERE lockbox = ? AND invoice_id IS NOT NULL GROUP BY invoice_id
+       ), t AS (SELECT id, SUM(n) AS n FROM m GROUP BY id)
+       SELECT t.id AS id, t.n AS n FROM t
+         LEFT JOIN invoices i ON i.lockbox = ? AND i.id = t.id
+         LEFT JOIN meta k ON k.key = 'checked:' || t.id
+       WHERE i.id IS NULL AND (k.value IS NULL OR k.value != CAST(t.n AS TEXT))
+       ORDER BY CAST(t.id AS INTEGER) LIMIT ?`,
+    ).all(this.lockbox, this.lockbox, this.lockbox, Math.trunc(limit)) as Array<{ id: string; n: number }>;
+    return rows.map((r) => ({ id: BigInt(r.id), mentions: Number(r.n) }));
   }
 
   invoices(): InvoiceRow[] {
@@ -271,7 +290,7 @@ export class Store {
     };
   }
 
-  addKeeperRun(hash: string, ledger: number, paid: bigint, status: "confirmed" | "pending" = "confirmed"): void {
+  addKeeperRun(hash: string, ledger: number, paid: bigint, status: "confirmed" | "pending" | "noop" = "confirmed"): void {
     this.db.prepare(
       `INSERT INTO keeper_runs (tx_hash, lockbox, ledger, paid, at, status) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(tx_hash) DO UPDATE SET ledger = excluded.ledger, paid = excluded.paid, status = excluded.status`,

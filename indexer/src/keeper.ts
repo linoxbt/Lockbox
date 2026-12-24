@@ -83,3 +83,24 @@ export class Keeper {
     return this.#chain.xlmBalance();
   }
 }
+
+/**
+ * Decides whether a keeper pass is worth running: only when the indexed history changed, or `backstopMs` passed.
+ * A pass that fails is never remembered as done, so the next pass runs again instead of being skipped as "nothing
+ * changed" and reported healthy (audit B1).
+ */
+export class ActivityGate {
+  #done = -1;
+  #checkedAt = -Infinity;
+  readonly #backstopMs: number;
+  constructor(backstopMs = 60_000) { this.#backstopMs = backstopMs; }
+  /** True if a pass should run now for history version `activity`; marks the pass as started. */
+  start(activity: number, now = Date.now()): boolean {
+    if (activity === this.#done && now - this.#checkedAt < this.#backstopMs) return false;
+    this.#done = -1;
+    this.#checkedAt = now;
+    return true;
+  }
+  /** The pass finished; `activity` is the history version it saw (after its own writes). */
+  done(activity: number): void { this.#done = activity; }
+}

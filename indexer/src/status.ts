@@ -45,6 +45,11 @@ export interface InvoiceView extends InvoiceRow {
   outstanding: bigint;
   paymentStatus: PaymentStatus;
   payments: Inflow[];
+  /**
+   * Payments to this id that landed before the invoice was created: not counted as paid, but a financier must
+   * count them (the business may have handed out the address early and withdrawn the money, audit S2).
+   */
+  beforeCreation: Inflow[];
 }
 
 export interface Reconciliation {
@@ -73,6 +78,7 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
   const unattributed: Inflow[] = [];
   const repayments: Inflow[] = [];
   const beforeCreation: Inflow[] = [];
+  const earlyById = new Map<bigint, Inflow[]>();
   const known = new Set(invoices.map((i) => i.id));
   const created = new Map(invoices.filter((i) => typeof i.createdLedger === "number")
     .map((i) => [i.id, { ledger: i.createdLedger!, eventId: i.createdEventId ?? undefined }]));
@@ -83,7 +89,10 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
     if (f.muxedId === null && repaid.has(f.txHash)) repayments.push(f);
     else if (f.muxedId === null) unattributed.push(f);
     else if (!known.has(f.muxedId)) unknownId.push(f);
-    else if (created.has(f.muxedId) && happenedBefore(f, created.get(f.muxedId)!)) beforeCreation.push(f);
+    else if (created.has(f.muxedId) && happenedBefore(f, created.get(f.muxedId)!)) {
+      beforeCreation.push(f);
+      earlyById.set(f.muxedId, [...(earlyById.get(f.muxedId) ?? []), f]);
+    }
     else {
       const list = byId.get(f.muxedId);
       if (list) list.push(f);
@@ -96,7 +105,7 @@ export function reconcile(invoices: InvoiceRow[], inflows: Inflow[], repaid: Set
       const payments = byId.get(inv.id) ?? [];
       const paid = payments.reduce((s, p) => s + p.amount, 0n);
       const outstanding = inv.amount > paid ? inv.amount - paid : 0n;
-      return { ...inv, paid, outstanding, paymentStatus: paymentStatus(inv.amount, paid), payments };
+      return { ...inv, paid, outstanding, paymentStatus: paymentStatus(inv.amount, paid), payments, beforeCreation: earlyById.get(inv.id) ?? [] };
     }),
     unknownId,
     beforeCreation,

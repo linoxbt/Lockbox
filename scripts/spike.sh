@@ -79,7 +79,7 @@ for who in client business financier; do
     st keys generate "$name" --network "$NETWORK" --fund >/dev/null
   fi
   addr="$(st keys address "$name")"
-  if ! curl -fsS "$HORIZON/accounts/$addr" | grep -q "\"asset_issuer\": \"$USDC_ISSUER\""; then
+  if ! grep -q "\"asset_issuer\": \"$USDC_ISSUER\"" <<<"$(curl -fsS "$HORIZON/accounts/$addr")"; then
     st tx new change-trust --network "$NETWORK" --source "$name" --line "$USDC_ASSET" >/dev/null 2>&1
   fi
   bal="$(usdc_balance "$addr")"

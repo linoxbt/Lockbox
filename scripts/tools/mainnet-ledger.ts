@@ -90,7 +90,7 @@ export async function buildLedger() {
   // Every transaction any project account took part in, kept if a project account signed it.
   const seen = new Map<string, any>();
   for (const a of Object.keys(ACCOUNTS)) {
-    for (const t of await pages(`${HORIZON}/accounts/${a}/transactions?limit=200&order=asc`)) {
+    for (const t of await pages(`${HORIZON}/accounts/${a}/transactions?limit=200&order=asc&include_failed=true`)) {
       if (ACCOUNTS[t.source_account]) seen.set(t.hash, t);
     }
   }

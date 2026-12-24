@@ -8,6 +8,7 @@ import { CONFIG, explorerContract } from "@/lib/config.ts";
 import { ago, when } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
+import proof from "@/lib/proof-data.json";
 
 type Tone = "good" | "warn" | "bad";
 const STATE: Record<Tone, string> = { good: "Operational", warn: "Degraded", bad: "Down" };
@@ -109,6 +110,10 @@ export default function StatusPage() {
           <dt>Deployed at</dt><dd>ledger {CONFIG.deployLedger.toLocaleString("en-US")}</dd>
         </Service>
       </div>
+      <p className="muted small" data-testid="builds" style={{ marginTop: 18 }}>
+        This app is built from commit <Commit sha={process.env.NEXT_PUBLIC_BUILD_COMMIT} />. The payment history service runs
+        commit <Commit sha={idx.data?.build ?? undefined} />.
+      </p>
     </>
   );
 }
@@ -124,4 +129,10 @@ function Service({ title, tone, detail, children }: { title: string; tone: Tone;
       <dl className="kv">{children}</dl>
     </section>
   );
+}
+
+/** A commit, linked to its source on GitHub (the repository named in the proof data), or "unknown". */
+function Commit({ sha }: { sha: string | undefined }) {
+  if (!sha || !/^[0-9a-f]{7,40}$/.test(sha)) return <>unknown</>;
+  return <a className="tx" href={`${proof.repo}/commit/${sha}`} target="_blank" rel="noreferrer">{sha.slice(0, 7)} ↗</a>;
 }

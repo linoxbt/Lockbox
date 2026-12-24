@@ -17,10 +17,12 @@ Two services, the testnet and mainnet backends, each built from this repository'
 | Restart policy | always | always |
 | Volume | `/data` (SQLite, one file per lockbox) | `/data` (`lockbox-mainnet-history`) |
 | Replicas | 1 in us-west2 (the keeper and the SQLite file assume one) | 1 in us-west2 |
-| URL | https://lockbox-api-production.up.railway.app | https://lockbox-api-mainnet-production.up.railway.app |
+| URL | https://lockbox-api-production.up.railway.app/health | https://lockbox-api-mainnet-production.up.railway.app/health |
 
-Variables: `RPC_URL`, `NETWORK_PASSPHRASE`, `USDC_SAC`, `LOCKBOX_ID`, `DEPLOY_LEDGER`, `PORT=8787`, `KEEPER_SECRET`
-(dashboard only), and `LOCKBOX_NETWORK=mainnet` on the mainnet service. `RAILWAY_RUN_UID=0` is left over from before
+Variables: `RPC_URL`, `NETWORK_PASSPHRASE`, `USDC_SAC`, `LOCKBOX_ID`, `FACTORY_ID` (lets the storage upkeep renew
+the factory's entries too), `DEPLOY_LEDGER`, `PORT=8787`, `KEEPER_SECRET` (dashboard only), and on the mainnet service
+`LOCKBOX_NETWORK=mainnet` plus `CONFIRM_MAINNET=yes`, without which a mainnet keeper refuses to start (it pays real
+fees; `--no-keeper` runs the indexer and API alone). `RAILWAY_RUN_UID=0` is left over from before
 the image's entrypoint dropped privileges itself (D-046) and has no effect: the container starts as root in either
 case, gives `/data` to the `node` user and runs the indexer as `node`.
 

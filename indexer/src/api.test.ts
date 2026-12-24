@@ -146,3 +146,28 @@ test("the rate limit keys on the configured proxy header only (final review M3)"
     proxied.server.close();
   }
 });
+
+test("/flags lists the newest of each kind with full counts; /payments accepts an M address (audit S3, L7)", async () => {
+  await withApi(async (get, s) => {
+    for (let k = 0; k < 3; k++) {
+      s.addTransfer({ eventId: `f${k}`, ledger: 20 + k, closedAt: "t", txHash: `fx${k}`, direction: "in", from: DEBTOR, to: "CLOCKBOX",
+        amount: 1n, muxedId: 900n + BigInt(k), memo: null });
+    }
+    const f = await get("/flags?limit=2");
+    assert.equal(f.body.unknownId.length, 2);
+    assert.equal(f.body.counts.unknownId, 3);
+    assert.equal(f.body.unknownId[0].muxedId, "902", "newest first");
+    const { MuxedAccount, Account } = await import("@stellar/stellar-sdk");
+    const m = new MuxedAccount(new Account(DEBTOR, "0"), "5").accountId();
+    const p = await get(`/payments?from=${m}`);
+    assert.equal(p.status, 200);
+    assert.equal(p.body.length, 3, "the M form finds the base account's payments");
+  });
+});
+
+test("rate-limit keys group IPv6 by /64", async () => {
+  const { clientKey } = await import("./api.ts");
+  assert.equal(clientKey("2001:db8:1:2:aaaa::1"), clientKey("2001:db8:1:2:bbbb::9"));
+  assert.notEqual(clientKey("2001:db8:1:2::1"), clientKey("2001:db8:1:3::1"));
+  assert.equal(clientKey("::ffff:10.0.0.1"), "10.0.0.1");
+});

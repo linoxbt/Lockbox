@@ -15,6 +15,7 @@
 //! (invariants 5-7, D-032).
 
 use proptest::prelude::*;
+use soroban_sdk::testutils::{Address as _, Ledger as _};
 
 use super::harness::{T, USDC};
 use crate::{Error, InvoiceStatus};
@@ -302,5 +303,155 @@ proptest! {
             t.lockbox.sweep();
             prop_assert_eq!(t.balance(&t.financier), held.min(principal + fee));
         }
+    }
+}
+
+/// One step inside a financing round of `sequential_financings`.
+#[derive(Clone, Debug)]
+enum Step {
+    Inflow(i128),
+    Sweep,
+    /// Time passes (days): nothing about repayment depends on the clock.
+    Days(u64),
+    Freeze,
+    Unfreeze,
+    Withdraw(i128),
+    Release,
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        4 => (1..=40 * USDC).prop_map(Step::Inflow),
+        3 => Just(Step::Sweep),
+        2 => (0..=45u64).prop_map(Step::Days),
+        1 => Just(Step::Freeze),
+        1 => Just(Step::Unfreeze),
+        1 => (1..=20 * USDC).prop_map(Step::Withdraw),
+        1 => Just(Step::Release),
+    ]
+}
+
+#[derive(Clone, Debug)]
+struct Round {
+    /// Which of the two financiers funds this round.
+    second: bool,
+    principal: i128,
+    fee: i128,
+    /// Days that pass before the invoice is created.
+    gap_days: u64,
+    steps: proptest::std_facade::Vec<Step>,
+}
+
+fn round() -> impl Strategy<Value = Round> {
+    (any::<bool>(), 1..=80 * USDC, 0..=10 * USDC, 0..=60u64, proptest::collection::vec(step(), 0..15))
+        .prop_map(|(second, principal, fee, gap_days, steps)| Round { second, principal, fee, gap_days, steps })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+    /// Several financings one after another, by two financiers, while time passes and the issuer freezes and
+    /// unfreezes the financier of the round (audit G8):
+    /// 8. Over every round, each financier is credited (paid or held) at most what its financings were owed.
+    /// 9. What is held is held for someone: held_total is the sum of both financiers' holds, and the lockbox
+    ///    always has it.
+    /// 10. Every unit that left the lockbox came in: balance = inflows - payouts - withdrawals.
+    /// 11. A round ends Settled exactly when its financier got principal + fee; otherwise it is Released.
+    /// 12. Money held for one financier survives the other's later financing and is claimable once.
+    #[test]
+    fn sequential_financings(rounds in proptest::collection::vec(round(), 1..5)) {
+        let t = T::new();
+        let other = soroban_sdk::Address::generate(&t.env);
+        let fins = [t.financier.clone(), other];
+        let mut owed_sum = [0i128; 2];
+        let mut inflows: i128 = 0;
+        let mut withdrawn: i128 = 0;
+        let mut now = super::harness::NOW;
+
+        for r in rounds {
+            let k = usize::from(r.second);
+            let f = &fins[k];
+            now += r.gap_days * super::harness::DAY;
+            t.env.ledger().with_mut(|l| l.timestamp = now);
+            let reference = t.next_ref();
+            let id = t.lockbox.create_invoice(&INVOICE, &(now + 30 * super::harness::DAY), &t.debtor, &reference);
+            t.lockbox.acknowledge(&id, &reference);
+            t.lockbox.request_advance(&id, f, &r.principal, &r.fee);
+            let seq = t.lockbox.get_request().unwrap().seq;
+            t.fund(f, r.principal);
+            t.lockbox.advance(&id, &r.principal, &r.fee, &seq);
+            owed_sum[k] += r.principal + r.fee;
+            let credited_before = t.balance(f) + t.lockbox.held(f);
+            let mut released = false;
+
+            for s in r.steps {
+                match s {
+                    Step::Inflow(a) => { t.pay(id, a); inflows += a; }
+                    Step::Sweep => { t.lockbox.sweep(); }
+                    Step::Days(d) => {
+                        now += d * super::harness::DAY;
+                        t.env.ledger().with_mut(|l| l.timestamp = now);
+                    }
+                    Step::Freeze => t.usdc_admin.set_authorized(f, &false),
+                    Step::Unfreeze => t.usdc_admin.set_authorized(f, &true),
+                    Step::Withdraw(a) => {
+                        // Read before the call: what is open and free when the business asks.
+                        let open = t.lockbox.get_active().is_some();
+                        let free = t.lockbox_balance() - t.lockbox.held_total();
+                        let res = t.lockbox.try_withdraw(&t.business, &a);
+                        if open {
+                            prop_assert_eq!(res, Err(Ok(Error::FinancingOpen)));
+                        } else if a <= free {
+                            prop_assert_eq!(res, Ok(Ok(())));
+                            withdrawn += a;
+                        } else {
+                            prop_assert_eq!(res, Err(Ok(Error::InvalidAmount)));
+                        }
+                    }
+                    Step::Release => {
+                        if !released && t.lockbox.get_active().is_some() {
+                            t.lockbox.release();
+                            released = true;
+                        }
+                    }
+                }
+                // (8) this round's financier never gets more than this round owes it, on top of earlier rounds.
+                prop_assert!(t.balance(f) + t.lockbox.held(f) - credited_before <= r.principal + r.fee);
+                // (9)
+                prop_assert_eq!(t.lockbox.held_total(), t.lockbox.held(&fins[0]) + t.lockbox.held(&fins[1]));
+                prop_assert!(t.lockbox_balance() >= t.lockbox.held_total());
+                // (10) each financier spent exactly its principals, so its balance is what it was paid.
+                prop_assert_eq!(t.lockbox_balance(), inflows - t.balance(&fins[0]) - t.balance(&fins[1]) - withdrawn);
+            }
+
+            // End the round: unfreeze, sweep what is there, and if the financing is still open the financier
+            // gives up the rest.
+            t.usdc_admin.set_authorized(f, &true);
+            if t.lockbox.get_active().is_some() { t.lockbox.sweep(); }
+            if t.lockbox.get_active().is_some() { t.lockbox.release(); }
+            let got = t.balance(f) + t.lockbox.held(f) - credited_before;
+            // (11)
+            let status = t.lockbox.get_invoice(&id).status;
+            prop_assert_eq!(status == InvoiceStatus::Settled, got == r.principal + r.fee);
+            prop_assert!(status == InvoiceStatus::Settled || status == InvoiceStatus::Released);
+            // The business takes what is free, so the next round starts from what is held only.
+            let free = t.lockbox_balance() - t.lockbox.held_total();
+            if free > 0 { t.lockbox.withdraw(&t.business, &free); withdrawn += free; }
+        }
+
+        // (12) holds from any round are still there, and each is paid out exactly once.
+        for f in &fins {
+            t.usdc_admin.set_authorized(f, &true);
+            let held = t.lockbox.held(f);
+            if held > 0 {
+                prop_assert_eq!(t.lockbox.claim(f, f), held);
+                prop_assert_eq!(t.lockbox.try_claim(f, f), Err(Ok(Error::NothingHeld)));
+            }
+        }
+        prop_assert_eq!(t.lockbox.held_total(), 0);
+        for k in 0..2 {
+            prop_assert!(t.balance(&fins[k]) <= owed_sum[k]);
+        }
+        prop_assert_eq!(t.lockbox_balance(), inflows - t.balance(&fins[0]) - t.balance(&fins[1]) - withdrawn);
     }
 }

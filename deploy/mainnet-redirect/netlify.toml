@@ -3,6 +3,14 @@
 [build]
   publish = "."
 
+# The app's one query parameter (/verify?q=…) is carried over; Netlify drops a query string the target replaces.
+[[redirects]]
+  from = "/verify"
+  query = { q = ":q" }
+  to = "https://lockbox-stellar.netlify.app/verify?q=:q&network=mainnet"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "https://lockbox-stellar.netlify.app/:splat?network=mainnet"

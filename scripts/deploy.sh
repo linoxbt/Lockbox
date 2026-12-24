@@ -3,6 +3,7 @@
 #
 #   scripts/deploy.sh           set up accounts; deploy only if .env has no deployment
 #   scripts/deploy.sh --fresh   always deploy a new factory and lockbox
+#   scripts/deploy.sh --fund    mainnet: also create and fund the demo financier and client (real USDC)
 #
 #   LOCKBOX_NETWORK=mainnet CONFIRM_MAINNET=yes scripts/deploy.sh
 #                               the same on Stellar mainnet, with real XLM and USDC
@@ -23,14 +24,18 @@ set -euo pipefail
 cd "$ROOT"
 
 FRESH=0
+FUND=0
 # `pnpm deploy:testnet -- --fresh` passes the "--" through: skip it.
 for arg in "$@"; do
   case "$arg" in
     --) ;;
     --fresh) FRESH=1 ;;
-    *) die "unknown argument: $arg (the only option is --fresh)" ;;
+    --fund) FUND=1 ;;
+    *) die "unknown argument: $arg (options: --fresh, --fund)" ;;
   esac
 done
+# Testnet accounts are free (friendbot and the testnet DEX); they are always set up.
+[ "$LOCKBOX_NETWORK" = mainnet ] || FUND=1
 MAX_ADVANCE_BPS="${MAX_ADVANCE_BPS:-8000}"
 if [ "$LOCKBOX_NETWORK" = mainnet ]; then
   [ "${CONFIRM_MAINNET:-}" = yes ] || die "this deploys to Stellar mainnet and spends real XLM and USDC.
@@ -50,6 +55,40 @@ fi
 
 command -v stellar >/dev/null || die "stellar CLI not found (see README: Stellar CLI 30.0.1)"
 
+# ---------------------------------------------------------------- existing deployment
+# Checked before anything else, so re-running against a live deployment touches no account and spends nothing
+# (audit B2: on mainnet the account setup below creates and funds accounts with real XLM and USDC).
+if [ "$FRESH" = 0 ] && [ -f "$ENV_FILE" ] && grep -q '^LOCKBOX_ID=C' "$ENV_FILE"; then
+  BUSINESS="$(st keys address business 2>/dev/null)" || die "no business key in $CONFIG_DIR for the deployment in $(basename "$ENV_FILE"): restore it or run with --fresh"
+  ENV_BUSINESS="$(grep '^BUSINESS=' "$ENV_FILE" | cut -d= -f2)"
+  [ "$ENV_BUSINESS" = "$BUSINESS" ] ||
+    die "$(basename "$ENV_FILE") was written for business $ENV_BUSINESS but $CONFIG_DIR holds $BUSINESS: restore the matching identities or run with --fresh"
+  # the deployment's .env file, written by this script
+  set -a
+  # shellcheck disable=SC1090
+  . <(grep -v '^KEEPER_SECRET=' "$ENV_FILE")
+  set +a
+  # An RPC error must not look like "no lockbox" and trigger a redeploy.
+  OWNER_LOCKBOX="$(VIEW_SOURCE=business view --id "$FACTORY_ID" --source business -- lockbox_of --business "$BUSINESS")" ||
+    die "could not read the factory $FACTORY_ID (RPC error above); not redeploying. Retry, or run with --fresh"
+  if [ "$OWNER_LOCKBOX" = "$LOCKBOX_ID" ]; then
+    say "Existing deployment kept (scripts/deploy.sh --fresh to redeploy)"
+    info "factory $FACTORY_ID"; info "lockbox $LOCKBOX_ID"
+    mkdir -p .local
+    if stellar contract build >.local/build.log 2>&1; then
+      LOCAL_HASH="$(sha256sum "$WASM_DIR/lockbox.wasm" | cut -d' ' -f1)"
+      FACTORY_WASM_HASH="$(sha256sum "$WASM_DIR/lockbox_factory.wasm" | cut -d' ' -f1)"
+      if [ "$LOCKBOX_WASM_HASH" != "$LOCAL_HASH" ] || [ "${FACTORY_WASM_HASH_DEPLOYED:-unknown}" != "$FACTORY_WASM_HASH" ]; then
+        printf '\033[33mWARNING\033[0m the deployed contracts differ from the local build. Run with --fresh to deploy the new code.\n' >&2
+      fi
+    else
+      info "(contract build failed, so the deployed code was not compared with it: .local/build.log)"
+    fi
+    exit 0
+  fi
+  info "$(basename "$ENV_FILE") names a lockbox the factory doesn't know; deploying a new one"
+fi
+
 # ---------------------------------------------------------------- accounts
 say "Accounts ($NET_LABEL)"
 BUSINESS="$(ensure_identity business)"
@@ -61,16 +100,24 @@ if [ "$LOCKBOX_NETWORK" = mainnet ] && [ ! -f "$ENV_FILE" ]; then
 fi
 KEEPER="$(ensure_identity keeper)"
 USDC_SAC="$(st contract id asset --asset "$USDC_ASSET" --network "$NETWORK")"
-FINANCIER="$(ensure_identity financier)"
-CLIENT="$(ensure_identity client)"
-for who in business financier client; do ensure_trustline "$who"; done
-BAL_F="$(ensure_usdc financier "$FUND_FINANCIER")"
-BAL_C="$(ensure_usdc client "$FUND_CLIENT")"
+ensure_trustline business
 BAL_B="$(if [ "$FUND_BUSINESS" -gt 0 ]; then ensure_usdc business "$FUND_BUSINESS"; else usdc_balance "$BUSINESS"; fi)"
+if [ "$FUND" = 1 ]; then
+  FINANCIER="$(ensure_identity financier)"
+  CLIENT="$(ensure_identity client)"
+  for who in financier client; do ensure_trustline "$who"; done
+  BAL_F="$(ensure_usdc financier "$FUND_FINANCIER")"
+  BAL_C="$(ensure_usdc client "$FUND_CLIENT")"
+  info "financier $FINANCIER  $(usdc "$BAL_F") USDC"
+  info "client    $CLIENT  $(usdc "$BAL_C") USDC"
+else
+  # Mainnet without --fund: no demo accounts are created or funded (they would hold real USDC).
+  FINANCIER="$(st keys address financier 2>/dev/null || true)"
+  CLIENT="$(st keys address client 2>/dev/null || true)"
+  info "demo financier and client not funded (pass --fund to create them and buy their USDC)"
+fi
 info "keeper    $KEEPER (XLM only)"
 info "business  $BUSINESS  $(usdc "$BAL_B") USDC"
-info "financier $FINANCIER  $(usdc "$BAL_F") USDC"
-info "client    $CLIENT  $(usdc "$BAL_C") USDC"
 info "USDC SAC  $USDC_SAC"
 
 # ---------------------------------------------------------------- contracts
@@ -85,31 +132,13 @@ FACTORY_WASM_HASH="$(sha256sum "$WASM_DIR/lockbox_factory.wasm" | cut -d' ' -f1)
 info "lockbox wasm $LOCAL_HASH"
 info "factory wasm $FACTORY_WASM_HASH"
 
-if [ "$FRESH" = 0 ] && [ -f "$ENV_FILE" ] && grep -q '^LOCKBOX_ID=C' "$ENV_FILE"; then
-  ENV_BUSINESS="$(grep '^BUSINESS=' "$ENV_FILE" | cut -d= -f2)"
-  [ "$ENV_BUSINESS" = "$BUSINESS" ] ||
-    die "$(basename "$ENV_FILE") was written for business $ENV_BUSINESS but $CONFIG_DIR holds $BUSINESS: restore the matching identities or run with --fresh"
-  set -a; . <(grep -v '^KEEPER_SECRET=' "$ENV_FILE"); set +a
-  # An RPC error must not look like "no lockbox" and trigger a redeploy.
-  OWNER_LOCKBOX="$(view --id "$FACTORY_ID" --source keeper -- lockbox_of --business "$BUSINESS")" ||
-    die "could not read the factory $FACTORY_ID (RPC error above); not redeploying. Retry, or run with --fresh"
-  if [ "$OWNER_LOCKBOX" = "$LOCKBOX_ID" ]; then
-    say "Existing deployment kept (scripts/deploy.sh --fresh to redeploy)"
-    info "factory $FACTORY_ID"; info "lockbox $LOCKBOX_ID"
-    DEPLOYED_FACTORY_HASH="${FACTORY_WASM_HASH_DEPLOYED:-unknown}"
-    if [ "$LOCKBOX_WASM_HASH" != "$LOCAL_HASH" ] || [ "$DEPLOYED_FACTORY_HASH" != "$FACTORY_WASM_HASH" ]; then
-      printf '\033[33mWARNING\033[0m the deployed contracts differ from the local build. Run with --fresh to deploy the new code.\n' >&2
-    fi
-    exit 0
-  fi
-  info ".env names a lockbox the factory doesn't know; deploying a new one"
-fi
-
 say "Deploy"
 # A run that deployed the factory but failed before the lockbox resumes from
 # here instead of deploying a second factory.
 PARTIAL=".local/deploy${NET_SUFFIX}.partial"
 if [ "$FRESH" = 0 ] && [ -f "$PARTIAL" ]; then
+  # written by an earlier run of this script
+  # shellcheck disable=SC1090
   . "$PARTIAL"
   DEPLOYED_HASH="$(view --id "$FACTORY_ID" --source keeper -- lockbox_wasm_hash)" || die "could not read the partial deploy's factory"
   if [ "$DEPLOYED_HASH" = "$LOCAL_HASH" ]; then
@@ -186,6 +215,14 @@ KEEPER_SECRET=$(st keys secret keeper)
 EOF
 umask 022
 
+# A new deployment replaces the record of the old one, including the sections added to it by hand (hosting, costs,
+# closures): the old file is kept in deployments-archive/ rather than lost (audit).
+if [ -f "$DEPLOYMENTS_FILE" ] && ! grep -q "$LOCKBOX_ID" "$DEPLOYMENTS_FILE"; then
+  mkdir -p deployments-archive
+  ARCHIVED="deployments-archive/$(basename "$DEPLOYMENTS_FILE" .md)-until-$(date -u +%Y-%m-%d).md"
+  cp "$DEPLOYMENTS_FILE" "$ARCHIVED"
+  info "previous $(basename "$DEPLOYMENTS_FILE") kept as $ARCHIVED (commit it)"
+fi
 cat > "$DEPLOYMENTS_FILE" <<EOF
 # Deployments ($NET_LABEL)
 

@@ -52,3 +52,18 @@ test("a failed batch rolls back its events and its cursor together", () => {
   assert.equal(s.getMeta("cursor"), "old");
   assert.equal(s.events().length, 0);
 });
+
+test("unresolved ids come from one grouped query and drop out once checked at their mention count (audit S3)", () => {
+  const s = new Store(":memory:", L);
+  const t = (id: bigint, k: number) => s.addTransfer({ eventId: `u${id}-${k}`, ledger: 1, closedAt: "t", txHash: `h${id}${k}`, direction: "in",
+    from: "GX", to: L, amount: 1n, muxedId: id, memo: null });
+  t(5n, 0); t(5n, 1); t(9n, 0);
+  s.addEvent(ev("invoice_created", 2n, { amount: 1n, due: 9, debtor: "GD" }), STATUS_AFTER);
+  t(2n, 0); // an invoice that exists is never unresolved
+  assert.deepEqual(s.unresolvedIds(10), [{ id: 5n, mentions: 2 }, { id: 9n, mentions: 1 }]);
+  assert.deepEqual(s.unresolvedIds(1), [{ id: 5n, mentions: 2 }], "bounded by the limit");
+  s.setMeta("checked:5", "2");
+  assert.deepEqual(s.unresolvedIds(10).map((r) => r.id), [9n]);
+  t(5n, 2); // mentioned again: looked up again
+  assert.deepEqual(s.unresolvedIds(10).map((r) => r.id), [5n, 9n]);
+});

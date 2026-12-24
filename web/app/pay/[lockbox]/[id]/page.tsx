@@ -3,22 +3,22 @@
 // pointer, its details beneath, and the address to pay on the right. The client
 // never sees the business's back office.
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { StrKey } from "@stellar/stellar-sdk";
-import { ContractError, fromHex, indexerCoverageProblem, toStroops, toW, U64_MAX } from "@lockbox/core";
+import { useEffect, useRef, useState } from "react";
+import { rpc, StrKey } from "@stellar/stellar-sdk";
+import { ContractError, fromHex, indexerCoverageProblem, toStroops, toW, U64_MAX, view } from "@lockbox/core";
 import { ReferenceFields, refHex, shortRef, useReference } from "@/components/reference.tsx";
 import { TiltCard } from "@/components/invoice-card.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG } from "@/lib/config.ts";
+import { CONFIG, NETWORKS, networkValues } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
 type Loaded =
   /** Not a lockbox this factory made, or not using the known USDC: nothing on it is shown. */
-  | { trusted: false; why: string }
+  | { trusted: false; why: string; elsewhere?: { network: string; label: string } }
   /** A genuine lockbox with no invoice under this number. */
   | { trusted: true; business: string; invoice: null }
   | { trusted: true; business: string; invoice: ChainInvoice };
@@ -50,6 +50,23 @@ const NEVER_LANDED_MS = 10 * 60_000;
 /** Ledgers the indexer may trail the network by and still vouch for "nothing more was paid". */
 const MAX_LAG = 12;
 
+/**
+ * The other network this app serves, if its factory made `lockbox`: a pay link opened on the wrong network then
+ * says where it belongs instead of calling a genuine invoice forged (audit B5). A read that fails says nothing.
+ */
+async function otherNetworkOf(lockbox: string): Promise<{ network: string; label: string } | undefined> {
+  for (const n of NETWORKS) {
+    if (n === CONFIG.network) continue;
+    const v = networkValues(n);
+    if (!v?.factory || !v.rpcUrl) continue;
+    try {
+      const ok = await view<boolean>(new rpc.Server(v.rpcUrl), v.passphrase, v.factory, "is_lockbox", [sc.addr(lockbox)]);
+      if (ok === true) return { network: n, label: v.networkLabel };
+    } catch { /* unknown there either */ }
+  }
+  return undefined;
+}
+
 const longDate = (secs: bigint) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 export default function PayPage() {
@@ -76,9 +93,15 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
 
   // Nothing an unknown contract returns is read or shown: its "invoice" could say
   // anything. Only a factory-made lockbox on the known USDC gets this far.
+  // A contract the factory didn't make never becomes one it did, so that answer is kept rather than polled again.
+  const final = useRef<Loaded | null>(null);
   const chain = usePoll<Loaded>(async () => {
+    if (final.current) return final.current;
     const genuine = await read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(lockbox)]);
-    if (!genuine) return { trusted: false, why: "This contract was not created by the Lockbox factory." };
+    if (!genuine) {
+      final.current = { trusted: false, why: `This contract was not created by the Lockbox factory on ${CONFIG.networkLabel}.`, elsewhere: await otherNetworkOf(lockbox) };
+      return final.current;
+    }
     const [business, token] = await Promise.all([read<string>(lockbox, "business"), read<string>(lockbox, "usdc")]);
     if (token !== CONFIG.usdcSac) return { trusted: false, why: "This lockbox does not use the known USDC contract." };
     const registered = (await read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(business)])) === lockbox;
@@ -137,6 +160,19 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
       setPendingState(p && typeof p.hash === "string" && typeof p.at === "number" ? p : null);
     } catch { setPendingState(null); }
   }, [lockbox, id]);
+  // Another tab that signs a payment for this invoice locks Pay here too, so two tabs can't pay it twice (audit B9).
+  useEffect(() => {
+    const key = pendingKey(lockbox, id);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== key) return;
+      try {
+        const p = e.newValue ? (JSON.parse(e.newValue) as PendingPay) : null;
+        setPendingState(p && typeof p.hash === "string" && typeof p.at === "number" ? p : null);
+      } catch { /* ignore a malformed value */ }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [lockbox, id]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!pending) return;
@@ -173,8 +209,14 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
       <div className="warnbox" data-testid="untrusted" role="alert" style={{ padding: 24 }}>
         <Icon.Shield size={22} />
         <div>
-          <h2 style={{ margin: "0 0 8px" }}>Don&apos;t pay this link.</h2>
-          <p style={{ margin: 0 }}>{c.why} It isn&apos;t a Lockbox invoice, so this page shows nothing from it.</p>
+          <h2 style={{ margin: "0 0 8px" }}>{c.elsewhere ? `This invoice is on ${c.elsewhere.label}.` : "Don\u2019t pay this link."}</h2>
+          {c.elsewhere ? (
+            <p style={{ margin: 0 }} data-testid="other-network">
+              {c.why} It is a Lockbox on {c.elsewhere.label}: <a href={`${window.location.pathname}?network=${c.elsewhere.network}`}>open this invoice on {c.elsewhere.label}</a>.
+            </p>
+          ) : (
+            <p style={{ margin: 0 }}>{c.why} It isn&apos;t a Lockbox invoice, so this page shows nothing from it.</p>
+          )}
           <p className="small" style={{ margin: "10px 0 0" }}>
             If you expected an invoice, contact the business through a channel you already trust and ask for the link again.
           </p>
@@ -199,7 +241,11 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   const paid = historyOk && indexed ? BigInt(indexed.paid) : null;
   const due = paid === null ? null : inv.amount > paid ? inv.amount - paid : 0n;
   let value: bigint | null = null;
-  try { value = amount ? toStroops(amount) : due; } catch { value = null; }
+  let amountProblem: string | null = null;
+  try { value = amount ? toStroops(amount) : due; } catch {
+    value = null;
+    amountProblem = /\.\d{8,}$/.test(amount.trim()) ? "USDC on Stellar has at most 7 decimal places" : "Enter the amount as a number, like 12.50";
+  }
   const status = STATUS[inv.status] ?? String(inv.status);
   const onChainRef = refHex(inv.reference);
   // Pay stays off after a payment until the history shows it, however long that takes.
@@ -221,6 +267,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     due === null && !pay.error && (!hist || hist.catchingUp) ? "Checking what's already been paid. The payment history is catching up with this invoice; this takes a few seconds." :
     due === null ? `Can't check what's already been paid: ${historyWhy ?? "history unavailable"}. Pay the address above from your wallet only if you're sure what you owe.` :
     due === 0n ? "This invoice is already paid in full" :
+    amountProblem ? amountProblem :
     value === null || value <= 0n ? "Enter an amount" :
     value > inv.amount ? `More than the invoice amount (${usdc(inv.amount)} USDC)` :
     value > due ? `More than the ${usdc(due)} USDC still due` :

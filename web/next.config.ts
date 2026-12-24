@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { resolve } from "node:path";
@@ -64,7 +65,14 @@ const defaultNetwork = process.env.LOCKBOX_NETWORK || "testnet";
 if (defaultNetwork !== "testnet" && defaultNetwork !== "mainnet") problems.push(`LOCKBOX_NETWORK must be testnet or mainnet, got ${defaultNetwork}`);
 if (defaultNetwork === "mainnet" && !mainnet) problems.push("LOCKBOX_NETWORK=mainnet, but no mainnet values were given (MAINNET_LOCKBOX_ID, ...)");
 
+/** The commit this build is made from: Netlify's COMMIT_REF, else the checkout's HEAD. Shown on /status. */
+const buildCommit = (() => {
+  if (/^[0-9a-f]{7,40}$/.test(process.env.COMMIT_REF ?? "")) return process.env.COMMIT_REF!;
+  try { return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; }
+})();
+
 const values = {
+  NEXT_PUBLIC_BUILD_COMMIT: buildCommit,
   NEXT_PUBLIC_NETWORKS: JSON.stringify(mainnet ? { testnet, mainnet } : { testnet }),
   NEXT_PUBLIC_DEFAULT_NETWORK: defaultNetwork,
   NEXT_PUBLIC_TEST_WALLET: testWallet ? "1" : "0",
@@ -81,19 +89,24 @@ const dev = !process.argv.includes("build") && !process.argv.includes("start") &
 // Content-Security-Policy. Next inlines its own bootstrap scripts, so scripts
 // need 'unsafe-inline' (nonces would make every page dynamic); the policy
 // still refuses scripts from any other origin, plugins, framing and form posts
-// elsewhere. Network calls are limited to https/wss (the RPC, the indexer,
-// wallet bridges); http only for a local indexer in development.
-const localIndexers = [testnet, mainnet].flatMap((n) => {
-  try { const o = new URL(n?.indexerUrl ?? "").origin; return o.startsWith("http:") ? [o] : []; } catch { return []; }
-});
+// elsewhere. Network calls go only to the hosts this app uses (audit S5): each
+// network's RPC and indexer, and mainnet Horizon for the proof page's check.
+// Wallets reach the page through their extension or a popup, not a fetch.
+// http is allowed only for a local indexer in development.
+const origin = (u: string | undefined) => { try { return new URL(u ?? "").origin; } catch { return null; } };
+const connectHosts = [...new Set([testnet, mainnet].flatMap((n) => [origin(n?.rpcUrl), origin(n?.indexerUrl)])
+  .concat("https://horizon.stellar.org")
+  .filter((o): o is string => !!o && o !== "null"))];
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https: wss:${localIndexers.map((o) => ` ${o}`).join("")}${dev ? " ws:" : ""}`,
-  "frame-src https:",
+  `connect-src 'self' ${connectHosts.join(" ")}${dev ? " ws:" : ""}`,
+  // Albedo signs in its own window or frame; nothing else is framed.
+  "frame-src https://albedo.link",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

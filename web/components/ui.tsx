@@ -10,20 +10,23 @@ import { Icon } from "./icons.tsx";
 export const short = (a: string, n = 6) => (a.length > 2 * n + 1 ? `${a.slice(0, n)}…${a.slice(-n)}` : a);
 
 export function Addr({ value, full = false }: { value: string; full?: boolean }) {
-  const [copied, setCopied] = useState(false);
+  // "copied" only once the clipboard took it: a payment address that silently failed to copy could leave the
+  // clipboard holding something else (audit B7).
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   return (
     <button
       type="button"
       className={full ? "addr block" : "addr"}
       title={`${value} (click to copy)`}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
+      onClick={async () => {
+        let ok = false;
+        try { await navigator.clipboard.writeText(value); ok = true; } catch { /* no clipboard permission, or none at all */ }
+        setCopied(ok ? "yes" : "no");
+        setTimeout(() => setCopied(null), ok ? 1200 : 4000);
       }}
     >
       {full ? value : short(value)}
-      {copied ? <span className="copied"> copied</span> : null}
+      <span className={`copied${copied === "no" ? " copy-failed" : ""}`} aria-live="polite">{copied === "yes" ? " copied" : copied === "no" ? " couldn’t copy: select and copy it by hand" : ""}</span>
     </button>
   );
 }

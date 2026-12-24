@@ -37,6 +37,9 @@ function build(n: Network) {
   };
 }
 
+/** Another network's values (for one check against it, such as "is this lockbox from the other network?"). */
+export const networkValues = (n: Network) => (isNetwork(n) ? build(n) : null);
+
 /** The active network's values. Read it at the time of use: switching networks replaces its fields. */
 export const CONFIG: ReturnType<typeof build> = build(DEFAULT_NETWORK);
 
@@ -57,17 +60,18 @@ export function applyNetwork(n: Network): boolean {
 export const NETWORK_KEY = "lockbox-network";
 
 /**
- * The network this page load should use: a `?network=` in the address, else the network whose lockbox a pay link
- * names, else the visitor's last choice, else the default. BOOT_NETWORK (below) runs the same steps before React
+ * The network this page load should use: the network whose lockbox a pay link names (a pay link's lockbox exists
+ * on one network only, so a stray `?network=` can't put it on the wrong one: audit B5), else a `?network=` in the
+ * address, else the visitor's last choice, else the default. BOOT_NETWORK (below) runs the same steps before React
  * hydrates, so the page can stay hidden until the switch is made.
  */
 export function wantedNetwork(): Network {
   if (typeof window === "undefined") return DEFAULT_NETWORK;
-  const param = new URLSearchParams(window.location.search).get("network");
-  if (isNetwork(param)) return param;
   const pay = /^\/pay\/(C[A-Z2-7]{55})\//.exec(window.location.pathname)?.[1];
   const owner = NETWORKS.find((n) => VALUES[n]?.lockbox === pay);
   if (owner) return owner;
+  const param = new URLSearchParams(window.location.search).get("network");
+  if (isNetwork(param)) return param;
   try {
     const kept = window.localStorage.getItem(NETWORK_KEY);
     if (isNetwork(kept)) return kept;
@@ -78,8 +82,9 @@ export function wantedNetwork(): Network {
 /** wantedNetwork as a script for <head>: marks the page while a network other than the rendered one is wanted. */
 export const BOOT_NETWORK = `(() => {
   const nets = ${JSON.stringify(Object.fromEntries(NETWORKS.map((n) => [n, VALUES[n]!.lockbox])))}, def = ${JSON.stringify(DEFAULT_NETWORK)};
-  let want = new URLSearchParams(location.search).get("network");
-  if (!(want in nets)) want = Object.keys(nets).find((n) => (/^\\/pay\\/(C[A-Z2-7]{55})\\//.exec(location.pathname) || [])[1] === nets[n]);
+  let want = Object.keys(nets).find((n) => (/^\\/pay\\/(C[A-Z2-7]{55})\\//.exec(location.pathname) || [])[1] === nets[n]);
+  if (!want) want = new URLSearchParams(location.search).get("network");
+  if (!(want in nets)) want = null;
   if (!want) { try { want = localStorage.getItem(${JSON.stringify(NETWORK_KEY)}); } catch {} }
   if (want in nets && want !== def) document.documentElement.setAttribute("data-net-pending", "");
 })();`;
