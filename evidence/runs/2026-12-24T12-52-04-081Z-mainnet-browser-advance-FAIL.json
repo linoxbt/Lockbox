@@ -1,0 +1,109 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "advance",
+  "network": "mainnet",
+  "app": "https://lockbox-stellar.netlify.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T12:52:04.081Z",
+  "finishedAt": "2026-12-24T12:54:13.374Z",
+  "result": "FAIL",
+  "passed": 5,
+  "total": 6,
+  "transactions": 2,
+  "summary": "A 0.30 USDC invoice is advanced 0.20 (+0.01 fee); the client pays in full; the keeper repays the financier from that payment; the business withdraws the rest.",
+  "error": "request a 0.20 USDC advance with a 0.01 fee: locator.waitFor: Timeout 60000ms exceeded.",
+  "wallets": {
+    "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+    "client": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN"
+  },
+  "walletPrompts": [
+    {
+      "wallet": "business",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-01-business-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-03-business-varial-create.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.099694 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-04-client-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGC4J…LQMN\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-05-client-varial-ack.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nWallet\nGC4J…LQMN\nNetwork\nMain Net\nFee\n0.0008996 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "business",
+      "name": "connect the business wallet in Varial",
+      "ok": true,
+      "at": "2026-12-24T12:52:04.127Z",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-01-connect-the-business-wallet-in-varial.png"
+    },
+    {
+      "n": 2,
+      "actor": "business",
+      "name": "withdraw anything left in the lockbox first",
+      "ok": true,
+      "at": "2026-12-24T12:52:33.775Z",
+      "note": "nothing to withdraw: Nothing to withdraw",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-02-withdraw-anything-left-in-the-lockbox-first.png"
+    },
+    {
+      "n": 3,
+      "actor": "business",
+      "name": "create a 0.30 USDC invoice for the client",
+      "ok": true,
+      "at": "2026-12-24T12:52:33.937Z",
+      "tx": "d9adbf1065ab45240a9febbe7bfc17db78cbb60c7bc4843d65620c84b98b5c9a",
+      "note": "invoice 7?network=mainnet, LIVE-202612241252-A",
+      "explorer": "https://stellar.expert/explorer/public/tx/d9adbf1065ab45240a9febbe7bfc17db78cbb60c7bc4843d65620c84b98b5c9a",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-03-business-varial-create.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-03-create-a-0-30-usdc-invoice-for-the-client.png"
+    },
+    {
+      "n": 4,
+      "actor": "client",
+      "name": "open the pay link and connect the client wallet",
+      "ok": true,
+      "at": "2026-12-24T12:52:43.326Z",
+      "note": "Unpaid 0.00 of 0.30 paid",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-04-open-the-pay-link-and-connect-the-client-wallet.png"
+    },
+    {
+      "n": 5,
+      "actor": "client",
+      "name": "acknowledge the invoice with its number",
+      "ok": true,
+      "at": "2026-12-24T12:53:03.154Z",
+      "tx": "8c9ea496389b0a0521b5a119e4b739db5e829a0e9cece91601eaf761067a8314",
+      "explorer": "https://stellar.expert/explorer/public/tx/8c9ea496389b0a0521b5a119e4b739db5e829a0e9cece91601eaf761067a8314",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-05-client-varial-ack.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-05-acknowledge-the-invoice-with-its-number.png"
+    },
+    {
+      "n": 6,
+      "actor": "business",
+      "name": "request a 0.20 USDC advance with a 0.01 fee",
+      "ok": false,
+      "at": "2026-12-24T12:53:13.054Z",
+      "error": "locator.waitFor: Timeout 60000ms exceeded.",
+      "shot": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-06-request-a-0-20-usdc-advance-with-a-0-01-fee.png"
+    }
+  ]
+}
