@@ -1555,3 +1555,35 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   (107 lockbox) and 78 TypeScript tests (42 indexer), all passing. The records in `evidence/tests/`, the claims and the
   README now say so.
 
+## D-069 Swiper's motion, measured and reproduced (Dec 24)
+
+D-067 took Swiper's look but not its motion; the owner asked for both. The template's motion was measured rather than
+guessed: its Framer appear data, a recording of every style change while the page loads and scrolls, and its button
+layers on hover. Lockbox now does the same things with the same numbers (`web/components/landing.tsx`,
+`web/app/landing.css`, `web/app/globals.css`).
+
+- **Hero:** the label pill rises 14 px after 0.1 s, the headline and the line under it rise 16 px 0.3 s later, each
+  over 0.5 s with an ease-out of (0, 0, 0.2, 1); the buttons do not move. The earlier blur-in is gone (Swiper has none).
+- **Dashboard:** `perspective(500px) rotateX(...)`, starting at 16 deg and springing to a 4.77 deg lean on load, then
+  to flat by 300 px of scroll. The spring is critically damped with an angular frequency of 16, which matches the
+  template's measured curve (about 8 deg after 0.17 s, settled by 0.8 s) and gives the same lag when scrolled.
+- **Headings:** each section's label rises 14 px, its title, subtitle and button 16 px, each as it comes into view,
+  0.5 s, same ease. Cards and grids do not animate, as in Swiper; the old fade-and-blur on every block is removed.
+- **Ticker:** the "Built on open Stellar infrastructure" row runs left at 25 px a second without end, with 100 px gaps
+  and its outer tenth faded on each side, and pauses off screen. Swiper's client-logo strip does exactly this.
+- **Four steps:** while on screen, each step in turn shows a blue running timer for 1.21 s, then a green check; a new
+  step starts every 2.42 s, and after the last the row holds for 4 s and starts again. These are the template's
+  timings and its three tints (slate, blue and green at 8 %).
+- **Live dots:** the status dots and the "Repaid first" badge dot turn and fade to 15 % and back, 0.85 s each way, as
+  Swiper's status and badge dots do.
+- **Hover:** buttons keep their face and light their 4 px ring with a gradient overlay over 0.3 s; landing nav links
+  go from white to grey over 0.3 s with Swiper's (0.44, 0, 0.56, 1) curve; text links dim to 60 %. The FAQ plus turns
+  and the answer's height animates where the browser supports `::details-content`.
+- **App pages:** each page's title and the line under it rise in the same way on arrival.
+- **Reduced motion:** the dashboard lies flat, the steps all show done, the ticker becomes a still wrapped row, and
+  everything is shown at once.
+- **Checked:** typecheck; production builds; the 10-page sweep on both networks at desktop and phone width (footer
+  reached, no sideways scroll, no errors); the landing scroll test; the motion measured on the build (tilt 10.8 deg at
+  0.6 s and 4.77 deg settled, ticker 25.9 px a second, steps cycling in order, all 25 headings shown after a scroll);
+  and the testnet browser end-to-end, 36 of 36 steps, on the rebuilt app.
+

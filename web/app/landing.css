@@ -6,8 +6,8 @@
 html[data-network="mainnet"] .l-nav { box-shadow: inset 0 -1px 0 var(--line), inset 0 2px 0 var(--amber); }
 .l-nav-in { max-width: var(--wide); margin: 0 auto; height: 64px; padding: 0 28px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
 .l-nav nav { display: flex; gap: 28px; }
-.l-nav nav a { font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color 0.3s cubic-bezier(0.44, 0, 0.56, 1); }
-.l-nav nav a:hover { color: var(--text); }
+.l-nav nav a { font-size: 14px; font-weight: 500; color: var(--text); text-decoration: none; transition: color 0.3s cubic-bezier(0.44, 0, 0.56, 1); }
+.l-nav nav a:hover { color: var(--muted); }
 .l-nav-right { justify-self: end; display: flex; align-items: center; gap: 10px; }
 .l-nav-right .btn { padding: 9px 13px; font-size: 13.5px; }
 .l-nav-right .btn-primary { margin: 3px; }
@@ -25,17 +25,14 @@ html[data-network="mainnet"] .l-nav { box-shadow: inset 0 -1px 0 var(--line), in
 .hero-notes li { display: inline-flex; align-items: center; gap: 6px; }
 .hero-notes svg { color: var(--green-text); }
 .hero-notes .warn, .hero-notes .warn svg { color: var(--amber-text); }
-/* The headline comes up out of the dark once, on load. */
-html.motion .hero-in > * { animation: hero-in 1.2s var(--ease) both; }
-html.motion .hero-in > :nth-child(2) { animation-delay: 0.08s; }
-html.motion .hero-in > :nth-child(3) { animation-delay: 0.16s; }
-html.motion .hero-in > :nth-child(n + 4) { animation-delay: 0.24s; }
-@keyframes hero-in { from { opacity: 0; filter: blur(8px); transform: translateY(10px); } to { opacity: 1; filter: none; transform: none; } }
+/* Swiper's hero, on load: the label pill rises 14 px after 0.1 s, the headline and the line under it 16 px 0.3 s later,
+   each in 0.5 s; the buttons are simply there. No blur. */
+html.motion .hero-in > .kicker { animation: appear14 0.5s var(--appear) 0.1s both; }
+html.motion .hero-in > h1, html.motion .hero-in > .hero-sub { animation: appear16 0.5s var(--appear) 0.4s both; }
 
 /* The live dashboard, tilted back and standing up (components/landing.tsx TiltFrame). */
-.tilt { margin: 64px auto 0; max-width: 1120px; perspective: 1400px; perspective-origin: 50% 0%; opacity: 0; }
-html.still .tilt { opacity: 1; }
-.tilt-in { transform: translateY(var(--lift, 0)) rotateX(var(--tilt, 0deg)); transform-origin: 50% 0%; will-change: transform; border-radius: 20px; padding: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 40%, transparent); box-shadow: 0 -20px 80px -30px rgba(61, 142, 240, 0.35), 0 50px 100px -40px rgba(0, 0, 0, 0.9); }
+.tilt { margin: 64px auto 0; max-width: 1120px; }
+.tilt-in { transform: perspective(500px) rotateX(var(--tilt, 0deg)); transform-origin: 50% 50%; will-change: transform; border-radius: 20px; padding: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 40%, transparent); box-shadow: 0 -20px 80px -30px rgba(61, 142, 240, 0.35), 0 50px 100px -40px rgba(0, 0, 0, 0.9); }
 .dash { display: grid; grid-template-columns: 190px minmax(0, 1fr); border-radius: 15px; overflow: hidden; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-2), var(--hi); text-align: left; -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 100%); mask-image: linear-gradient(180deg, #000 72%, transparent 100%); }
 .dash-side { display: grid; align-content: start; gap: 2px; padding: 16px 10px; background: #0d0d0f; box-shadow: inset -1px 0 0 var(--line); }
 .dash-brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 16px; font-weight: 650; font-size: 14.5px; letter-spacing: -0.02em; }
@@ -79,9 +76,17 @@ html.motion .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 
 
 /* ------------------------------------------------------------ built on */
 .built { padding: 10px 0 70px; text-align: center; }
-.built p { margin: 0 0 18px; font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
-.built ul { list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 14px 44px; }
-.built li { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: #6d6d73; }
+.built p { margin: 0 0 22px; font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+/* Swiper's client ticker: 1040 px wide, faded over its outer tenth each side, 100 px gaps, 25 px a second. */
+.ticker { max-width: 1040px; margin: 0 auto; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%); transition: opacity 0.6s var(--appear); }
+html.motion .ticker:not(.in) { opacity: 0; }
+.ticker-track { list-style: none; margin: 0; padding: 0; display: flex; gap: 100px; width: max-content; }
+.ticker-track li { flex: none; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: #6d6d73; white-space: nowrap; }
+html.motion .ticker-track { animation: ticker var(--ticker-dur, 40s) linear infinite; }
+html.motion .ticker.paused .ticker-track { animation-play-state: paused; }
+@keyframes ticker { to { transform: translateX(calc(-50% - 50px)); } }
+html.still .ticker-track { flex-wrap: wrap; justify-content: center; width: auto; gap: 14px 44px; }
+html.still .ticker-track li[aria-hidden] { display: none; }
 
 /* ------------------------------------------------------------ sections */
 .sec { padding: 96px 0; }
@@ -185,7 +190,17 @@ html.motion .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 
 /* how it works */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .steps li { position: relative; padding: 22px; border-radius: 16px; background: var(--panel); box-shadow: var(--hi), 0 0 0 1px var(--line); display: grid; align-content: start; gap: 8px; }
-.step-check { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 100px; color: #062312; background: var(--green-text); box-shadow: 0 0 0 5px rgba(74, 222, 128, 0.1); margin-bottom: 12px; }
+.step-status { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 100px; margin-bottom: 12px; font-size: 13px; transition: background-color 0.3s cubic-bezier(0.44, 0, 0.56, 1), color 0.3s, box-shadow 0.3s; }
+.step-status b { font-weight: 500; }
+/* Swiper's step states: number on slate, a running timer on blue, a check on green (its token tints, 8 %). */
+.step-status.todo { color: var(--text-2); background: rgba(148, 163, 184, 0.08); box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.12); }
+.step-status.run { color: #68a5f3; background: rgba(104, 165, 243, 0.08); box-shadow: inset 0 0 0 1px rgba(104, 165, 243, 0.16); }
+.step-status.done { color: var(--green-text); background: rgba(74, 222, 128, 0.08); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.16); }
+.step-status svg { animation: appear14 0.3s var(--appear) both; }
+.step-spin { transform-origin: 8px 8.7px; animation: step-spin 1.2s linear infinite; }
+@keyframes step-spin { to { transform: rotate(-360deg); } }
+.steps li { transition: box-shadow 0.4s var(--appear); }
+.steps li.run { box-shadow: var(--hi), 0 0 0 1px rgba(104, 165, 243, 0.3); }
 .step-n { font-size: 12px; color: var(--faint); font-weight: 500; }
 .steps b { font-size: 17px; font-weight: 600; }
 .steps p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
@@ -200,7 +215,7 @@ html.motion .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 
 .plan.hot { background: radial-gradient(90% 60% at 50% 0%, rgba(61, 142, 240, 0.16), transparent 70%), var(--panel); box-shadow: var(--hi), 0 0 0 1px rgba(61, 142, 240, 0.45), 0 30px 70px -40px rgba(61, 142, 240, 0.6); }
 .plan-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .plan-h h3 { margin: 0; font-size: 20px; font-weight: 600; }
-.hot-chip { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #fff; background: linear-gradient(#3494ed, #0e67c7); padding: 4px 9px; border-radius: 100px; }
+.hot-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #fff; background: linear-gradient(#3494ed, #0e67c7); padding: 4px 9px; border-radius: 100px; }
 .plan-does { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .plan-gets { padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .plan-gets span { font-size: 12px; color: var(--faint); }
@@ -271,7 +286,11 @@ html.motion .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 
 .faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 20px; font-size: 15px; font-weight: 500; }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: "+"; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 100px; background: var(--raised); color: var(--muted); font-size: 17px; font-weight: 400; line-height: 1; transition: transform 0.4s var(--ease); }
+.faq summary::after { transition: transform 0.58s cubic-bezier(0.44, 0, 0.56, 1), background 0.3s, color 0.3s; }
 .faq details[open] summary::after { transform: rotate(45deg); }
+.faq { interpolate-size: allow-keywords; }
+.faq details::details-content { block-size: 0; overflow: hidden; transition: block-size 0.5s cubic-bezier(0.44, 0, 0.56, 1), content-visibility 0.5s allow-discrete; }
+.faq details[open]::details-content { block-size: auto; }
 .faq details p { margin: -4px 20px 18px; color: var(--muted); font-size: 14.5px; line-height: 1.55; max-width: 66ch; }
 
 /* ------------------------------------------------------------ responsive */
@@ -329,3 +348,5 @@ html.motion .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: 
   .flow svg { display: none; }
   .flow-steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 0; margin-top: 4px; }
 }
+
+.hot-chip::before { content: ""; width: 5px; height: 5px; border-radius: 1.5px; background: #fff; }

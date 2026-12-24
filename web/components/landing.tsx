@@ -1,12 +1,12 @@
 "use client";
-// Pieces of the front page that move: the drifting star field behind the hero, the live dashboard that stands up as
-// the page loads and flattens as it scrolls, and the reveal that settles each block in once it is reached. With
-// reduced motion on, the stars hold still, the dashboard lies flat and every block is simply there.
+// Pieces of the front page that move, after the Swiper template: the drifting star field behind the hero, the live
+// dashboard that springs up on load and flattens as it scrolls, section headers that appear as they are reached, the
+// infrastructure ticker and the looping four steps. With reduced motion on, all of it holds still and is simply there.
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { Mark } from "./logo.tsx";
-import { gsap, reducedMotion } from "@/lib/motion.tsx";
+import { reducedMotion } from "@/lib/motion.tsx";
 
 /** Faint stars that drift and twinkle, drawn only while the hero is on screen. */
 export function Stars() {
@@ -57,53 +57,131 @@ export function Stars() {
   return <canvas ref={ref} className="stars" aria-hidden />;
 }
 
+// Swiper's motion, measured from the template (D-069): a critically damped spring for the dashboard, ease-out tweens of
+// 0.5 s for everything that appears, a ticker at 25 px a second, and a stepper that marks one step every 2.4 s.
+
 /**
- * The dashboard frame in the hero. On load it rises from steeply tilted to a slight lean; scrolling the first screen
- * takes it the rest of the way to flat.
+ * The dashboard frame in the hero, as Swiper's: perspective(500px) rotateX, 16 deg at first, springing to a 4.8 deg
+ * lean on load and to flat over the first 300 px of scroll. The spring (angular frequency 16, critically damped)
+ * reproduces the template's curve: about 8 deg after 0.17 s, settled by 0.8 s, and the same lag when scrolled.
  */
 export function TiltFrame({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || reducedMotion()) { el?.style.setProperty("--tilt", "0deg"); return; }
-    const state = { tilt: 26, lift: 60, fade: 0 };
-    let scrollTilt = 1;
-    const apply = () => {
-      el.style.setProperty("--tilt", `${(state.tilt * scrollTilt).toFixed(2)}deg`);
-      el.style.setProperty("--lift", `${state.lift.toFixed(1)}px`);
-      el.style.opacity = String(state.fade);
+    if (!el) return;
+    if (reducedMotion()) { el.style.setProperty("--tilt", "0deg"); return; }
+    const LEAN = 4.77, W = 16;
+    let x = 16, v = 0, raf = 0, last = 0, started = false;
+    const target = () => LEAN * (1 - Math.min(1, Math.max(0, window.scrollY / 300)));
+    const tick = (t: number) => {
+      const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016);
+      last = t;
+      const a = -W * W * (x - target()) - 2 * W * v;
+      v += a * dt; x += v * dt;
+      el.style.setProperty("--tilt", `${x.toFixed(3)}deg`);
+      if (Math.abs(x - target()) > 0.001 || Math.abs(v) > 0.001) raf = requestAnimationFrame(tick);
+      else { raf = 0; last = 0; }
     };
-    apply();
-    const intro = gsap.to(state, { tilt: 9, lift: 0, fade: 1, duration: 1.8, delay: 0.25, ease: "power3.out", onUpdate: apply });
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        // 1 while the frame's top is low in the window, 0 once it reaches the upper fifth.
-        const k = (r.top - window.innerHeight * 0.18) / (window.innerHeight * 0.62);
-        scrollTilt = Math.max(0, Math.min(1, k));
-        apply();
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => { intro.kill(); cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); };
+    const kick = () => { if (started && !raf) raf = requestAnimationFrame(tick); };
+    el.style.setProperty("--tilt", "16deg");
+    const start = window.setTimeout(() => { started = true; kick(); }, 100);
+    window.addEventListener("scroll", kick, { passive: true });
+    return () => { window.clearTimeout(start); cancelAnimationFrame(raf); window.removeEventListener("scroll", kick); };
   }, []);
   return <div className="tilt" ref={ref}><div className="tilt-in">{children}</div></div>;
 }
 
-/** Marks every [data-reveal] inside the page "in" once a fifth of it is on screen; each block settles in only once. */
-export function useReveal(dep: unknown) {
+/**
+ * Swiper's appear-on-scroll: each section header's label pill rises 14 px, its title, subtitle and button 16 px, each
+ * on its own as it comes into view, over 0.5 s with an ease-out of (0, 0, 0.2, 1). Card grids stay still, as there.
+ */
+export function useAppear(dep: unknown) {
   useEffect(() => {
-    const els = [...document.querySelectorAll<HTMLElement>("[data-reveal]:not(.in)")];
+    const els = [...document.querySelectorAll<HTMLElement>(".sec-h .kicker, .sec-h h2, .sec-h > p, .sec-h > div > p, .sec-h > .btn, .sec-h > a, .ticker-h, .sec-more")]
+      .filter((e) => !e.classList.contains("in"));
+    for (const e of els) e.dataset.appear = e.classList.contains("kicker") || e.classList.contains("ticker-h") ? "14" : "16";
     if (reducedMotion() || !("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
     const io = new IntersectionObserver((list) => {
       for (const e of list) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-    }, { threshold: 0.2, rootMargin: "0px 0px -6% 0px" });
+    }, { threshold: 0, rootMargin: "0px 0px -40px 0px" });
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
   }, [dep]);
+}
+
+/** Swiper's logo ticker: the row runs left at 25 px a second without end, faded at both edges, once it is in view. */
+export function Ticker({ items }: { items: string[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const track = el.querySelector<HTMLElement>(".ticker-track");
+    const set = () => { if (track) track.style.setProperty("--ticker-dur", `${(track.scrollWidth / 2 / 25).toFixed(2)}s`); };
+    set();
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) { el.classList.add("in"); } el.classList.toggle("paused", !e?.isIntersecting); });
+    io.observe(el);
+    const ro = new ResizeObserver(set);
+    if (track) ro.observe(track);
+    return () => { io.disconnect(); ro.disconnect(); };
+  }, []);
+  const row = items.map((t, i) => <li key={i}>{t}</li>);
+  return (
+    <div className="ticker" ref={ref}>
+      <ul className="ticker-track" aria-label={items.join(", ")}>{row}{items.map((t, i) => <li key={`b${i}`} aria-hidden>{t}</li>)}</ul>
+    </div>
+  );
+}
+
+export type StepState = "todo" | "run" | "done";
+
+/**
+ * Swiper's four-step loop: while the steps are on screen, step n starts at 2.42 s x n, shows a running timer for
+ * 1.21 s and then its check; after the last step the row holds for 4 s and starts again. Reduced motion: all done.
+ */
+export function useStepper(count: number) {
+  const ref = useRef<HTMLOListElement>(null);
+  const [states, setStates] = useState<StepState[]>(() => Array(count).fill("done"));
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reducedMotion()) return;
+    const STEP = 2420, RUN = 1210, HOLD = 4000;
+    const CYCLE = STEP * (count - 1) + RUN + HOLD;
+    let raf = 0, t0 = 0, on = false;
+    const frame = (t: number) => {
+      if (!t0) t0 = t;
+      const k = (t - t0) % CYCLE;
+      const next = Array.from({ length: count }, (_, i): StepState => (k < i * STEP ? "todo" : k < i * STEP + RUN ? "run" : "done"));
+      setStates((prev) => (prev.join() === next.join() ? prev : next));
+      if (on) raf = requestAnimationFrame(frame);
+    };
+    setStates(Array(count).fill("todo"));
+    const io = new IntersectionObserver(([e]) => {
+      const vis = !!e?.isIntersecting;
+      if (vis && !on) { on = true; t0 = 0; raf = requestAnimationFrame(frame); }
+      if (!vis && on) { on = false; cancelAnimationFrame(raf); }
+    }, { threshold: 0.3 });
+    io.observe(el);
+    return () => { on = false; cancelAnimationFrame(raf); io.disconnect(); };
+  }, [count]);
+  return { ref, states };
+}
+
+/** A step's status circle: its number, a running timer, or a check. */
+export function StepStatus({ n, state }: { n: number; state: StepState }) {
+  return (
+    <span className={`step-status ${state}`} aria-hidden>
+      {state === "todo" ? <b>{n}</b> : state === "run" ? (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <path d="M6.5 1.5h3" /><path d="M8 1.5v1.6" />
+          <g className="step-spin"><path d="M3.2 6.2a5.2 5.2 0 1 0 1.6-2" /><path d="M3 2.9v2.4h2.4" /></g>
+          <path d="M8 6.4v2.4l1.5 1" />
+        </svg>
+      ) : (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="8" r="5.6" /><path d="m5.6 8.2 1.6 1.6 3.2-3.4" /></svg>
+      )}
+    </span>
+  );
 }
 
 /** The miniature app the hero shows: the real sidebar's pages, with the live numbers drawn into it. */

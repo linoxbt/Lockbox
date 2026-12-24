@@ -102,13 +102,17 @@ Every page is listed in the app's sidebar; on phones the same list opens from th
 The interface follows the dark finance-dashboard language of the Swiper template on the Framer marketplace: a
 near-black ground, panels lit by a hairline along their top edge, Inter at every size with IBM Plex Mono only for
 addresses and hashes, and pill buttons. Two colours mean the same thing everywhere: blue for the lender's share and a
-locked lockbox, green for the business's share and an unlocked one; amber marks mainnet. The front page opens on a
-live miniature of the app, tilted back in 3D, that stands up as the page loads and flattens as you scroll, over a
-faint drifting star field; its payment order replays the newest repaid invoice from the chain. Screens say *client*
+locked lockbox, green for the business's share and an unlocked one; amber marks mainnet. The motion is Swiper's
+too, measured from the template: the front page opens on a live miniature of the app tilted back in perspective, which
+springs up as the page loads and lies flat after the first 300 px of scroll, over a faint drifting star field; headings
+rise into place as they are reached; the infrastructure row runs as a ticker; the four steps mark themselves done one
+after another, a running timer and then a check, and start again; live dots breathe; and buttons light their ring on
+hover. The payment order replays the newest repaid invoice from the chain. Screens say *client*
 and *lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
 error is named. The logo is the Swiper template's own mark: two equal planes leaning right, white in front of grey, with
 a dark seam between them, set beside the Lockbox wordmark in Inter. It carries no colour, so blue and green keep
-meaning money and state. The mark's files and brand sheet are in [`brand/`](brand). Reduced-motion settings are respected. See [D-067](DECISIONS.md).
+meaning money and state. The mark's files and brand sheet are in [`brand/`](brand). With reduced motion on, nothing moves and everything is shown at once. See [D-067](DECISIONS.md) and
+[D-069](DECISIONS.md).
 
 ## How Lockbox works
 

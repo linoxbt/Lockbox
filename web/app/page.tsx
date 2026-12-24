@@ -5,12 +5,12 @@
 // lockbox and indexer, the refusals are the contract's own error codes, the checks are the lender desk's own list,
 // and the proof figures come from evidence/ (web/lib/proof-data.json, which `pnpm verify` keeps in step).
 import Link from "next/link";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CHECK_LABELS } from "@lockbox/core";
 import { PaymentFlow } from "@/components/flow.tsx";
 import { SiteFooter } from "@/components/footer.tsx";
 import { Icon } from "@/components/icons.tsx";
-import { DashChrome, Stars, TiltFrame, useReveal } from "@/components/landing.tsx";
+import { DashChrome, Stars, StepStatus, Ticker, TiltFrame, useAppear, useStepper } from "@/components/landing.tsx";
 import { Logo } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
 import { NetworkSwitch } from "@/components/network.tsx";
@@ -27,7 +27,6 @@ import { pickStory, type Story, type StoryStep } from "@/lib/story.ts";
 import "./landing.css";
 
 const n = (v: bigint) => Number(v) / 1e7;
-const delay = (s: number) => ({ "--d": `${s}s` }) as CSSProperties;
 
 /** Totals for the hero's dashboard, from the indexer's invoices and events. */
 function totals(invoices: IndexedInvoice[], events: IndexedEvent[]) {
@@ -63,7 +62,8 @@ export default function Home() {
   const net = CONFIG.mainnet ? "mainnet" : "testnet";
   const capBps = core.data?.maxBps ?? 8000;
   const cap = `${capBps / 100}%`;
-  useReveal(loading);
+  useAppear(loading);
+  const stepper = useStepper(STEPS.length);
 
   return (
     <div className="l">
@@ -111,18 +111,16 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="built" data-reveal>
+      <section className="built">
         <div className="l-wrap">
-          <p>Built on open Stellar infrastructure</p>
-          <ul>
-            <li>Stellar</li><li>Soroban</li><li>Circle USDC</li><li>Horizon</li><li>Stellar Wallets Kit</li>
-          </ul>
+          <p className="ticker-h">Built on open Stellar infrastructure</p>
+          <Ticker items={["Stellar", "Soroban", "Circle USDC", "Horizon", "Stellar RPC", "Stellar Wallets Kit", "Varial", "Stellar Expert"]} />
         </div>
       </section>
 
       <section className="sec" id="platform">
         <div className="l-wrap">
-          <div className="sec-h split" data-reveal>
+          <div className="sec-h split">
             <div>
               <span className="kicker">The platform</span>
               <h2>Everything an invoice advance needs, in one contract</h2>
@@ -130,7 +128,7 @@ export default function Home() {
             <Link className="btn btn-secondary" href="/protocol"><span className="chev">Read the protocol</span></Link>
           </div>
           <div className="feat2">
-            <article className="fcard" data-reveal>
+            <article className="fcard">
               <FHead icon={<Icon.Invoice size={18} />} chip="Business" />
               <h3>Every invoice has its own address</h3>
               <p>Clients pay it from any Stellar wallet. The money lands in your lockbox, tagged with the invoice.</p>
@@ -145,7 +143,7 @@ export default function Home() {
                 ) : <div className="frow muted">Reading the latest invoice…</div>}
               </div>
             </article>
-            <article className="fcard" data-reveal style={delay(0.08)}>
+            <article className="fcard">
               <FHead icon={<Icon.Lock size={18} />} chip="Contract" />
               <h3>The lender is repaid first, automatically</h3>
               <p>While an advance is open, every payment into the lockbox goes to the lender until principal and fee are covered.</p>
@@ -158,7 +156,7 @@ export default function Home() {
                 ) : <div className="frow muted">{loading ? "Reading the chain…" : "No repaid advance on this network yet."}</div>}
               </div>
             </article>
-            <article className="fcard" data-reveal>
+            <article className="fcard">
               <FHead icon={<Icon.Shield size={18} />} chip="Lender" />
               <h3>Six checks before any advance</h3>
               <p>The lender desk runs them against the chain. Advance stays disabled until every one passes.</p>
@@ -169,7 +167,7 @@ export default function Home() {
                 </ul>
               </div>
             </article>
-            <article className="fcard" data-reveal style={delay(0.08)}>
+            <article className="fcard">
               <FHead icon={<Icon.Qr size={18} />} chip="Client" />
               <h3>Anyone can check a pay link</h3>
               <p>The pay page confirms the factory made the lockbox and that it pays in the known USDC, before anyone pays.</p>
@@ -181,7 +179,7 @@ export default function Home() {
               </div>
             </article>
           </div>
-          <ul className="badges" data-reveal>
+          <ul className="badges">
             <li><Icon.Shield size={15} />No admin key</li>
             <li><Icon.Lock size={15} />Immutable contracts</li>
             <li><Icon.Check size={15} />{lead("contract-tests")} contract tests</li>
@@ -193,7 +191,7 @@ export default function Home() {
 
       <section className="sec" id="rules">
         <div className="l-wrap">
-          <div className="sec-h center" data-reveal>
+          <div className="sec-h center">
             <span className="kicker">Guarantees</span>
             <h2>What the contract refuses</h2>
             <p>Rules in the code, not policies. Each one fails the transaction with its own error.</p>
@@ -202,7 +200,7 @@ export default function Home() {
             {RULES.map(([title, code, num], i) => {
               const I = RULE_ICONS[i % RULE_ICONS.length]!;
               return (
-                <div key={code} className="rcard" data-reveal style={delay((i % 3) * 0.06)}>
+                <div key={code} className="rcard">
                   <span className="ricon"><I size={18} /></span>
                   <h3>{title}</h3>
                   <code>Error #{num} {code}</code>
@@ -210,18 +208,18 @@ export default function Home() {
               );
             })}
           </div>
-          <div className="sec-more" data-reveal><Link className="link" href="/protocol">All 19 errors and the order they are checked</Link></div>
+          <div className="sec-more"><Link className="link" href="/protocol">All 19 errors and the order they are checked</Link></div>
         </div>
       </section>
 
       <section className="sec" id="story">
         <div className="l-wrap">
-          <div className="sec-h center" data-reveal>
+          <div className="sec-h center">
             <span className="kicker">One real invoice</span>
             <h2>{story ? `Invoice ${story.invoice}, from advance to repayment` : "One invoice, from advance to repayment"}</h2>
             <p>Every step below is a Stellar {net} transaction you can open.</p>
           </div>
-          <div className="story" data-reveal>
+          <div className="story">
             <div className="story-flow"><PaymentFlow story={story} loading={loading} /></div>
             <div className="story-side">
               <div className="stiles">
@@ -238,17 +236,17 @@ export default function Home() {
 
       <section className="sec" id="how">
         <div className="l-wrap">
-          <div className="sec-h split" data-reveal>
+          <div className="sec-h split">
             <div>
               <span className="kicker">How it works</span>
               <h2>Four steps, three signatures</h2>
             </div>
             <Link className="btn btn-secondary" href="/business"><span className="chev">Start with an invoice</span></Link>
           </div>
-          <ol className="steps">
+          <ol className="steps" ref={stepper.ref}>
             {STEPS.map(([who, title, line], i) => (
-              <li key={title} data-reveal style={delay(i * 0.07)}>
-                <span className="step-check"><Icon.Check size={14} /></span>
+              <li key={title} className={stepper.states[i]}>
+                <StepStatus n={i + 1} state={stepper.states[i] ?? "done"} />
                 <span className="step-n">Step {i + 1}</span>
                 <b>{title}</b>
                 <p>{line}</p>
@@ -261,14 +259,14 @@ export default function Home() {
 
       <section className="sec" id="people">
         <div className="l-wrap">
-          <div className="sec-h center" data-reveal>
+          <div className="sec-h center">
             <span className="kicker">Three parties</span>
             <h2>One contract, three people</h2>
             <p>Each signs only what is theirs to sign. Nobody has to trust anybody to pass money on.</p>
           </div>
           <div className="plans">
             {PEOPLE.map((p, i) => (
-              <article key={p.name} className={`plan ${p.tone}${p.tone === "lender" ? " hot" : ""}`} data-reveal style={delay(i * 0.07)}>
+              <article key={p.name} className={`plan ${p.tone}${p.tone === "lender" ? " hot" : ""}`}>
                 <div className="plan-h"><h3>{p.name}</h3>{p.tone === "lender" ? <span className="hot-chip">Repaid first</span> : null}</div>
                 <p className="plan-does">{p.does}</p>
                 <div className="plan-gets"><span>Gets</span><b>{p.gets}</b></div>
@@ -286,7 +284,7 @@ export default function Home() {
 
       <section className="sec" id="calc">
         <div className="l-wrap">
-          <div className="sec-h center" data-reveal>
+          <div className="sec-h center">
             <span className="kicker">Work it out</span>
             <h2>What an advance looks like</h2>
             <p>The cap comes from this lockbox. The fee is whatever the business and lender agree.</p>
@@ -297,7 +295,7 @@ export default function Home() {
 
       <section className="sec" id="proof">
         <div className="l-wrap">
-          <div className="sec-h split" data-reveal>
+          <div className="sec-h split">
             <div>
               <span className="kicker">Proof</span>
               <h2>Proven on mainnet with real USDC</h2>
@@ -306,7 +304,7 @@ export default function Home() {
           </div>
           <div className="cases">
             {CASES.map(([num, tag, title, href], i) => (
-              <Link key={title} href={href} className="case" data-reveal style={delay(i * 0.07)}>
+              <Link key={title} href={href} className="case">
                 <span className="case-tag">{tag}</span>
                 <b>{num}</b>
                 <span className="case-t">{title}</span>
@@ -314,14 +312,14 @@ export default function Home() {
               </Link>
             ))}
           </div>
-          <p className="sec-note" data-reveal>Every figure is re-checked against the chain by one command, <code>pnpm verify</code>.</p>
-          <div className="parts" data-reveal>
+          <p className="sec-note">Every figure is re-checked against the chain by one command, <code>pnpm verify</code>.</p>
+          <div className="parts">
             <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer"><b>Factory</b><span>One lockbox per business</span></a>
             <a href={explorerContract(L)} target="_blank" rel="noreferrer"><b>Lockbox</b><span>Payments, invoices, the open advance</span></a>
             <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer"><b>USDC</b><span>Circle&apos;s Stellar asset contract</span></a>
             <Link href="/status"><b>Indexer and keeper</b><span>History from events, repayments on time</span></Link>
           </div>
-          <div className="live" data-reveal>
+          <div className="live">
             <span className="live-h"><i className={d ? (d.locked ? "locked" : "unlocked") : ""} />Live on Stellar {net}</span>
             <div><span>State</span><b className={d ? (d.locked ? "locked" : "unlocked") : ""}>{d ? d.word : "…"}</b></div>
             <div><span>In the lockbox</span><b>{state.data ? `${usdc(state.data.balance)} USDC` : "…"}</b></div>
@@ -333,11 +331,11 @@ export default function Home() {
 
       <section className="sec" id="questions">
         <div className="l-wrap faq-wrap">
-          <div className="sec-h center" data-reveal>
+          <div className="sec-h center">
             <span className="kicker">Questions</span>
             <h2>Frequently asked</h2>
           </div>
-          <div className="faq" data-reveal>
+          <div className="faq">
             {FAQ.map(([q, a]) => (
               <details key={q}><summary>{q}</summary><p>{a}</p></details>
             ))}
@@ -419,7 +417,7 @@ function Calculator({ capBps }: { capBps: number }) {
   const fee = Math.min(advance * (feePct / 100), amount - advance);
   const f = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
-    <div className="calc" data-reveal>
+    <div className="calc">
       <div className="calc-in">
         <label>
           <span className="calc-l">Invoice amount<b>{f(amount)} USDC</b></span>
