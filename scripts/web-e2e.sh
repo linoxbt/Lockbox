@@ -14,6 +14,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$ROOT/scripts/lib.sh"
 load_env
+# A run spends testnet USDC from the client and the financier; top both up from the testnet DEX first, so a run never
+# fails on what an earlier one left behind.
+ensure_usdc client 400000000 >/dev/null   # 40 USDC
+ensure_usdc financier 200000000 >/dev/null  # 20 USDC
 export BUSINESS_SECRET CLIENT_SECRET FINANCIER_SECRET
 BUSINESS_SECRET="$(st keys secret business)"
 CLIENT_SECRET="$(st keys secret client)"

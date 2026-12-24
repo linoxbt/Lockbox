@@ -127,6 +127,25 @@ async function withdrawAll(biz: Page, why: string) {
   log(`business withdraws ${await text(biz, "balance")} (${why}): ${await tx(biz, "withdraw")}`);
 }
 
+/**
+ * A run that failed halfway can leave a request or a financing open, which locks the lockbox and changes what the
+ * business desk shows, so the next run would fail too. Close them first, through the app: the business revokes a
+ * request, the financier releases a financing (testnet USDC only; web-e2e.sh refuses mainnet).
+ */
+async function leftovers(biz: Page, fin: Page) {
+  await biz.getByTestId("balance").filter({ hasNotText: "…" }).waitFor();
+  await biz.waitForTimeout(300);
+  const reason = biz.getByTestId("withdraw-reason");
+  const why = (await reason.isVisible()) ? ((await reason.textContent()) ?? "") : "";
+  if (/RequestPending/.test(why)) log(`leftover request: business revokes: ${await tx(biz, "revoke")}`);
+  if (/FinancingOpen/.test(why)) {
+    await fin.getByTestId("active-card").waitFor({ timeout: 30_000 });
+    await fin.getByTestId("release-confirm").check();
+    log(`leftover financing: financier releases: ${await tx(fin, "release")}`);
+  }
+  if (why) await unlocked(biz);
+}
+
 /** Business: open an invoice's detail and request an advance. */
 async function request(biz: Page, id: string, principal: string, fee: string) {
   const detail = biz.getByTestId("detail").filter({ hasText: `Invoice ${id}:` });
@@ -164,6 +183,7 @@ try {
   const biz = await open(browser, secrets.business, "/business");
   const cli = await open(browser, secrets.client, "/business"); // navigates to pay links below
   const fin = await open(browser, secrets.financier, "/financier");
+  await leftovers(biz, fin);
   await withdrawAll(biz, "start clean");
 
   // A. Partly paid invoice: the checklist must refuse it.
