@@ -1,0 +1,33 @@
+{
+  "what": "advance run: the keeper repays the financier from the payment (financing settles)",
+  "proves": "The lockbox paid the lender out of the client's payment before the business could touch it.",
+  "network": "Stellar mainnet",
+  "hash": "6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2",
+  "explorer": "https://stellar.expert/explorer/public/tx/6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2",
+  "ledger": 66169332,
+  "time": "2026-12-24T18:48:10Z",
+  "status": "success",
+  "feeXlm": "0.0010409",
+  "signedBy": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L",
+  "signedByRole": "keeper-2",
+  "signedWith": "keeper (no wallet)",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "sweep",
+  "arguments": [],
+  "usdcTransfers": [
+    {
+      "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "fromRole": "lockbox contract",
+      "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+      "toRole": "live-fin-1",
+      "amount": "0.2100000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T18-43-30-484Z-mainnet-browser-advance-PASS.json",
+  "step": 11,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-11-the-keeper-repays-the-financier-from-the-payment-financing-settles-.png",
+    "walletPrompt": null
+  }
+}

@@ -1,7 +1,7 @@
-# pnpm test:contracts, run 2026-12-22 at commit 6f144ac
+# pnpm test:contracts, run 2026-12-24 at commit d8d0b98
      Running unittests src/lib.rs (target/debug/deps/lockbox-31d9c0ea17dec611)
-test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.09s
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.47s
      Running unittests src/lib.rs (target/debug/deps/lockbox_factory-b42ac18fa0e92752)
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
      Running unittests src/lib.rs (target/debug/deps/lockbox_spike-7e49784866a3b8b3)
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

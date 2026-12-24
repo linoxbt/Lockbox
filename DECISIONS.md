@@ -1540,3 +1540,18 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   background. An earlier draft in this round, a white plane over a blue one ending in a coin, was replaced the same
   day. It replaces D-063's coin-in-an-L everywhere: header, sidebar, invoice card, favicon (on a dark tile so it
   shows on light tab bars), phone icon, share image and `brand/`.
+
+## D-068 Full live end-to-end on both networks after the Swiper rebuild (Dec 24)
+
+- **Testnet:** the scripted demo (12 transactions, 8 wrong moves refused, invoices 41 and 42) and the browser
+  end-to-end (36 of 36 steps, invoices 43 to 45) both pass against the rebuilt app; every page of the hosted site
+  passes on both networks at desktop and phone width (footer reachable, no sideways scroll, no console errors).
+- **Mainnet, the owner's go-ahead ("run a full live end-to-end test on both networks"):** the live advance run in Varial
+  through the hosted site, invoice 8 for 0.30 USDC, PASS 12 of 12 at the first attempt
+  (`evidence/runs/2026-12-24T18-43-30-484Z-mainnet-browser-advance-PASS.json`). Its 6 setup and 7 run transactions are in
+  `evidence/mainnet/browser-2026-12-24/transactions.json` with receipts `advance/17` to `23`; the ledger is now 130
+  transactions. Both throwaway wallets were closed back into the owner's wallet (0.70 USDC, 0.13 XLM of fees).
+- **Test counts:** `pnpm verify --tests` showed the suites had grown since their records (Dec 22): 118 contract tests
+  (107 lockbox) and 78 TypeScript tests (42 indexer), all passing. The records in `evidence/tests/`, the claims and the
+  README now say so.
+

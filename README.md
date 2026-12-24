@@ -18,13 +18,13 @@ trust Maya to pay anyone back, so a lender can say yes.
 
 | What was checked | Result | Record |
 |---|---|---|
-| Contract tests | 111 pass | [tests/contracts.txt](evidence/tests/contracts.txt) |
-| TypeScript tests | 64 pass | [tests/js.txt](evidence/tests/js.txt) |
+| Contract tests | 118 pass | [tests/contracts.txt](evidence/tests/contracts.txt) |
+| TypeScript tests | 78 pass | [tests/js.txt](evidence/tests/js.txt) |
 | Browser test on live testnet | 36 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-22.log) |
 | Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
 | Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
-| Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (33 steps); 33 real-USDC transactions succeeded, 31 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
-| Every mainnet transaction, replayed | 112 transactions signed by Lockbox accounts since the deploy, all successful; the [proof page](https://lockbox-stellar.netlify.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
+| Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (35 steps); 40 real-USDC transactions succeeded, 37 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
+| Every mainnet transaction, replayed | 130 transactions signed by Lockbox accounts since the deploy, all successful; the [proof page](https://lockbox-stellar.netlify.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
 | Cost of the whole mainnet deploy and demo | 30.78 XLM in network fees, over 28 transactions | [mainnet/fees.json](evidence/mainnet/fees.json) |
 | Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
 | Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |

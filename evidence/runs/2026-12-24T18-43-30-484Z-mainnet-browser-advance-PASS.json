@@ -1,0 +1,215 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "advance",
+  "network": "mainnet",
+  "app": "https://lockbox-stellar.netlify.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T18:43:30.484Z",
+  "finishedAt": "2026-12-24T18:48:33.590Z",
+  "result": "PASS",
+  "passed": 12,
+  "total": 12,
+  "transactions": 7,
+  "summary": "A 0.30 USDC invoice is advanced 0.20 (+0.01 fee); the client pays in full; the keeper repays the financier from that payment; the business withdraws the rest.",
+  "invoice": "8",
+  "invoiceNumber": "LIVE-202612241843-A",
+  "amountUsdc": "0.30",
+  "advanceUsdc": "0.20",
+  "feeUsdc": "0.01",
+  "wallets": {
+    "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+    "client": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+    "financier": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B"
+  },
+  "walletPrompts": [
+    {
+      "wallet": "business",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-01-business-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-03-business-varial-create.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.099694 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-06-business-varial-request.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.0445776 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-12-business-varial-withdraw.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nUSDC\n+0.09\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.0012199 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-04-client-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGC4J…LQMN\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-05-client-varial-ack.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nWallet\nGC4J…LQMN\nNetwork\nMain Net\nFee\n0.0008996 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-10-client-varial-pay.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nUSDC\n-0.3\nWallet\nGC4J…LQMN\nNetwork\nMain Net\nFee\n0.0011733 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "financier",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-07-financier-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBXT…IW6B\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "financier",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-08-financier-varial-advance.png",
+      "text": "Confirm Transaction\nlockbox-stellar.netlify.app\nThis site was flagged as malicious\nUSDC\n-0.2\nWallet\nGBXT…IW6B\nNetwork\nMain Net\nFee\n0.0039159 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "business",
+      "name": "connect the business wallet in Varial",
+      "ok": true,
+      "at": "2026-12-24T18:43:30.592Z",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-01-connect-the-business-wallet-in-varial.png"
+    },
+    {
+      "n": 2,
+      "actor": "business",
+      "name": "withdraw anything left in the lockbox first",
+      "ok": true,
+      "at": "2026-12-24T18:44:09.910Z",
+      "note": "nothing to withdraw: Nothing to withdraw",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-02-withdraw-anything-left-in-the-lockbox-first.png"
+    },
+    {
+      "n": 3,
+      "actor": "business",
+      "name": "create a 0.30 USDC invoice for the client",
+      "ok": true,
+      "at": "2026-12-24T18:44:10.069Z",
+      "tx": "d1158df2e7b6182696cd84a2d8acd8abeaaaa3451c7c3c31511a8a95f9decc65",
+      "note": "invoice 8, LIVE-202612241843-A",
+      "explorer": "https://stellar.expert/explorer/public/tx/d1158df2e7b6182696cd84a2d8acd8abeaaaa3451c7c3c31511a8a95f9decc65",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-03-business-varial-create.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-03-create-a-0-30-usdc-invoice-for-the-client.png"
+    },
+    {
+      "n": 4,
+      "actor": "client",
+      "name": "open the pay link and connect the client wallet",
+      "ok": true,
+      "at": "2026-12-24T18:44:23.480Z",
+      "note": "Unpaid 0.00 of 0.30 paid",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-04-open-the-pay-link-and-connect-the-client-wallet.png"
+    },
+    {
+      "n": 5,
+      "actor": "client",
+      "name": "acknowledge the invoice with its number",
+      "ok": true,
+      "at": "2026-12-24T18:44:42.711Z",
+      "tx": "cc8b72905fef54b0738f22bf21139e6709763870c79c0bea450452316556672e",
+      "explorer": "https://stellar.expert/explorer/public/tx/cc8b72905fef54b0738f22bf21139e6709763870c79c0bea450452316556672e",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-05-client-varial-ack.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-05-acknowledge-the-invoice-with-its-number.png"
+    },
+    {
+      "n": 6,
+      "actor": "business",
+      "name": "request a 0.20 USDC advance with a 0.01 fee",
+      "ok": true,
+      "at": "2026-12-24T18:44:53.117Z",
+      "tx": "57a78f47618488744987b9c6fddaabc016d93f2e84eb2a2394d8e790215c0c8c",
+      "explorer": "https://stellar.expert/explorer/public/tx/57a78f47618488744987b9c6fddaabc016d93f2e84eb2a2394d8e790215c0c8c",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-06-business-varial-request.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-06-request-a-0-20-usdc-advance-with-a-0-01-fee.png"
+    },
+    {
+      "n": 7,
+      "actor": "financier",
+      "name": "connect the financier wallet; every pre-advance check passes",
+      "ok": true,
+      "at": "2026-12-24T18:46:01.853Z",
+      "note": "{\"factory\":true,\"usdc\":true,\"terms\":true,\"invoice\":true,\"rpc\":true,\"indexer\":true}",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-07-connect-the-financier-wallet-every-pre-advance-check-passes.png"
+    },
+    {
+      "n": 8,
+      "actor": "financier",
+      "name": "advance 0.20 USDC to the business",
+      "ok": true,
+      "at": "2026-12-24T18:46:54.442Z",
+      "tx": "e0966f538280ccdaa4d0d5d497bfe47d661f833245156e10da4fbd15ad43ada6",
+      "explorer": "https://stellar.expert/explorer/public/tx/e0966f538280ccdaa4d0d5d497bfe47d661f833245156e10da4fbd15ad43ada6",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-08-financier-varial-advance.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-08-advance-0-20-usdc-to-the-business.png"
+    },
+    {
+      "n": 9,
+      "actor": "business",
+      "name": "withdraw is locked while the advance is open",
+      "ok": true,
+      "at": "2026-12-24T18:47:40.018Z",
+      "note": "Locked: a financing is open (FinancingOpen)",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-09-withdraw-is-locked-while-the-advance-is-open.png"
+    },
+    {
+      "n": 10,
+      "actor": "client",
+      "name": "pay the invoice in full: 0.30 USDC",
+      "ok": true,
+      "at": "2026-12-24T18:47:46.009Z",
+      "tx": "6f6d4e8ae03ac440e08ae622422a65f448dc62928c880a26edd836b44ff388b0",
+      "explorer": "https://stellar.expert/explorer/public/tx/6f6d4e8ae03ac440e08ae622422a65f448dc62928c880a26edd836b44ff388b0",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-10-client-varial-pay.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-10-pay-the-invoice-in-full-0-30-usdc.png"
+    },
+    {
+      "n": 11,
+      "actor": "financier",
+      "name": "the keeper repays the financier from the payment (financing settles)",
+      "ok": true,
+      "at": "2026-12-24T18:47:57.416Z",
+      "tx": "6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2",
+      "note": "661693328settled (repaid in full)6f98b987…ec05d6d2 ↗",
+      "explorer": "https://stellar.expert/explorer/public/tx/6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-08-financier-varial-advance.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-11-the-keeper-repays-the-financier-from-the-payment-financing-settles-.png"
+    },
+    {
+      "n": 12,
+      "actor": "business",
+      "name": "withdraw what is left after repayment",
+      "ok": true,
+      "at": "2026-12-24T18:48:20.246Z",
+      "tx": "54a938f413afcda2c008b1d9d592a184a6370fb9fe96663ce7bffb07a474cada",
+      "note": "withdrew 0.09 USDC",
+      "explorer": "https://stellar.expert/explorer/public/tx/54a938f413afcda2c008b1d9d592a184a6370fb9fe96663ce7bffb07a474cada",
+      "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-12-business-varial-withdraw.png",
+      "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-12-withdraw-what-is-left-after-repayment.png"
+    }
+  ]
+}

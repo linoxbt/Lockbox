@@ -17,8 +17,8 @@
   "claims": [
     {
       "id": "contract-tests",
-      "claim": "111 contract tests pass (100 lockbox, 9 factory, 2 spike)",
-      "value": 111,
+      "claim": "118 contract tests pass (107 lockbox, 9 factory, 2 spike)",
+      "value": 118,
       "evidence": "evidence/tests/contracts.txt",
       "check": {
         "kind": "tests",
@@ -28,8 +28,8 @@
     },
     {
       "id": "ts-tests",
-      "claim": "64 TypeScript tests pass (36 core, 28 indexer)",
-      "value": 64,
+      "claim": "78 TypeScript tests pass (36 core, 42 indexer)",
+      "value": 78,
       "evidence": "evidence/tests/js.txt",
       "check": {
         "kind": "tests",
@@ -76,7 +76,7 @@
     },
     {
       "id": "mainnet-browser",
-      "claim": "4 live runs on mainnet in a real browser pass (33 steps): 33 real-USDC transactions, 31 of them signed in the Varial (Freighter) extension's own prompt, all successful",
+      "claim": "4 live runs on mainnet in a real browser pass (35 steps): 40 real-USDC transactions, 37 of them signed in the Varial (Freighter) extension's own prompt, all successful",
       "value": 4,
       "evidence": "evidence/mainnet/browser-2026-12-24/transactions.json",
       "check": {
@@ -89,16 +89,16 @@
           "release",
           "refused"
         ],
-        "steps": 33,
-        "transactions": 33,
-        "signedInWallet": 31,
-        "feesStroops": 5988985
+        "steps": 35,
+        "transactions": 40,
+        "signedInWallet": 37,
+        "feesStroops": 7296565
       }
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 112 in all since the deploy, succeeded; the proof page replays each one",
-      "value": 112,
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 130 in all since the deploy, succeeded; the proof page replays each one",
+      "value": 130,
       "evidence": "evidence/mainnet/all-transactions.json",
       "check": {
         "kind": "mainnet-ledger",

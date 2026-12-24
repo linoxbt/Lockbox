@@ -1,7 +1,7 @@
-# pnpm test:js, run 2026-12-22 at commit 6f144ac
+# pnpm test:js, run 2026-12-24 at commit d8d0b98
 packages/core test: # tests 36
 packages/core test: # pass 36
 packages/core test: # fail 0
-indexer test: # tests 28
-indexer test: # pass 28
+indexer test: # tests 42
+indexer test: # pass 42
 indexer test: # fail 0

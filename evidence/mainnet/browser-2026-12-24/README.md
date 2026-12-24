@@ -2,7 +2,21 @@
 
 Four runs on Stellar mainnet with real USDC, through the hosted mainnet app (https://lockbox-app-mainnet-production.up.railway.app, retired since: the same app now runs at https://lockbox-stellar.netlify.app/?network=mainnet, D-055 and D-056). Every wallet is a separate Chromium profile with **Varial 5.55.0** (the wallet formerly called Freighter, installed from its Chrome Web Store package), imported from its recovery phrase. Nothing is injected into the app: each transaction was built by the app, shown in Varial's own prompt, approved there and submitted. The script is [`scripts/tools/live-mainnet.ts`](../../../scripts/tools/live-mainnet.ts), started by [`scripts/live-runs.sh`](../../../scripts/live-runs.sh).
 
-**Result:** all four runs pass. 33 run transactions (31 signed in Varial, 2 by the keeper) and 23 setup transactions, all successful on mainnet, for 0.5989 XLM in fees. The advance run was run again in the afternoon on the redesigned app (below). `pnpm verify` re-checks each one against Horizon ([`transactions.json`](transactions.json)).
+**Result:** all four runs pass. 40 run transactions (37 signed in Varial, 3 by the keeper) and 29 setup transactions, all successful on mainnet, for 0.7297 XLM in fees. The advance run was run again in the afternoon on the redesigned app and in the evening on the Swiper rebuild (below). `pnpm verify` re-checks each one against Horizon ([`transactions.json`](transactions.json)).
+
+## The evening advance run (invoice 8)
+
+The advance run again, at 18:43 to 18:48 UTC, on the frontend rebuilt in the Swiper template's language (D-067) at
+https://lockbox-stellar.netlify.app with mainnet picked, and the hosted `keeper-2`. It passed first time, 12 of 12
+steps, and is now the advance run's latest pass, so `pnpm verify` counts it (35 steps across the four runs).
+
+A 0.30 USDC invoice (invoice 8, `LIVE-202612241843-A`) is created and acknowledged in Varial, advanced 0.20 with a
+0.01 fee after every pre-advance check passes, paid in full by the client; the hosted keeper repays the lender 0.21
+from that payment; the business withdraws the 0.09 left. 7 run transactions, 6 signed in Varial and 1 by the keeper:
+receipts `receipts/advance/17` to `23`, screenshots in [`../browser-2026-12-24-1843/`](../browser-2026-12-24-1843/).
+Setup reopened `live-fin-1` (1.6 XLM, 0.21 USDC) and `live-client-1` (1.6 XLM, 0.30 USDC) from the owner's wallet;
+afterwards both returned their USDC, removed their trustlines and merged back. The owner's wallet ends with the same
+0.70 USDC; setup, run and closing cost 0.13 XLM in fees.
 
 ## The afternoon advance run (invoice 7)
 
