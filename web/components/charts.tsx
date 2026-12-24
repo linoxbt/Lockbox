@@ -1,11 +1,11 @@
 "use client";
 // Small SVG charts for the overview. One axis per chart, thin marks, a hover
 // tooltip on every mark, and a table view of the same numbers. Colours are the
-// two series slots validated on the sheet surface (#f7f9f6): lender blue first,
-// ledger green second. Text always uses the text tokens, never a series colour.
+// two series slots validated on the dark panel (#101012): lender blue first,
+// business green second. Text always uses the text tokens, never a series colour.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-const SERIES = ["#3b62b3", "#1b8d5c"] as const;
+const SERIES = ["#3d8ef0", "#2fb86c"] as const;
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -111,12 +111,12 @@ export function TimeLine({ points, unit, height = 240 }: { points: TimePoint[]; 
           ))}
           <path d={area} fill={SERIES[0]} opacity={0.1} />
           <path d={d} fill="none" stroke={SERIES[0]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          <circle cx={X(last.t)} cy={Y(last.v)} r={4.5} fill={SERIES[0]} stroke="#f7f9f6" strokeWidth={2} />
+          <circle cx={X(last.t)} cy={Y(last.v)} r={4.5} fill={SERIES[0]} stroke="#101012" strokeWidth={2} />
           <text x={X(last.t) + 10} y={Y(last.v)} className="endlabel" dominantBaseline="middle">{fmt(last.v)} {unit}</text>
           {h ? (
             <g pointerEvents="none">
               <line x1={X(h.t)} x2={X(h.t)} y1={pad.t} y2={pad.t + ih} className="crosshair" />
-              <circle cx={X(h.t)} cy={Y(h.v)} r={5} fill={SERIES[0]} stroke="#f7f9f6" strokeWidth={2} />
+              <circle cx={X(h.t)} cy={Y(h.v)} r={5} fill={SERIES[0]} stroke="#101012" strokeWidth={2} />
             </g>
           ) : null}
           <rect x={pad.l} y={pad.t} width={iw} height={ih} fill="transparent" onPointerMove={move} onPointerLeave={() => setHover(null)} />

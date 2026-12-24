@@ -1510,3 +1510,33 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
 - **Footer:** only the front page had one; the app pages ended at their last card. The footer is now one component
   (`web/components/footer.tsx`) under the front page and every app page. The pay page keeps its checkout frame
   without it, since a client paying an invoice has no use for the back-office links.
+
+## D-067 The frontend rebuilt in the language of the Swiper template, with a new mark (Dec 24)
+
+- **Choice:** the owner picked Swiper (Framer marketplace, a dark fintech template) from five candidates (Invo, Swiper,
+  Montra, Credvia, Contiant) to take direct inspiration from. Its measured tokens became the app's: ground #0a0a0a,
+  panels #101012 lit by a 1 px inset highlight along the top, radii 16 / 12 / 8 and 100 for pills, Inter (600 for
+  headings, tight tracking), muted text #8f8f94, the primary button as a blue gradient pill set in a 4 px ring,
+  uppercase pill kickers above section headings. The old paper-and-ink look (D-062) and Schibsted Grotesk are gone.
+- **App frame:** a sidebar with every page (the same list as the phone menu, `MENU` in `web/components/menu.tsx`),
+  the lockbox address, the indexer's sync state and the network switch at its foot; the lock strip stays at the top of
+  every screen. Below 980 px the sidebar gives way to a top bar and the full-screen menu. Every test id, label and
+  text the browser tests use is unchanged.
+- **Front page:** Swiper's section order with Lockbox's real content in each slot: centred hero over a drifting star
+  field; a live miniature of the app (real totals, a cumulative USDC-received line, invoices by state) that rises from
+  a steep 3D tilt on load and flattens as the page scrolls, as Swiper's dashboard does; a "built on" row; the platform
+  2 x 2 with a live fragment in each card; the contract's refusals as a 3 x 3 grid; one real invoice's payment order
+  and transactions; four steps; the three parties set as plan cards; an advance calculator where Swiper has pricing
+  (the cap read from the lockbox, the fee a slider); the proof figures as case cards; questions as rounded panels.
+  Swiper's logo row and testimonials have no honest Lockbox equivalent (there are no customers to quote), so the row
+  names the infrastructure Lockbox runs on and the testimonial slot is the real invoice.
+- **Totals:** the front page's dashboard uses the overview's own financing reconstruction (`financings` in
+  `web/lib/describe.ts`), so the two pages never disagree about what was advanced or repaid.
+- **Chart colours:** the two series moved to #3d8ef0 and #2fb86c, validated on the dark panel (lightness band, chroma,
+  colour-blind separation and contrast all pass).
+- **Mark:** the owner asked for Swiper's logo. Copying the template's mark would put another brand's artwork on
+  Lockbox, so the new mark uses its manner instead: two planes leaning the same way with an even seam, the upper one
+  the invoice in white, the lower one the lender's share in blue, ending in a half circle, the coin set aside for the
+  lender. It replaces D-063's coin-in-an-L everywhere: header, sidebar, invoice card, favicon (on a dark tile so it
+  shows on light tab bars), phone icon, share image and `brand/`.
+

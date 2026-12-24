@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@fontsource-variable/schibsted-grotesk/wght.css";
+import "@fontsource-variable/inter/wght.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import { ActivityProvider } from "@/components/activity.tsx";
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 // serve HTML that points at scripts a redeploy has removed (second audit).
 export const revalidate = 60;
 
-export const viewport: Viewport = { themeColor: "#e6ece7", colorScheme: "light" };
+export const viewport: Viewport = { themeColor: "#0a0a0a", colorScheme: "dark" };
 
 // Runs while <head> is parsed, before React hydrates:
 // 1. Marks the page for motion (or stillness, with reduced motion on) before first paint.

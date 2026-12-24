@@ -1,7 +1,7 @@
 "use client";
 // Page frames. The front page draws its own. /pay/... is a checkout: a client
 // sees an invoice, not the business's back office. Every other page shares the
-// app frame: a top bar (the main desks as tabs, every page behind the menu
+// app frame: a sidebar with every page (on phones, a top bar with the menu
 // button), then the lock strip, which says on every screen who the next
 // payment belongs to: the lender while the lockbox is locked, else the business.
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { Activity } from "./activity.tsx";
 import { SiteFooter } from "./footer.tsx";
 import { Icon } from "./icons.tsx";
 import { Logo } from "./logo.tsx";
-import { SiteMenu } from "./menu.tsx";
+import { MENU, SiteMenu } from "./menu.tsx";
 import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
 import { usdc, type Financing, type Request } from "@/lib/chain.ts";
@@ -76,51 +76,72 @@ export function describe(s: LockState): { word: string; text: string; locked: bo
   return { word: "Unlocked", locked: false, pct: null, text: "No advance outstanding: payments into the lockbox belong to the business." };
 }
 
+// One icon per page in the sidebar.
+const ICONS: Record<string, (p: { size?: number }) => ReactNode> = {
+  "/overview": Icon.Overview, "/business": Icon.Invoice, "/financier": Icon.Bank, "/activity": Icon.Clock,
+  "/verify": Icon.Shield, "/protocol": Icon.Lock, "/proof": Icon.Check, "/status": Icon.Trend,
+};
+
 function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const st = usePoll(loadLockState, 6000);
   const s = st.data;
   const d = s ? describe(s) : null;
-  const tab = (href: string, label: string, extra?: ReactNode, also: string[] = []) => (
-    <Link href={href} className={[href, ...also].some((p) => path.startsWith(p)) ? "active" : ""}>{label} {extra}</Link>
-  );
+  const extra = (href: string) => {
+    if (href === "/business" && s) return <span className="count" title="Invoices issued">{s.invoices}</span>;
+    if (href === "/financier" && s?.request) return <span className="badge" title="An advance request is waiting">1</span>;
+    return null;
+  };
 
   return (
-    <>
-      <header className="topbar">
-        <div className="topbar-in">
+    <div className="app">
+      <aside className="side">
+        <Brand />
+        <nav className="side-nav" aria-label="Pages">
+          {MENU.map((g) => (
+            <div key={g.title} className="side-group">
+              <div className="side-h">{g.title}</div>
+              {g.items.map((i) => {
+                const on = [i.href, ...(i.also ?? [])].some((p) => path.startsWith(p));
+                const I = ICONS[i.href];
+                return (
+                  <Link key={i.href} href={i.href} className={on ? "active" : ""} aria-current={on ? "page" : undefined}>
+                    {I ? <I size={17} /> : null}{i.label}{extra(i.href)}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="side-foot">
+          <div className="side-box">This lockbox<Addr value={L} /></div>
+          <SyncChip />
+          <NetworkSwitch />
+        </div>
+      </aside>
+      <div className="main">
+        <header className="mtop">
           <Brand />
-          <nav className="tabs">
-            {tab("/overview", "Overview")}
-            {tab("/business", "Business", s ? <span className="count" title="Invoices issued">{s.invoices}</span> : null, ["/invoices"])}
-            {tab("/financier", "Lender", s?.request ? <span className="badge" title="An advance request is waiting">1</span> : null)}
-          </nav>
-          <div className="topbar-right">
-            <SyncChip />
-            <NetworkSwitch />
-            <SiteMenu />
-          </div>
-        </div>
-      </header>
-      <div className={`band${d?.locked ? " locked" : ""}`}>
-        <div className="band-in">
-          <div className="who">
-            <div><b>This lockbox</b><Addr value={L} /></div>
-          </div>
-          <div className="state">
-            {d?.locked ? <Icon.Lock size={18} /> : <Icon.Unlock size={18} />}
-            <span className="state-word">{d ? d.word : "Reading the chain"}</span>
+          <SyncChip />
+          <SiteMenu />
+        </header>
+        <div className={`lockstrip${d?.locked ? " locked" : ""}`}>
+          <span className="lock-word">
+            {d?.locked ? <Icon.Lock size={15} /> : <Icon.Unlock size={15} />}
+            {d ? d.word : "Reading the chain"}
+          </span>
+          <div className="lock-text">
             {d?.pct != null ? <span className="meter" aria-label={`${d.pct}% repaid`}><span style={{ width: `${Math.min(100, d.pct)}%` }} /></span> : null}
-            <span className="state-text">{d?.text ?? ""}</span>
+            <span>{d?.text ?? ""}</span>
           </div>
-          <div className="bal">In the lockbox<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
+          <div className="lock-bal">In the lockbox<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
         </div>
+        <main className="page">
+          {children}
+          <Activity />
+        </main>
+        <SiteFooter inApp />
       </div>
-      <main className="page">
-        {children}
-        <Activity />
-      </main>
-      <SiteFooter inApp />
-    </>
+    </div>
   );
 }
 

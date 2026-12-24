@@ -1,25 +1,26 @@
-// The Lockbox mark: a coin held in the corner of an L. The coin is the payment set aside for the lender, who is
-// repaid first; the L that holds it is the box, the business's share and the L of Lockbox. Together they close into
-// one square. The two pieces wear the app's two inks, lender blue and business green; in one colour the seam still
-// draws them apart.
+// The Lockbox mark: two planes leaning the same way, an even gap between them. The upper plane is the invoice; the
+// lower one is the lender's share of its payment, and its rounded end is the coin the lockbox sets aside for the
+// lender, who is repaid first. Flat and slanted in the manner of the Swiper template the app's look follows, drawn
+// for Lockbox rather than copied from it.
 //
-// Design grid 48 x 48: the coin is centred at (34, 14) with radius 14, so it touches the square's top and right
-// edges; the L's cut is the same circle widened by a seam of 4 (radius 18), which leaves both of the L's arms
-// 22.686 wide at the edge. Only the L's outer corners are rounded (radius 7).
+// Design grid 48 x 48: both planes are 17.5 tall and lean 0.6 across for every unit up; the lower plane ends in a
+// half circle of radius 8.75. A round stroke of 2.4 in the fill colour softens every corner, which leaves a seam of
+// 3.6 between the planes and a mark from 1.3 to 46.5 across.
 
 export const MARK_SIZE = 48;
-/** The business's L: the square with a round bite out of its top-right corner. */
-export const PATH_L = "M7 0H22.686A18 18 0 1 0 48 25.314V41A7 7 0 0 1 41 48H7A7 7 0 0 1 0 41V7A7 7 0 0 1 7 0Z";
-/** The lender's coin, held in the bite. */
-export const COIN = { cx: 34, cy: 14, r: 14 } as const;
+/** The invoice: the upper plane. */
+export const PLANE = "M15.5 3.5H45L34.5 21H5Z";
+/** The lender's share: the lower plane, ending in the coin. */
+export const SHARE = "M13 27H36.5A8.75 8.75 0 0 1 36.5 44.5H2.5Z";
+export const STROKE = 2.4;
 
-/** `tone="mono"` draws both pieces in the current text colour. */
+/** `tone="mono"` draws both planes in the current text colour. */
 export function Mark({ size = 28, className, title, tone = "color" }: { size?: number; className?: string; title?: string; tone?: "color" | "mono" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" className={`mark mark-${tone}${className ? ` ${className}` : ""}`} role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
       {title ? <title>{title}</title> : null}
-      <path className="mark-l" d={PATH_L} />
-      <circle className="mark-share" cx={COIN.cx} cy={COIN.cy} r={COIN.r} />
+      <path className="mark-l" d={PLANE} strokeWidth={STROKE} strokeLinejoin="round" />
+      <path className="mark-share" d={SHARE} strokeWidth={STROKE} strokeLinejoin="round" />
     </svg>
   );
 }

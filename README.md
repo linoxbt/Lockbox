@@ -97,16 +97,19 @@ Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-C
 | Status | `/status` | Live health of Stellar RPC, the indexer, the keeper and the contracts. |
 | Pay page | `/pay/<lockbox>/<id>` | What the client opens: checks the lockbox's origin, then acknowledges and pays the invoice with one ordinary USDC transfer. A lockbox the factory did not create gets a "Don't pay this link" warning. |
 
-Every page is listed in the menu behind the round button at the top right; on wide screens the app's top bar also
-keeps tabs for the overview and the two desks.
+Every page is listed in the app's sidebar; on phones the same list opens from the round menu button at the top right.
 
-The interface is drawn like a remittance slip: paper and ink, one typeface (Schibsted Grotesk) with IBM Plex Mono
-only for addresses and hashes, and two inks that mean the same thing everywhere: blue for the lender's share and a
-locked lockbox, green for the business's share and an unlocked one. The only animation that runs by itself is the
-front page's payment order, which replays the newest repaid invoice from the chain. Screens say *client* and
-*lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
-error is named. The logo is a coin held in the corner of an L: the coin is the payment set aside for the lender, who is repaid first, and the L that holds it is the business's share; together they close into one square. The mark's files and brand sheet are in [`brand/`](brand).
-Reduced-motion settings are respected. See [D-062](DECISIONS.md).
+The interface follows the dark finance-dashboard language of the Swiper template on the Framer marketplace: a
+near-black ground, panels lit by a hairline along their top edge, Inter at every size with IBM Plex Mono only for
+addresses and hashes, and pill buttons. Two colours mean the same thing everywhere: blue for the lender's share and a
+locked lockbox, green for the business's share and an unlocked one; amber marks mainnet. The front page opens on a
+live miniature of the app, tilted back in 3D, that stands up as the page loads and flattens as you scroll, over a
+faint drifting star field; its payment order replays the newest repaid invoice from the chain. Screens say *client*
+and *lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
+error is named. The logo is two planes leaning the same way: the upper one is the invoice, the lower one the lender's
+share of its payment, ending in the coin the lockbox sets aside for the lender, who is repaid first. It is drawn in
+Swiper's flat, slanted manner for Lockbox, not copied from the template. The mark's files and brand sheet are in
+[`brand/`](brand). Reduced-motion settings are respected. See [D-067](DECISIONS.md).
 
 ## How Lockbox works
 
@@ -484,7 +487,7 @@ AGENTS.md             contributor guide: toolchain, commands, rules
 | Contracts | Rust, soroban-sdk 30.0.0, Stellar CLI 30.0.1 |
 | Chain access | @stellar/stellar-sdk 17.4.0, Stellar RPC |
 | Indexer | Node.js 22, `node:sqlite` |
-| Web | Next.js 16.5, Stellar Wallets Kit 2.8, GSAP, Lenis, Schibsted Grotesk, IBM Plex Mono |
+| Web | Next.js 16.5, Stellar Wallets Kit 2.8, GSAP, Lenis, Inter, IBM Plex Mono |
 | Hosting | Railway (Docker, persistent volume), Netlify (Next.js runtime) |
 
 ## License

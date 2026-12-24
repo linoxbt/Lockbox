@@ -1,8 +1,9 @@
 "use client";
 // The site menu behind the hamburger button. It lists every page in two
 // groups: the desks where work happens, and the pages that let anyone check
-// the system. On wide screens it opens as a panel under the button; on phones
-// it fills the screen. Esc, a click outside, or following a link closes it.
+// the system. Wide screens show the same list as the app's sidebar, so the
+// button appears only on the front page and on narrow screens, where the menu
+// fills the screen. Esc, a click outside, or following a link closes it.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -10,9 +11,9 @@ import { getLenis, gsap, reducedMotion } from "@/lib/motion.tsx";
 import { CONFIG } from "@/lib/config.ts";
 import { NetworkSwitch } from "./network.tsx";
 
-interface Item { href: string; label: string; also?: string[] }
+export interface Item { href: string; label: string; also?: string[] }
 
-const MENU: { title: string; items: Item[] }[] = [
+export const MENU: { title: string; items: Item[] }[] = [
   {
     title: "Work",
     items: [
@@ -61,7 +62,7 @@ export function SiteMenu() {
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     // The phone layout covers the page, so the page must not scroll under it.
-    const cover = window.matchMedia("(max-width: 860px)").matches;
+    const cover = window.matchMedia("(max-width: 980px)").matches;
     if (cover) { getLenis()?.stop(); document.documentElement.classList.add("menu-lock"); }
     panel.current?.querySelector<HTMLAnchorElement>("a")?.focus({ preventScroll: true });
     return () => {
