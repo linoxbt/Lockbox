@@ -1612,3 +1612,18 @@ short titles, pictures and product graphics, and D-069's motion is Swiper's own,
   shown after a scroll on desktop, phone and reduced motion; all three photographs loaded; the counts end on 130, 37
   and 36.
 
+## D-071 Full live end-to-end on both networks after the lighter landing page (Dec 24)
+
+- **Offline:** 118 contract tests, clippy and `cargo fmt` clean, typecheck clean, 78 TypeScript tests, all passing.
+- **Testnet:** the scripted demo passes (12 transactions, 8 wrong moves refused, invoices 49 and 50), and the
+  browser end-to-end passes 36 of 36 steps (invoices 51 to 53) on a testnet-only build of the current app.
+- **Mainnet, real USDC:** the advance run passes 12 of 12 first time through the hosted site with every transaction
+  approved in Varial (invoice 9, 0.30 USDC: advanced 0.20 + 0.01 fee, repaid 0.21 by the keeper from the client's
+  payment, 0.09 withdrawn). 6 setup and 7 run transactions are in
+  `evidence/mainnet/browser-2026-12-24/transactions.json` (receipts `advance/24` to `30`, screenshots in
+  `evidence/mainnet/browser-2026-12-24-2140/`, record `evidence/runs/2026-12-24T21-40-32-137Z-mainnet-browser-advance-PASS.json`).
+  Both throwaway wallets were closed back into the owner's wallet: 0.70 USDC as before, 0.13 XLM of fees.
+- **Numbers:** the live runs now total 47 real-USDC transactions (43 signed in the wallet) and the mainnet ledger 148
+  transactions (130, plus this run's 13 and the 5 that closed its wallets). Claims, README and the proof page's data
+  are updated, and `pnpm verify` holds all 12 claims.
+

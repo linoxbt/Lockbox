@@ -3,16 +3,16 @@
   "repo": "https://github.com/linoxbt/Lockbox",
   "ledger": {
     "file": "evidence/mainnet/all-transactions.json",
-    "total": 130,
-    "totalFeeStroops": 315091416,
+    "total": 148,
+    "totalFeeStroops": 316398979,
     "count": {
       "deploy": 12,
       "demo": 16,
       "demo-closing": 6,
-      "live-setup": 23,
-      "live-run": 33,
+      "live-setup": 35,
+      "live-run": 47,
       "live-closing": 30,
-      "running": 10
+      "running": 2
     },
     "transactions": [
       {
@@ -2516,7 +2516,7 @@
         "hash": "e2c0c9b22347b22ee3cecf38bef7b402b08b1161b6154690b3eb8f40fa54e786",
         "ledger": 66169255,
         "at": "2026-12-24T18:41:45Z",
-        "phase": "running",
+        "phase": "live-setup",
         "run": null,
         "label": "create live-fin-1 with 1.6 XLM",
         "did": [
@@ -2542,9 +2542,9 @@
         "hash": "16ea0a06706aea533a6992aa0902b193ec4e0883c4464b5621386add5cb86cbd",
         "ledger": 66169259,
         "at": "2026-12-24T18:42:05Z",
-        "phase": "live-closing",
+        "phase": "live-setup",
         "run": null,
-        "label": "add live-fin-1's USDC trustline",
+        "label": "live-fin-1: USDC trustline",
         "did": [
           "add live-fin-1's USDC trustline"
         ],
@@ -2559,9 +2559,9 @@
         "hash": "37d92e07dd2680254ceb11f1a14616b9d361c6b03b776a54012533b43f020266",
         "ledger": 66169262,
         "at": "2026-12-24T18:42:20Z",
-        "phase": "running",
+        "phase": "live-setup",
         "run": null,
-        "label": "send 0.21 USDC from business to live-fin-1",
+        "label": "send 0.21 USDC to live-fin-1",
         "did": [
           "send 0.21 USDC from business to live-fin-1"
         ],
@@ -2585,7 +2585,7 @@
         "hash": "6b623a8704e01d84d4b38697ec71a94aa359334d41166e7e26026f61ccb706a5",
         "ledger": 66169265,
         "at": "2026-12-24T18:42:35Z",
-        "phase": "running",
+        "phase": "live-setup",
         "run": null,
         "label": "create live-client-1 with 1.6 XLM",
         "did": [
@@ -2611,9 +2611,9 @@
         "hash": "1f12a622849a85cc5ac4a396bbcf189fdd8865892a5028f076fa2b6541e73e8f",
         "ledger": 66169267,
         "at": "2026-12-24T18:42:45Z",
-        "phase": "live-closing",
+        "phase": "live-setup",
         "run": null,
-        "label": "add live-client-1's USDC trustline",
+        "label": "live-client-1: USDC trustline",
         "did": [
           "add live-client-1's USDC trustline"
         ],
@@ -2628,9 +2628,9 @@
         "hash": "285438573582153306ebb7883e4712ed7a6ff824600dcfe4bdd3f23a4365acf8",
         "ledger": 66169270,
         "at": "2026-12-24T18:43:00Z",
-        "phase": "running",
+        "phase": "live-setup",
         "run": null,
-        "label": "send 0.3 USDC from business to live-client-1",
+        "label": "send 0.30 USDC to live-client-1",
         "did": [
           "send 0.3 USDC from business to live-client-1"
         ],
@@ -2654,14 +2654,14 @@
         "hash": "d1158df2e7b6182696cd84a2d8acd8abeaaaa3451c7c3c31511a8a95f9decc65",
         "ledger": 66169285,
         "at": "2026-12-24T18:44:15Z",
-        "phase": "running",
-        "run": null,
-        "label": "lockbox.create_invoice(0.3 USDC, 1800729850, live-client-1, reference)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "create a 0.30 USDC invoice for the client",
         "did": [
           "lockbox.create_invoice(0.3 USDC, 1800729850, live-client-1, reference)"
         ],
         "signedBy": "business",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "lockbox",
         "function": "create_invoice",
         "feeStroops": 863548,
@@ -2671,14 +2671,14 @@
         "hash": "cc8b72905fef54b0738f22bf21139e6709763870c79c0bea450452316556672e",
         "ledger": 66169292,
         "at": "2026-12-24T18:44:50Z",
-        "phase": "live-closing",
-        "run": null,
-        "label": "lockbox.acknowledge(8, reference)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "acknowledge the invoice with its number",
         "did": [
           "lockbox.acknowledge(8, reference)"
         ],
         "signedBy": "live-client-1",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "lockbox",
         "function": "acknowledge",
         "feeStroops": 4034,
@@ -2688,14 +2688,14 @@
         "hash": "57a78f47618488744987b9c6fddaabc016d93f2e84eb2a2394d8e790215c0c8c",
         "ledger": 66169306,
         "at": "2026-12-24T18:46:00Z",
-        "phase": "running",
-        "run": null,
-        "label": "lockbox.request_advance(8, live-fin-1, 0.2 USDC, 0.01 USDC)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "request a 0.20 USDC advance with a 0.01 fee",
         "did": [
           "lockbox.request_advance(8, live-fin-1, 0.2 USDC, 0.01 USDC)"
         ],
         "signedBy": "business",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "lockbox",
         "function": "request_advance",
         "feeStroops": 383888,
@@ -2705,14 +2705,14 @@
         "hash": "e0966f538280ccdaa4d0d5d497bfe47d661f833245156e10da4fbd15ad43ada6",
         "ledger": 66169325,
         "at": "2026-12-24T18:47:35Z",
-        "phase": "live-closing",
-        "run": null,
-        "label": "lockbox.advance(8, 0.2 USDC, 0.01 USDC, 10)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "advance 0.20 USDC to the business",
         "did": [
           "lockbox.advance(8, 0.2 USDC, 0.01 USDC, 10)"
         ],
         "signedBy": "live-fin-1",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "lockbox",
         "function": "advance",
         "feeStroops": 31139,
@@ -2731,14 +2731,14 @@
         "hash": "6f6d4e8ae03ac440e08ae622422a65f448dc62928c880a26edd836b44ff388b0",
         "ledger": 66169329,
         "at": "2026-12-24T18:47:55Z",
-        "phase": "live-closing",
-        "run": null,
-        "label": "USDC.transfer(live-client-1, outside account, 0.3 USDC)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "pay the invoice in full: 0.30 USDC",
         "did": [
           "USDC.transfer(live-client-1, outside account, 0.3 USDC)"
         ],
         "signedBy": "live-client-1",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "USDC",
         "function": "transfer",
         "feeStroops": 6718,
@@ -2757,14 +2757,14 @@
         "hash": "6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2",
         "ledger": 66169332,
         "at": "2026-12-24T18:48:10Z",
-        "phase": "running",
-        "run": null,
-        "label": "lockbox.sweep()",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "the keeper repays the financier from the payment (financing settles)",
         "did": [
           "lockbox.sweep()"
         ],
         "signedBy": "keeper-2",
-        "signedWith": "keeper",
+        "signedWith": "keeper (no wallet)",
         "contract": "lockbox",
         "function": "sweep",
         "feeStroops": 10409,
@@ -2783,14 +2783,14 @@
         "hash": "54a938f413afcda2c008b1d9d592a184a6370fb9fe96663ce7bffb07a474cada",
         "ledger": 66169336,
         "at": "2026-12-24T18:48:30Z",
-        "phase": "running",
-        "run": null,
-        "label": "lockbox.withdraw(business, 0.09 USDC)",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "withdraw what is left after repayment",
         "did": [
           "lockbox.withdraw(business, 0.09 USDC)"
         ],
         "signedBy": "business",
-        "signedWith": "Stellar CLI",
+        "signedWith": "Varial",
         "contract": "lockbox",
         "function": "withdraw",
         "feeStroops": 7144,
@@ -2918,6 +2918,413 @@
             "merge": true
           }
         ]
+      },
+      {
+        "hash": "b1b72b0550682ffbce0e4e5965a8011394d930986d10ad47256c62e670dc2e5e",
+        "ledger": 66171383,
+        "at": "2026-12-24T21:39:07Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "create live-fin-1 with 1.6 XLM",
+        "did": [
+          "create live-fin-1 with 1.6 XLM"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.6000000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "fromName": "business",
+            "toName": "live-fin-1"
+          }
+        ]
+      },
+      {
+        "hash": "29c13ebf7cfcee71ac88448a2f5d29367214510fd97e36fd701b8c62bec44cc8",
+        "ledger": 66171386,
+        "at": "2026-12-24T21:39:22Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "live-fin-1: USDC trustline",
+        "did": [
+          "add live-fin-1's USDC trustline"
+        ],
+        "signedBy": "live-fin-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": []
+      },
+      {
+        "hash": "90e71b2ae61f72f4857cea8f0cd5a663204ef9d8049c5bdc8f915bcf6a097a7e",
+        "ledger": 66171388,
+        "at": "2026-12-24T21:39:32Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "send 0.21 USDC to live-fin-1",
+        "did": [
+          "send 0.21 USDC from business to live-fin-1"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.2100000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "fromName": "business",
+            "toName": "live-fin-1"
+          }
+        ]
+      },
+      {
+        "hash": "0cdc066284407d1a96544f2b79d473c26d56074a54f58e376500aeaf5c8697be",
+        "ledger": 66171391,
+        "at": "2026-12-24T21:39:47Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "create live-client-1 with 1.6 XLM",
+        "did": [
+          "create live-client-1 with 1.6 XLM"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.6000000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+            "fromName": "business",
+            "toName": "live-client-1"
+          }
+        ]
+      },
+      {
+        "hash": "e7afa01865aceb7a4b5ef20596eff57e43620ea2bac09ab7b552eb24baa3e010",
+        "ledger": 66171394,
+        "at": "2026-12-24T21:40:02Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "live-client-1: USDC trustline",
+        "did": [
+          "add live-client-1's USDC trustline"
+        ],
+        "signedBy": "live-client-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": []
+      },
+      {
+        "hash": "0ff7793576880e6811396637103716fb47e5d414ffac04b3a89d3b18ba8d4151",
+        "ledger": 66171396,
+        "at": "2026-12-24T21:40:12Z",
+        "phase": "live-setup",
+        "run": null,
+        "label": "send 0.30 USDC to live-client-1",
+        "did": [
+          "send 0.3 USDC from business to live-client-1"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.3000000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+            "fromName": "business",
+            "toName": "live-client-1"
+          }
+        ]
+      },
+      {
+        "hash": "09b98626ab42c6aea6c007bacc4218648cdcf7b07c5a196ba3f6985b9ca596b3",
+        "ledger": 66171407,
+        "at": "2026-12-24T21:41:07Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "create a 0.30 USDC invoice for the client",
+        "did": [
+          "lockbox.create_invoice(0.3 USDC, 1800740460, live-client-1, reference)"
+        ],
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "contract": "lockbox",
+        "function": "create_invoice",
+        "feeStroops": 863548,
+        "moves": []
+      },
+      {
+        "hash": "0748ddbcf3983d82a6865ad5b7d2731ac64e1c18ec7b61436152428f356ba249",
+        "ledger": 66171413,
+        "at": "2026-12-24T21:41:37Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "acknowledge the invoice with its number",
+        "did": [
+          "lockbox.acknowledge(9, reference)"
+        ],
+        "signedBy": "live-client-1",
+        "signedWith": "Varial",
+        "contract": "lockbox",
+        "function": "acknowledge",
+        "feeStroops": 4034,
+        "moves": []
+      },
+      {
+        "hash": "73c70f446dad86baaace8616e8e0670f718b3bdb0e3c3febfacf62f99d1933a4",
+        "ledger": 66171427,
+        "at": "2026-12-24T21:42:47Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "request a 0.20 USDC advance with a 0.01 fee",
+        "did": [
+          "lockbox.request_advance(9, live-fin-1, 0.2 USDC, 0.01 USDC)"
+        ],
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "contract": "lockbox",
+        "function": "request_advance",
+        "feeStroops": 383492,
+        "moves": []
+      },
+      {
+        "hash": "b5152bc2b5dc43e5aa35236b55c60640895552c583aa07b944cdcb68faa32fba",
+        "ledger": 66171442,
+        "at": "2026-12-24T21:44:02Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "advance 0.20 USDC to the business",
+        "did": [
+          "lockbox.advance(9, 0.2 USDC, 0.01 USDC, 11)"
+        ],
+        "signedBy": "live-fin-1",
+        "signedWith": "Varial",
+        "contract": "lockbox",
+        "function": "advance",
+        "feeStroops": 31118,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.2000000",
+            "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "live-fin-1",
+            "toName": "business"
+          }
+        ]
+      },
+      {
+        "hash": "060936e7bef59e282f3fc402b17d4c39d6ddf74162b1e438d1f74b8a9e346c67",
+        "ledger": 66171446,
+        "at": "2026-12-24T21:44:22Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "pay the invoice in full: 0.30 USDC",
+        "did": [
+          "USDC.transfer(live-client-1, outside account, 0.3 USDC)"
+        ],
+        "signedBy": "live-client-1",
+        "signedWith": "Varial",
+        "contract": "USDC",
+        "function": "transfer",
+        "feeStroops": 6718,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.3000000",
+            "from": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+            "to": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+            "fromName": "live-client-1",
+            "toName": "lockbox"
+          }
+        ]
+      },
+      {
+        "hash": "2919268c40f35704c525f695655a43e38bfec243b8c0d0c30e6b59bf4e36516c",
+        "ledger": 66171448,
+        "at": "2026-12-24T21:44:32Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "the keeper repays the financier from the payment (financing settles)",
+        "did": [
+          "lockbox.sweep()"
+        ],
+        "signedBy": "keeper-2",
+        "signedWith": "keeper (no wallet)",
+        "contract": "lockbox",
+        "function": "sweep",
+        "feeStroops": 10409,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.2100000",
+            "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+            "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "fromName": "lockbox",
+            "toName": "live-fin-1"
+          }
+        ]
+      },
+      {
+        "hash": "bd79b9b8f4bf0710f421e01dc958c552a15149948d1ebf6c3a7aaa8d5f7238f3",
+        "ledger": 66171451,
+        "at": "2026-12-24T21:44:47Z",
+        "phase": "live-run",
+        "run": "advance",
+        "label": "withdraw what is left after repayment",
+        "did": [
+          "lockbox.withdraw(business, 0.09 USDC)"
+        ],
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "contract": "lockbox",
+        "function": "withdraw",
+        "feeStroops": 7144,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.0900000",
+            "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "lockbox",
+            "toName": "business"
+          }
+        ]
+      },
+      {
+        "hash": "8aedeb750055aab83e3fbdaa5c0e140c1d17373d3ed1b648f07a95ecbd453d40",
+        "ledger": 66171454,
+        "at": "2026-12-24T21:45:02Z",
+        "phase": "live-closing",
+        "run": null,
+        "label": "send 0.22 USDC from live-fin-1 to business",
+        "did": [
+          "send 0.22 USDC from live-fin-1 to business"
+        ],
+        "signedBy": "live-fin-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "USDC",
+            "amount": "0.2200000",
+            "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "live-fin-1",
+            "toName": "business"
+          }
+        ]
+      },
+      {
+        "hash": "3fcc7b863158f870b351afdbd3366c2b0bc7d95f501d7841383234976240b1b9",
+        "ledger": 66171457,
+        "at": "2026-12-24T21:45:17Z",
+        "phase": "live-closing",
+        "run": null,
+        "label": "remove live-fin-1's USDC trustline",
+        "did": [
+          "remove live-fin-1's USDC trustline"
+        ],
+        "signedBy": "live-fin-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": []
+      },
+      {
+        "hash": "429a4d0ee0e4ba5404d31ef6ebc164d00480bda4c6fc571566114021f248fcb3",
+        "ledger": 66171460,
+        "at": "2026-12-24T21:45:32Z",
+        "phase": "live-closing",
+        "run": null,
+        "label": "close live-fin-1 into business, returning 1.5969482 XLM",
+        "did": [
+          "close live-fin-1 into business, returning 1.5969482 XLM"
+        ],
+        "signedBy": "live-fin-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.5969482",
+            "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "live-fin-1",
+            "toName": "business",
+            "merge": true
+          }
+        ]
+      },
+      {
+        "hash": "d64d4dc7853041d6595f403b344796bec4f1c39ce8bcb2f6aec030940c38084c",
+        "ledger": 66171463,
+        "at": "2026-12-24T21:45:47Z",
+        "phase": "live-closing",
+        "run": null,
+        "label": "remove live-client-1's USDC trustline",
+        "did": [
+          "remove live-client-1's USDC trustline"
+        ],
+        "signedBy": "live-client-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": []
+      },
+      {
+        "hash": "700d5730f8292cfa643ecd10fac597f110455b0b8087f2e5d5c3f34eb3332bbf",
+        "ledger": 66171465,
+        "at": "2026-12-24T21:45:57Z",
+        "phase": "live-closing",
+        "run": null,
+        "label": "close live-client-1 into business, returning 1.5989948 XLM",
+        "did": [
+          "close live-client-1 into business, returning 1.5989948 XLM"
+        ],
+        "signedBy": "live-client-1",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.5989948",
+            "from": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "live-client-1",
+            "toName": "business",
+            "merge": true
+          }
+        ]
       }
     ]
   },
@@ -2949,12 +3356,12 @@
     },
     {
       "id": "mainnet-browser",
-      "claim": "4 live runs on mainnet in a real browser pass (35 steps): 40 real-USDC transactions, 37 of them signed in the Varial (Freighter) extension's own prompt, all successful",
+      "claim": "4 live runs on mainnet in a real browser pass (35 steps): 47 real-USDC transactions, 43 of them signed in the Varial (Freighter) extension's own prompt, all successful",
       "evidence": "evidence/mainnet/browser-2026-12-24/transactions.json"
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 130 in all since the deploy, succeeded; the proof page replays each one",
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 148 in all since the deploy, succeeded; the proof page replays each one",
       "evidence": "evidence/mainnet/all-transactions.json"
     },
     {
@@ -2988,13 +3395,13 @@
     "app": "https://lockbox-app-mainnet-production.up.railway.app",
     "wallet": "Varial 5.55.0 (formerly Freighter)",
     "summary": {
-      "setupTransactions": 29,
-      "runTransactions": 40,
-      "signedInVarial": 37,
-      "keeper": 3,
+      "setupTransactions": 35,
+      "runTransactions": 47,
+      "signedInVarial": 43,
+      "keeper": 4,
       "allSuccessful": true,
-      "feesStroops": 7296565,
-      "runFeesStroops": 7293565
+      "feesStroops": 8603628,
+      "runFeesStroops": 8600028
     },
     "wallets": {
       "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
@@ -3031,6 +3438,13 @@
       "6f6d4e8ae03ac440e08ae622422a65f448dc62928c880a26edd836b44ff388b0": "evidence/mainnet/browser-2026-12-24/receipts/advance/21-transfer.json",
       "6f98b987773f2d828c13931a1fa0697ac753e1dc283cfac9ca1fb520ec05d6d2": "evidence/mainnet/browser-2026-12-24/receipts/advance/22-sweep.json",
       "54a938f413afcda2c008b1d9d592a184a6370fb9fe96663ce7bffb07a474cada": "evidence/mainnet/browser-2026-12-24/receipts/advance/23-withdraw.json",
+      "09b98626ab42c6aea6c007bacc4218648cdcf7b07c5a196ba3f6985b9ca596b3": "evidence/mainnet/browser-2026-12-24/receipts/advance/24-create-invoice.json",
+      "0748ddbcf3983d82a6865ad5b7d2731ac64e1c18ec7b61436152428f356ba249": "evidence/mainnet/browser-2026-12-24/receipts/advance/25-acknowledge.json",
+      "73c70f446dad86baaace8616e8e0670f718b3bdb0e3c3febfacf62f99d1933a4": "evidence/mainnet/browser-2026-12-24/receipts/advance/26-request-advance.json",
+      "b5152bc2b5dc43e5aa35236b55c60640895552c583aa07b944cdcb68faa32fba": "evidence/mainnet/browser-2026-12-24/receipts/advance/27-advance.json",
+      "060936e7bef59e282f3fc402b17d4c39d6ddf74162b1e438d1f74b8a9e346c67": "evidence/mainnet/browser-2026-12-24/receipts/advance/28-transfer.json",
+      "2919268c40f35704c525f695655a43e38bfec243b8c0d0c30e6b59bf4e36516c": "evidence/mainnet/browser-2026-12-24/receipts/advance/29-sweep.json",
+      "bd79b9b8f4bf0710f421e01dc958c552a15149948d1ebf6c3a7aaa8d5f7238f3": "evidence/mainnet/browser-2026-12-24/receipts/advance/30-withdraw.json",
       "885f9adccc7e536f586b0bb6af16d3eab954eb25064ca7bbdd7355629182f36b": "evidence/mainnet/browser-2026-12-24/receipts/refused/01-create-invoice.json",
       "5847aa2348d6f1e4988421df46e0526b5d00bcac266babc7e98a7ad7c2ca930e": "evidence/mainnet/browser-2026-12-24/receipts/refused/02-acknowledge.json",
       "73e8e2b3101ee440dfc67b9a46970bf988f064999280137c69b59248da314efe": "evidence/mainnet/browser-2026-12-24/receipts/refused/03-transfer.json",
@@ -3734,6 +4148,136 @@
         "hash": "54a938f413afcda2c008b1d9d592a184a6370fb9fe96663ce7bffb07a474cada",
         "phase": "run",
         "at": "2026-12-24T18:48:30Z",
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "feeStroops": 7144,
+        "what": "withdraw what is left after repayment",
+        "run": "advance"
+      },
+      {
+        "hash": "b1b72b0550682ffbce0e4e5965a8011394d930986d10ad47256c62e670dc2e5e",
+        "phase": "setup",
+        "at": "2026-12-24T21:39:07Z",
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "create live-fin-1 with 1.6 XLM",
+        "run": null
+      },
+      {
+        "hash": "29c13ebf7cfcee71ac88448a2f5d29367214510fd97e36fd701b8c62bec44cc8",
+        "phase": "setup",
+        "at": "2026-12-24T21:39:22Z",
+        "signedBy": "live-fin-1",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "live-fin-1: USDC trustline",
+        "run": null
+      },
+      {
+        "hash": "90e71b2ae61f72f4857cea8f0cd5a663204ef9d8049c5bdc8f915bcf6a097a7e",
+        "phase": "setup",
+        "at": "2026-12-24T21:39:32Z",
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "send 0.21 USDC to live-fin-1",
+        "run": null
+      },
+      {
+        "hash": "0cdc066284407d1a96544f2b79d473c26d56074a54f58e376500aeaf5c8697be",
+        "phase": "setup",
+        "at": "2026-12-24T21:39:47Z",
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "create live-client-1 with 1.6 XLM",
+        "run": null
+      },
+      {
+        "hash": "e7afa01865aceb7a4b5ef20596eff57e43620ea2bac09ab7b552eb24baa3e010",
+        "phase": "setup",
+        "at": "2026-12-24T21:40:02Z",
+        "signedBy": "live-client-1",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "live-client-1: USDC trustline",
+        "run": null
+      },
+      {
+        "hash": "0ff7793576880e6811396637103716fb47e5d414ffac04b3a89d3b18ba8d4151",
+        "phase": "setup",
+        "at": "2026-12-24T21:40:12Z",
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "feeStroops": 100,
+        "what": "send 0.30 USDC to live-client-1",
+        "run": null
+      },
+      {
+        "hash": "09b98626ab42c6aea6c007bacc4218648cdcf7b07c5a196ba3f6985b9ca596b3",
+        "phase": "run",
+        "at": "2026-12-24T21:41:07Z",
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "feeStroops": 863548,
+        "what": "create a 0.30 USDC invoice for the client",
+        "run": "advance"
+      },
+      {
+        "hash": "0748ddbcf3983d82a6865ad5b7d2731ac64e1c18ec7b61436152428f356ba249",
+        "phase": "run",
+        "at": "2026-12-24T21:41:37Z",
+        "signedBy": "live-client-1",
+        "signedWith": "Varial",
+        "feeStroops": 4034,
+        "what": "acknowledge the invoice with its number",
+        "run": "advance"
+      },
+      {
+        "hash": "73c70f446dad86baaace8616e8e0670f718b3bdb0e3c3febfacf62f99d1933a4",
+        "phase": "run",
+        "at": "2026-12-24T21:42:47Z",
+        "signedBy": "business",
+        "signedWith": "Varial",
+        "feeStroops": 383492,
+        "what": "request a 0.20 USDC advance with a 0.01 fee",
+        "run": "advance"
+      },
+      {
+        "hash": "b5152bc2b5dc43e5aa35236b55c60640895552c583aa07b944cdcb68faa32fba",
+        "phase": "run",
+        "at": "2026-12-24T21:44:02Z",
+        "signedBy": "live-fin-1",
+        "signedWith": "Varial",
+        "feeStroops": 31118,
+        "what": "advance 0.20 USDC to the business",
+        "run": "advance"
+      },
+      {
+        "hash": "060936e7bef59e282f3fc402b17d4c39d6ddf74162b1e438d1f74b8a9e346c67",
+        "phase": "run",
+        "at": "2026-12-24T21:44:22Z",
+        "signedBy": "live-client-1",
+        "signedWith": "Varial",
+        "feeStroops": 6718,
+        "what": "pay the invoice in full: 0.30 USDC",
+        "run": "advance"
+      },
+      {
+        "hash": "2919268c40f35704c525f695655a43e38bfec243b8c0d0c30e6b59bf4e36516c",
+        "phase": "run",
+        "at": "2026-12-24T21:44:32Z",
+        "signedBy": "keeper-2",
+        "signedWith": "keeper (no wallet)",
+        "feeStroops": 10409,
+        "what": "the keeper repays the financier from the payment (financing settles)",
+        "run": "advance"
+      },
+      {
+        "hash": "bd79b9b8f4bf0710f421e01dc958c552a15149948d1ebf6c3a7aaa8d5f7238f3",
+        "phase": "run",
+        "at": "2026-12-24T21:44:47Z",
         "signedBy": "business",
         "signedWith": "Varial",
         "feeStroops": 7144,
@@ -4699,6 +5243,149 @@
                 ],
                 "shot": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-12-withdraw-what-is-left-after-repayment.png",
                 "wallet": "evidence/mainnet/browser-2026-12-24-1843/screens/advance-12-business-varial-withdraw.png"
+              }
+            ]
+          },
+          {
+            "record": "evidence/runs/2026-12-24T21-40-32-137Z-mainnet-browser-advance-PASS.json",
+            "at": "2026-12-24T21:40:32.137Z",
+            "result": "PASS",
+            "passed": 12,
+            "total": 12,
+            "steps": [
+              {
+                "n": 1,
+                "actor": "business",
+                "name": "connect the business wallet in Varial",
+                "ok": true,
+                "note": null,
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-01-connect-the-business-wallet-in-varial.png",
+                "wallet": null
+              },
+              {
+                "n": 2,
+                "actor": "business",
+                "name": "withdraw anything left in the lockbox first",
+                "ok": true,
+                "note": "nothing to withdraw: Nothing to withdraw",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-02-withdraw-anything-left-in-the-lockbox-first.png",
+                "wallet": null
+              },
+              {
+                "n": 3,
+                "actor": "business",
+                "name": "create a 0.30 USDC invoice for the client",
+                "ok": true,
+                "note": "invoice 9, LIVE-202612242140-A",
+                "txs": [
+                  "09b98626ab42c6aea6c007bacc4218648cdcf7b07c5a196ba3f6985b9ca596b3"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-03-create-a-0-30-usdc-invoice-for-the-client.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-03-business-varial-create.png"
+              },
+              {
+                "n": 4,
+                "actor": "client",
+                "name": "open the pay link and connect the client wallet",
+                "ok": true,
+                "note": "Unpaid 0.00 of 0.30 paid",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-04-open-the-pay-link-and-connect-the-client-wallet.png",
+                "wallet": null
+              },
+              {
+                "n": 5,
+                "actor": "client",
+                "name": "acknowledge the invoice with its number",
+                "ok": true,
+                "note": null,
+                "txs": [
+                  "0748ddbcf3983d82a6865ad5b7d2731ac64e1c18ec7b61436152428f356ba249"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-05-acknowledge-the-invoice-with-its-number.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-05-client-varial-ack.png"
+              },
+              {
+                "n": 6,
+                "actor": "business",
+                "name": "request a 0.20 USDC advance with a 0.01 fee",
+                "ok": true,
+                "note": null,
+                "txs": [
+                  "73c70f446dad86baaace8616e8e0670f718b3bdb0e3c3febfacf62f99d1933a4"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-06-request-a-0-20-usdc-advance-with-a-0-01-fee.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-06-business-varial-request.png"
+              },
+              {
+                "n": 7,
+                "actor": "financier",
+                "name": "connect the financier wallet; every pre-advance check passes",
+                "ok": true,
+                "note": "{\"factory\":true,\"usdc\":true,\"terms\":true,\"invoice\":true,\"rpc\":true,\"indexer\":true}",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-07-connect-the-financier-wallet-every-pre-advance-check-passes.png",
+                "wallet": null
+              },
+              {
+                "n": 8,
+                "actor": "financier",
+                "name": "advance 0.20 USDC to the business",
+                "ok": true,
+                "note": null,
+                "txs": [
+                  "b5152bc2b5dc43e5aa35236b55c60640895552c583aa07b944cdcb68faa32fba"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-08-advance-0-20-usdc-to-the-business.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-08-financier-varial-advance.png"
+              },
+              {
+                "n": 9,
+                "actor": "business",
+                "name": "withdraw is locked while the advance is open",
+                "ok": true,
+                "note": "Locked: a financing is open (FinancingOpen)",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-09-withdraw-is-locked-while-the-advance-is-open.png",
+                "wallet": null
+              },
+              {
+                "n": 10,
+                "actor": "client",
+                "name": "pay the invoice in full: 0.30 USDC",
+                "ok": true,
+                "note": null,
+                "txs": [
+                  "060936e7bef59e282f3fc402b17d4c39d6ddf74162b1e438d1f74b8a9e346c67"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-10-pay-the-invoice-in-full-0-30-usdc.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-10-client-varial-pay.png"
+              },
+              {
+                "n": 11,
+                "actor": "financier",
+                "name": "the keeper repays the financier from the payment (financing settles)",
+                "ok": true,
+                "note": "661714489settled (repaid in full)2919268c…4e36516c ↗",
+                "txs": [
+                  "2919268c40f35704c525f695655a43e38bfec243b8c0d0c30e6b59bf4e36516c"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-11-the-keeper-repays-the-financier-from-the-payment-financing-settles-.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-08-financier-varial-advance.png"
+              },
+              {
+                "n": 12,
+                "actor": "business",
+                "name": "withdraw what is left after repayment",
+                "ok": true,
+                "note": "withdrew 0.09 USDC",
+                "txs": [
+                  "bd79b9b8f4bf0710f421e01dc958c552a15149948d1ebf6c3a7aaa8d5f7238f3"
+                ],
+                "shot": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-12-withdraw-what-is-left-after-repayment.png",
+                "wallet": "evidence/mainnet/browser-2026-12-24-2140/screens/advance-12-business-varial-withdraw.png"
               }
             ]
           }
