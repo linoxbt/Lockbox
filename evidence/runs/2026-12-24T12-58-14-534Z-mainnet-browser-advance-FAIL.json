@@ -1,0 +1,56 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "advance",
+  "network": "mainnet",
+  "app": "https://lockbox-stellar.netlify.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T12:58:14.534Z",
+  "finishedAt": "2026-12-24T12:59:32.937Z",
+  "result": "FAIL",
+  "passed": 2,
+  "total": 3,
+  "transactions": 0,
+  "summary": "A 0.30 USDC invoice is advanced 0.20 (+0.01 fee); the client pays in full; the keeper repays the financier from that payment; the business withdraws the rest.",
+  "error": "open invoice 7's pay link (created and acknowledged by the earlier attempt): locator.waitFor: Timeout 30000ms exceeded.",
+  "wallets": {
+    "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+    "client": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN"
+  },
+  "walletPrompts": [
+    {
+      "wallet": "business",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24-1258/screens/advance-01-business-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nCancel\nConnect anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "business",
+      "name": "connect the business wallet in Varial",
+      "ok": true,
+      "at": "2026-12-24T12:58:14.583Z",
+      "shot": "evidence/mainnet/browser-2026-12-24-1258/screens/advance-01-connect-the-business-wallet-in-varial.png"
+    },
+    {
+      "n": 2,
+      "actor": "business",
+      "name": "withdraw anything left in the lockbox first",
+      "ok": true,
+      "at": "2026-12-24T12:58:35.407Z",
+      "note": "nothing to withdraw: Nothing to withdraw",
+      "shot": "evidence/mainnet/browser-2026-12-24-1258/screens/advance-02-withdraw-anything-left-in-the-lockbox-first.png"
+    },
+    {
+      "n": 3,
+      "actor": "client",
+      "name": "open invoice 7's pay link (created and acknowledged by the earlier attempt)",
+      "ok": false,
+      "at": "2026-12-24T12:58:50.777Z",
+      "error": "locator.waitFor: Timeout 30000ms exceeded.",
+      "shot": "evidence/mainnet/browser-2026-12-24-1258/screens/advance-03-open-invoice-7-s-pay-link-created-and-acknowledged-by-the-earlier-attempt-.png"
+    }
+  ]
+}

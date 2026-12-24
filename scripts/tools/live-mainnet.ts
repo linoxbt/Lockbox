@@ -475,8 +475,22 @@ async function eventNames(id: string): Promise<string[]> {
   return (j.events ?? []).map((e) => e.name);
 }
 
+// The backend's lockbox, checked: a busy or rate-limited /health answers without it, and a pay link built from
+// that is refused by the pay page. Retries a few times, then stops the run with the reason.
+let lockboxCache: string | undefined;
 async function lockboxId(): Promise<string> {
-  return (await (await fetch(`${a.api}/health`)).json() as { lockbox: string }).lockbox;
+  if (lockboxCache) return lockboxCache;
+  let last = "";
+  for (let i = 0; i < 6; i++) {
+    const res = await fetch(`${a.api}/health`).catch((e: unknown) => { last = String(e); return null; });
+    if (res) {
+      const body = (await res.json().catch(() => ({}))) as { lockbox?: unknown };
+      if (typeof body.lockbox === "string" && /^C[A-Z2-7]{55}$/.test(body.lockbox)) return (lockboxCache = body.lockbox);
+      last = `HTTP ${res.status} without a lockbox address`;
+    }
+    await new Promise((ok) => setTimeout(ok, 5_000));
+  }
+  throw new Error(`could not read the lockbox address from ${a.api}/health: ${last}`);
 }
 
 /** The keeper's sweep for an invoice, from the indexer's API (event "swept"). */
