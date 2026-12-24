@@ -1640,3 +1640,28 @@ wide empty margins on both sides.
   the sidebar; at 1,920 px, 1,760 px and 1,672 px; at 2,560 px the content stops at 1,760 px and is centred. No page
   scrolls sideways at any width; the 10-page sweep passes on both networks at desktop and phone width.
 
+## D-073 Labels only: no explanatory text in the app or on the landing page (Dec 24)
+
+The owner asked for every page to carry feature names only, no explanations: if a feature is Pay, the page says Pay;
+an address is labelled Address, not "Payment address, unique to this invoice".
+
+- **Rule:** headings and labels name the feature in one or two words. No page subtitles, card descriptions, helper
+  sentences, eyebrows that explain, or captions under numbers. Kept: numbers, statuses, buttons, form labels, and
+  short errors. A button's disabled reason is a few words plus the contract error name where there is one
+  (`Locked (FinancingOpen)`), because the browser tests and the contract's error table rely on the name.
+- **Safety text is kept, short:** the pay page still blocks an untrusted link with "Don't pay this link" and the
+  reason in two or three words; the landing page lists "Unaudited" beside "No admin key". Check details on the lender
+  and verify pages appear only when a check fails.
+- **What changed:** every page's subtitle; the activity, timeline and overview lines (now figures: `Invoice 52, 4.00
+  USDC, fee 0.20, GDLQ…7SFL`); event titles (Issued, Requested, Swept); the lock strip (a word and a figure line);
+  the footer tagline; the protocol page (role function lists, no prose columns; error meanings move to hover); the
+  proof page's intro paragraphs; the landing page's headlines, step and people lines, calculator captions and the
+  FAQ, which is removed. Menu items are Overview, Business, Lender, Activity, Verify, Protocol, Proof, Status. The
+  pre-advance checklist labels are Factory, USDC, Terms, Invoice, Payments (RPC), Payments (indexer).
+- **Counted:** sentence-length text (five words or more) per page went from 76 to 15 on the landing page, 29 to 14 on
+  the overview, 14 to 6 on the business desk, 17 to 5 on the lender desk, 74 to 13 on the protocol page; what is left
+  is figures, table rows and footer links.
+- **Checked:** typecheck, 78 TypeScript tests, production build, the browser end-to-end on testnet 36 of 36 with the
+  new labels (`scripts/tools/live-mainnet.ts` now looks for "Lender", "Not the business" and "No USDC"), the 10-page
+  sweep on both networks at desktop and phone width, and the landing motion check.
+

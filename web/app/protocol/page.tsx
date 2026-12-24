@@ -78,7 +78,6 @@ export default function ProtocolPage() {
       <header className="ph">
         <div>
           <h1>Protocol</h1>
-          <p>The rules the two Soroban contracts enforce. Nothing here is a policy someone could change: there is no admin key, and both contracts are immutable once deployed.</p>
         </div>
       </header>
 
@@ -89,92 +88,84 @@ export default function ProtocolPage() {
       </nav>
 
       <section className="card doc" id="lifecycle">
-        <div className="card-h"><h2>Invoice lifecycle</h2><span className="eyebrow">InvoiceStatus in contracts/lockbox/src/types.rs</span></div>
+        <div className="card-h"><h2>Lifecycle</h2></div>
         <Lifecycle />
-        <div className="three">
-          <div><b>Paid while Open</b><p className="small muted">Payments land in the lockbox and belong to the business, which can withdraw them.</p></div>
-          <div><b>Paid while Financed</b><p className="small muted">Any payment into the lockbox, for any invoice, is swept to the lender until principal and fee are covered.</p></div>
-          <div><b>Closed</b><p className="small muted">Settled means repaid in full. Released means the lender closed it with something unpaid. Neither can be financed again.</p></div>
-        </div>
       </section>
 
       <section className="card doc" id="roles">
         <div className="card-h"><h2>Roles</h2></div>
         <div className="roles">
-          <div><span className="role-tag">Business</span><p>Owns the lockbox. Issues and cancels invoices, asks for advances, repays early, and withdraws when no financing is open.</p></div>
-          <div><span className="role-tag">Client</span><p>Owes the invoice. Acknowledges it once, then pays its address from any Stellar wallet or exchange. Never needs to know about the financing.</p></div>
-          <div><span className="role-tag">Lender</span><p>Advances money against one acknowledged invoice for a fixed fee, after running the checklist. Is repaid from the lockbox before the business.</p></div>
-          <div><span className="role-tag">Anyone</span><p>Can call sweep(). The keeper in this repository does so after each payment, but nobody's permission is needed.</p></div>
+          <div><span className="role-tag">Business</span><p className="mono small">create_invoice, cancel_invoice, request_advance, revoke_request, repay, withdraw</p></div>
+          <div><span className="role-tag">Client</span><p className="mono small">acknowledge, pay</p></div>
+          <div><span className="role-tag">Lender</span><p className="mono small">advance, release, claim</p></div>
+          <div><span className="role-tag">Anyone</span><p className="mono small">sweep, extend</p></div>
         </div>
       </section>
 
       <section className="card doc" id="entry">
-        <div className="card-h"><h2>Entry points</h2><span className="eyebrow">Errors in the order they are checked</span></div>
+        <div className="card-h"><h2>Entry points</h2></div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Function</th><th>Signed by</th><th>What it does</th><th>Can reject with</th></tr></thead>
+            <thead><tr><th>Function</th><th>Signer</th><th>Errors</th></tr></thead>
             <tbody>
               {ENTRY.map((e) => (
                 <tr key={e.fn}>
                   <td className="mono small nowrap">{e.fn}</td>
                   <td className="small nowrap">{e.who}</td>
-                  <td className="small wrap">{e.does}</td>
-                  <td className="small">{e.errors.length ? e.errors.map((c) => <span key={c} className="code-chip" title={ERROR_MEANING[c]}>{c} {LOCKBOX_ERRORS[c]}</span>) : <span className="muted">never fails</span>}</td>
+                  <td className="small">{e.errors.length ? e.errors.map((c) => <span key={c} className="code-chip" title={ERROR_MEANING[c]}>{c} {LOCKBOX_ERRORS[c]}</span>) : <span className="muted">–</span>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="small muted table-note">Read-only views: get_invoice, get_active, get_request, owed, business, usdc, max_advance_bps, next_id.</p>
       </section>
 
       <section className="card doc" id="errors">
-        <div className="card-h"><h2>Error codes</h2><span className="eyebrow">Stable: never renumbered</span></div>
+        <div className="card-h"><h2>Errors</h2></div>
         <div className="grid-2 tight">
           <div className="table-wrap flat">
             <table>
-              <thead><tr><th>Lockbox</th><th>Name</th><th>Meaning</th></tr></thead>
-              <tbody>{Object.entries(LOCKBOX_ERRORS).map(([c, name]) => <tr key={c}><td className="num">{c}</td><td className="mono small">{name}</td><td className="small wrap">{ERROR_MEANING[Number(c)]}</td></tr>)}</tbody>
+              <thead><tr><th>Lockbox</th><th>Name</th></tr></thead>
+              <tbody>{Object.entries(LOCKBOX_ERRORS).map(([c, name]) => <tr key={c}><td className="num">{c}</td><td className="mono small" title={ERROR_MEANING[Number(c)]}>{name}</td></tr>)}</tbody>
             </table>
           </div>
           <div className="table-wrap flat">
             <table>
-              <thead><tr><th>Factory</th><th>Name</th><th>Meaning</th></tr></thead>
-              <tbody>{Object.entries(FACTORY_ERRORS).map(([c, name]) => <tr key={c}><td className="num">{c}</td><td className="mono small">{name}</td><td className="small wrap">{FACTORY_MEANING[Number(c)]}</td></tr>)}</tbody>
+              <thead><tr><th>Factory</th><th>Name</th></tr></thead>
+              <tbody>{Object.entries(FACTORY_ERRORS).map(([c, name]) => <tr key={c}><td className="num">{c}</td><td className="mono small" title={FACTORY_MEANING[Number(c)]}>{name}</td></tr>)}</tbody>
             </table>
           </div>
         </div>
       </section>
 
       <section className="card doc" id="events">
-        <div className="card-h"><h2>Events</h2><span className="eyebrow">What the indexer reads to rebuild history</span></div>
+        <div className="card-h"><h2>Events</h2></div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Second topic</th><th>Data</th></tr></thead>
+            <thead><tr><th>Name</th><th>Topic</th><th>Data</th></tr></thead>
             <tbody>{EVENTS.map(([n, t, d]) => <tr key={n}><td className="mono small">{n}</td><td className="mono small">{t}</td><td className="mono small">{d}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="small muted table-note">Payments themselves are USDC transfer events from the token contract; the invoice id travels in the muxed W address they were sent to.</p>
       </section>
 
       <section className="card doc" id="checklist">
-        <div className="card-h"><h2>Pre-advance checklist</h2><span className="eyebrow">Run on the lender desk; Advance stays disabled until all pass</span></div>
+        <div className="card-h"><h2>Checklist</h2></div>
         <ol className="numbered">
-          {CHECKLIST.map(([t, d]) => <li key={t}><b>{t}</b><p className="small muted">{d}</p></li>)}
+          {CHECKLIST.map(([t]) => <li key={t}><b>{t}</b></li>)}
         </ol>
       </section>
 
       <section className="card doc" id="contracts">
-        <div className="card-h"><h2>This deployment</h2><span className="eyebrow">{CONFIG.networkLabel}</span></div>
+        <div className="card-h"><h2>Contracts</h2><span className="eyebrow">{CONFIG.networkLabel}</span></div>
         <dl className="kv wide">
           <dt>Factory</dt><dd><a className="tx" href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">{CONFIG.factory} ↗</a></dd>
-          <dt>Demo lockbox</dt><dd><a className="tx" href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">{CONFIG.lockbox} ↗</a></dd>
+          <dt>Lockbox</dt><dd><a className="tx" href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">{CONFIG.lockbox} ↗</a></dd>
           <dt>USDC</dt><dd><a className="tx" href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">{CONFIG.usdcSac} ↗</a></dd>
-          <dt>Deployed at</dt><dd>ledger {CONFIG.deployLedger.toLocaleString("en-US")}</dd>
+          <dt>Deployed</dt><dd>ledger {CONFIG.deployLedger.toLocaleString("en-US")}</dd>
         </dl>
         <div className="row-actions">
-          <Link className="btn btn-secondary" href="/verify">Verify a lockbox</Link>
-          <Link className="btn btn-secondary" href="/status">System status</Link>
+          <Link className="btn btn-secondary" href="/verify">Verify</Link>
+          <Link className="btn btn-secondary" href="/status">Status</Link>
         </div>
       </section>
     </>

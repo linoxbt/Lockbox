@@ -88,9 +88,9 @@ Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-C
 |---|---|---|
 | Home | `/` | What Lockbox is, told through one real invoice from this network: an animated payment order of where its money went, then every transaction that moved it, with explorer links. |
 | Overview | `/overview` | Totals, charts of collections and financings, latest activity, current lock state, financing history. |
-| Business desk | `/business` | Balance and withdrawal, issuing invoices, each invoice's address, QR code and pay link, requesting or revoking an advance, repaying. |
+| Business | `/business` | Balance and withdrawal, issuing invoices, each invoice's address, QR code and pay link, requesting or revoking an advance, repaying. |
 | Invoice | `/invoices/<id>` | One invoice: its card, a timeline of every event and payment, how to pay it, its details and its financing. |
-| Lender desk | `/financier` | The open request with the pre-advance checklist, Advance, the open financing and its repayment trail, Release, financing history. |
+| Lender | `/financier` | The open request with the pre-advance checklist, Advance, the open financing and its repayment trail, Release, financing history. |
 | Activity | `/activity` | The lockbox's full on-chain history, filterable by kind and searchable by invoice, address or transaction hash. |
 | Verify | `/verify` | Paste a pay link, invoice address, lockbox or business account to check it is a genuine lockbox before paying or lending. |
 | Protocol | `/protocol` | The rules both contracts enforce: lifecycle, roles, entry points, error codes, events, the checklist. |

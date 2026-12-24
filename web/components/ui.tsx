@@ -26,7 +26,7 @@ export function Addr({ value, full = false }: { value: string; full?: boolean })
       }}
     >
       {full ? value : short(value)}
-      <span className={`copied${copied === "no" ? " copy-failed" : ""}`} aria-live="polite">{copied === "yes" ? " copied" : copied === "no" ? " couldn’t copy: select and copy it by hand" : ""}</span>
+      <span className={`copied${copied === "no" ? " copy-failed" : ""}`} aria-live="polite">{copied === "yes" ? " copied" : copied === "no" ? " copy failed" : ""}</span>
     </button>
   );
 }
@@ -102,9 +102,9 @@ export function TxButton({
           try { onDone?.(sent); } catch (e) { console.error("after transaction", e); }
         }}
       >
-        {busy ? "Waiting for wallet / network…" : label}
+        {busy ? "Signing…" : label}
       </button>
-      {disabledReason ? <span className="reason" id={reasonId} data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
+      {disabledReason && disabledReason !== label ? <span className="reason" id={reasonId} data-testid={testId ? `${testId}-reason` : undefined}>{disabledReason}</span> : null}
       <span aria-live="polite" role="status" className="txstatus">
         {result?.ok ? <span className="ok" data-testid={testId ? `${testId}-ok` : undefined}>Confirmed <TxLink hash={result.sent.hash} /></span> : null}
         {result && !result.ok ? <span className="err" role="alert" data-testid={testId ? `${testId}-err` : undefined}>{result.error}</span> : null}
@@ -120,12 +120,12 @@ export function WalletBar({ expect, role }: { expect?: string; role: string }) {
       {address ? (
         <>
           <span className="muted">Signed in as</span> <Addr value={address} />
-          {expect && address !== expect ? <Pill tone="warn">not the {role} of this lockbox: read-only</Pill> : null}
+          {expect && address !== expect ? <Pill tone="warn">Not the {role}</Pill> : null}
           <button type="button" className="link" onClick={disconnect}>disconnect</button>
         </>
       ) : (
         <button type="button" className="btn btn-primary" onClick={() => void connect()} disabled={connecting} data-testid="connect">
-          <Icon.Wallet /> {connecting ? "Connecting…" : `Connect ${role} wallet`}
+          <Icon.Wallet /> {connecting ? "Connecting…" : "Connect wallet"}
         </button>
       )}
       {error ? <span className="err">{error}</span> : null}

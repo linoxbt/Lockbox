@@ -77,11 +77,8 @@ export default function PayPage() {
   if (!StrKey.isValidContract(lockbox) || id === null) {
     return (
       <div className="card" data-testid="bad-link">
-        <h2>This isn&apos;t a valid pay link</h2>
-        <p className="err" style={{ marginTop: 10 }}>
-          {!StrKey.isValidContract(lockbox) ? "The lockbox part of the link is not a contract address." : "The invoice number in the link is not valid."}
-          {" "}Ask the business to send the link again. Don&apos;t pay an address you can&apos;t verify.
-        </p>
+        <h2>Invalid pay link</h2>
+        <p className="err" style={{ marginTop: 10 }}>Don&apos;t pay</p>
       </div>
     );
   }
@@ -99,13 +96,13 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     if (final.current) return final.current;
     const genuine = await read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(lockbox)]);
     if (!genuine) {
-      final.current = { trusted: false, why: `This contract was not created by the Lockbox factory on ${CONFIG.networkLabel}.`, elsewhere: await otherNetworkOf(lockbox) };
+      final.current = { trusted: false, why: "Not a Lockbox contract", elsewhere: await otherNetworkOf(lockbox) };
       return final.current;
     }
     const [business, token] = await Promise.all([read<string>(lockbox, "business"), read<string>(lockbox, "usdc")]);
-    if (token !== CONFIG.usdcSac) return { trusted: false, why: "This lockbox does not use the known USDC contract." };
+    if (token !== CONFIG.usdcSac) return { trusted: false, why: "Wrong token" };
     const registered = (await read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(business)])) === lockbox;
-    if (!registered) return { trusted: false, why: "The factory doesn't list this lockbox as its business's lockbox." };
+    if (!registered) return { trusted: false, why: "Not registered" };
     const invoice = await read<ChainInvoice>(lockbox, "get_invoice", [sc.u64(id)]).catch((e: unknown) => {
       if (e instanceof ContractError && e.code === 1) return null; // NotFound
       throw e;
@@ -195,8 +192,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
       <div className="card">
         <h2>Invoice {String(id)}</h2>
         <p className="err" style={{ marginTop: 10 }}>
-          Could not check this invoice on the Stellar network right now. Don&apos;t pay until this page can check it.
-          Reload in a minute. <span className="muted small">({chain.error})</span>
+          Can&apos;t check this invoice. Don&apos;t pay. <span className="muted small">({chain.error})</span>
         </p>
       </div>
     );
@@ -209,17 +205,14 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
       <div className="warnbox" data-testid="untrusted" role="alert" style={{ padding: 24 }}>
         <Icon.Shield size={22} />
         <div>
-          <h2 style={{ margin: "0 0 8px" }}>{c.elsewhere ? `This invoice is on ${c.elsewhere.label}.` : "Don\u2019t pay this link."}</h2>
+          <h2 style={{ margin: "0 0 8px" }}>{c.elsewhere ? `On ${c.elsewhere.label}` : "Don\u2019t pay this link"}</h2>
           {c.elsewhere ? (
             <p style={{ margin: 0 }} data-testid="other-network">
-              {c.why} It is a Lockbox on {c.elsewhere.label}: <a href={`${window.location.pathname}?network=${c.elsewhere.network}`}>open this invoice on {c.elsewhere.label}</a>.
+              <a href={`${window.location.pathname}?network=${c.elsewhere.network}`}>Open on {c.elsewhere.label}</a>
             </p>
           ) : (
-            <p style={{ margin: 0 }}>{c.why} It isn&apos;t a Lockbox invoice, so this page shows nothing from it.</p>
+            <p style={{ margin: 0 }}>{c.why}</p>
           )}
-          <p className="small" style={{ margin: "10px 0 0" }}>
-            If you expected an invoice, contact the business through a channel you already trust and ask for the link again.
-          </p>
         </div>
       </div>
     );
@@ -227,11 +220,8 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   if (!c.invoice) {
     return (
       <div className="card" data-testid="no-invoice">
-        <h2>No invoice {String(id)} in this lockbox</h2>
-        <p className="err" style={{ marginTop: 10 }}>
-          The lockbox is genuine, but it has never issued invoice {String(id)}. Check the link with the business. Don&apos;t pay
-          an address you can&apos;t match to an invoice.
-        </p>
+        <h2>Invoice {String(id)}: not found</h2>
+        <p className="err" style={{ marginTop: 10 }}>Don&apos;t pay</p>
       </div>
     );
   }
@@ -244,44 +234,41 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   let amountProblem: string | null = null;
   try { value = amount ? toStroops(amount) : due; } catch {
     value = null;
-    amountProblem = /\.\d{8,}$/.test(amount.trim()) ? "USDC on Stellar has at most 7 decimal places" : "Enter the amount as a number, like 12.50";
+    amountProblem = /\.\d{8,}$/.test(amount.trim()) ? "Max 7 decimals" : "Invalid amount";
   }
   const status = STATUS[inv.status] ?? String(inv.status);
   const onChainRef = refHex(inv.reference);
   // Pay stays off after a payment until the history shows it, however long that takes.
   const settling = !!pending && !shown && !neverLanded;
-  const historyWhy = pay.error ? `the payment history service is unreachable (${pay.error})` :
-    !hist ? "the payment history is loading" : hist.problem ?? (!hist.inv ? "the payment history hasn't caught up with this invoice yet" : null);
+  const historyWhy = pay.error ? `indexer offline (${pay.error})` :
+    !hist ? "loading" : hist.problem ?? (!hist.inv ? "syncing" : null);
   const isDebtor = address === inv.debtor;
   const pastDue = Number(inv.due) <= Date.now() / 1000;
 
-  const ackReason = !address ? "Connect your wallet first" :
-    !isDebtor ? "Only the invoiced client can acknowledge" :
-    inv.acknowledged ? "Already acknowledged" : status !== "Open" ? `Invoice is ${status}` :
-    !ref.hex ? "Enter the invoice number from the invoice you received (or choose its file)" :
-    ref.hex !== onChainRef ? "That doesn't match this invoice's reference. Check the number on your invoice (ReferenceMismatch)" : null;
-  const payReason = status === "Cancelled" ? "This invoice was cancelled" :
-    due === 0n && !settling ? "This invoice is already paid in full" :
-    !address ? "Connect your wallet first" :
-    settling ? `Your payment (tx ${pending!.hash.slice(0, 10)}…) isn't in the payment history yet. Pay stays off until it is, so you can't pay twice.` :
-    due === null && !pay.error && (!hist || hist.catchingUp) ? "Checking what's already been paid. The payment history is catching up with this invoice; this takes a few seconds." :
-    due === null ? `Can't check what's already been paid: ${historyWhy ?? "history unavailable"}. Pay the address above from your wallet only if you're sure what you owe.` :
-    due === 0n ? "This invoice is already paid in full" :
+  const ackReason = !address ? "Connect wallet" :
+    !isDebtor ? "Client only" :
+    inv.acknowledged ? "Acknowledged" : status !== "Open" ? status :
+    !ref.hex ? "Enter the invoice number" :
+    ref.hex !== onChainRef ? "No match (ReferenceMismatch)" : null;
+  const payReason = status === "Cancelled" ? "Cancelled" :
+    due === 0n && !settling ? "Paid" :
+    !address ? "Connect wallet" :
+    settling ? `Confirming ${pending!.hash.slice(0, 10)}…` :
+    due === null && !pay.error && (!hist || hist.catchingUp) ? "Syncing…" :
+    due === null ? `Unknown balance: ${historyWhy ?? "indexer offline"}` :
+    due === 0n ? "Paid" :
     amountProblem ? amountProblem :
     value === null || value <= 0n ? "Enter an amount" :
-    value > inv.amount ? `More than the invoice amount (${usdc(inv.amount)} USDC)` :
-    value > due ? `More than the ${usdc(due)} USDC still due` :
-    balance.data === 0n ? "This wallet holds no USDC. Pay from a wallet that has USDC on Stellar" :
-    balance.data !== null && balance.data !== undefined && value > balance.data ? "Not enough USDC in this wallet" : null;
+    value > inv.amount ? `Max ${usdc(inv.amount)} USDC` :
+    value > due ? `Max ${usdc(due)} USDC` :
+    balance.data === 0n ? "No USDC" :
+    balance.data !== null && balance.data !== undefined && value > balance.data ? "Not enough USDC" : null;
 
   return (
     <>
       <div className="infobox" data-testid="identity-note" style={{ marginBottom: 16 }}>
         <Icon.Shield size={18} />
-        <div>
-          Genuine Lockbox contract, paying in {CONFIG.mainnet ? "real USDC" : "testnet USDC, which has no value"}. Lockbox can&apos;t tell you who the business is:
-          check that the business account below is the one you deal with before you acknowledge or pay.
-        </div>
+        <div>Verified Lockbox, {CONFIG.mainnet ? "USDC" : "testnet USDC"}</div>
       </div>
 
       <article className="cheque">
@@ -306,63 +293,52 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
           </InvoiceSlip>
           <div className="cheque-details">
           <dl className="kv">
-            <dt>From</dt><dd><Addr value={c.business} /> <span className="muted small">business account: check it&apos;s the one you expect</span></dd>
+            <dt>From</dt><dd><Addr value={c.business} /></dd>
             <dt>Billed to</dt><dd><Addr value={inv.debtor} /> {isDebtor ? <Pill tone="good">you</Pill> : null}</dd>
-            <dt>Paid so far</dt>
+            <dt>Paid</dt>
             <dd data-testid="pay-status">
-              {indexed ? <><Pill tone={paymentTone(indexed.paymentStatus)}>{indexed.paymentStatus}</Pill> <span className="fig">{usdc(BigInt(indexed.paid))} of {usdc(inv.amount)} paid</span>{historyOk ? null : <span className="muted small"> (may be out of date: {historyWhy})</span>}</>
-                : <span className="muted">unknown: {historyWhy ?? "history unavailable"}</span>}
+              {indexed ? <><Pill tone={paymentTone(indexed.paymentStatus)}>{indexed.paymentStatus}</Pill> <span className="fig">{usdc(BigInt(indexed.paid))} of {usdc(inv.amount)} paid</span>{historyOk ? null : <span className="muted small"> ({historyWhy})</span>}</>
+                : <span className="muted">Unknown: {historyWhy ?? "indexer offline"}</span>}
             </dd>
             <dt>Reference</dt><dd className="mono" title={onChainRef}>{shortRef(onChainRef)}</dd>
-            <dt>Acknowledged</dt><dd>{inv.acknowledged ? <Pill tone="good">yes, on-chain</Pill> : <Pill>not yet</Pill>}</dd>
+            <dt>Acknowledged</dt><dd>{inv.acknowledged ? <Pill tone="good">Yes</Pill> : <Pill>No</Pill>}</dd>
           </dl>
 
           {!inv.acknowledged ? (
             <div className="rule" style={{ marginTop: 20 }}>
-              <h3>Acknowledge this invoice</h3>
-              <p style={{ margin: "6px 0 12px" }}>
-                Confirm on-chain that you owe it. That lets the business finance it; you still pay the same address.
-                Enter the invoice number from the invoice you received, so you acknowledge that document and no other.
-              </p>
+              <h3 style={{ marginBottom: 12 }}>Acknowledge</h3>
               <form className="form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
                 <ReferenceFields ctl={refCtl} testId="ack-ref" label="Invoice number" />
                 {ref.hex ? (ref.hex === onChainRef
-                  ? <span className="ok small" data-testid="ack-ref-ok">Matches this invoice&apos;s reference.</span>
-                  : <span className="err small">Doesn&apos;t match this invoice&apos;s reference.</span>) : null}
+                  ? <span className="ok small" data-testid="ack-ref-ok">Match</span>
+                  : <span className="err small">No match</span>) : null}
               </form>
-              <TxButton label="Acknowledge invoice" testId="ack" disabledReason={ackReason}
+              <TxButton label="Acknowledge" testId="ack" disabledReason={ackReason}
                 run={() => send(address!, lockbox, "acknowledge", [sc.u64(id), sc.bytes(fromHex(ref.hex!))])} onDone={() => void chain.reload()} />
             </div>
           ) : null}
 
-          <hr />
-          <p className="muted small" style={{ margin: 0, maxWidth: 560 }}>
-            This invoice is paid into a Lockbox contract. If the business has taken an advance on it, your payment repays
-            the lender first. Either way, paying this address settles your invoice.
-          </p>
           </div>
         </div>
 
         <aside className="cheque-stub">
-          <h2 style={{ margin: 0 }}>Pay with USDC</h2>
+          <h2 style={{ margin: 0 }}>Pay</h2>
           <div className="stub-qr"><Qr text={w} size={176} /></div>
-          <div className="muted small">Payment address, unique to this invoice</div>
+          <div className="muted small">Address</div>
           <div style={{ marginTop: 6 }}><Addr value={w} full /></div>
-          <p className="muted small" style={{ margin: "8px 0 16px" }}>
-            A normal Stellar address. Pay it from any wallet or exchange that sends USDC on Stellar.
-          </p>
+          <div style={{ height: 16 }} />
 
           <WalletBar role="client" />
 
           <form className="form" onSubmit={(e) => e.preventDefault()} style={{ marginTop: 14 }}>
-            <label>Amount (USDC)
-              <input value={amount} placeholder={due !== null ? usdc(due) : "amount owed"} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" data-testid="pay-amount" />
+            <label>Amount
+              <input value={amount} placeholder={due !== null ? usdc(due) : ""} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" data-testid="pay-amount" />
             </label>
-            {address && balance.data !== null && balance.data !== undefined ? <span className="muted small">Wallet balance <span className="fig">{usdc(balance.data)}</span> USDC</span> : null}
+            {address && balance.data !== null && balance.data !== undefined ? <span className="muted small">Balance <span className="fig">{usdc(balance.data)}</span> USDC</span> : null}
           </form>
           <div style={{ marginTop: 12 }}>
             <TxButton
-              label={due === 0n && !settling ? "Paid in full" : `Pay ${value !== null ? usdc(value) : "…"} USDC`}
+              label={due === 0n && !settling ? "Paid" : `Pay ${value !== null ? usdc(value) : "…"} USDC`}
               testId="pay"
               disabledReason={payReason}
               run={async () => {
@@ -378,13 +354,13 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
               onDone={(s) => { setPaidHash(s.hash); setAmount(""); void pay.reload(); void balance.reload(); }}
             />
           </div>
-          {paidHash ? <p className="ok small">Paid. The lockbox credits it at once; the invoice updates when the payment history shows it.</p> : null}
+          {paidHash ? <p className="ok small">Paid</p> : null}
         </aside>
       </article>
 
       {indexed && indexed.payments.length ? (
         <div className="card" style={{ marginTop: 16 }}>
-          <div className="card-h"><h2>Payments received</h2><span className="muted small">Indexed from the chain</span></div>
+          <div className="card-h"><h2>Payments</h2></div>
           <div className="table-wrap">
             <table>
               <thead><tr><th>Ledger</th><th>From</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>

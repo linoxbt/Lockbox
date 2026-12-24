@@ -45,7 +45,7 @@ export function ReferenceFields({ ctl, testId, label }: {
         <input value={ctl.text} onChange={(e) => ctl.setText(e.target.value)} placeholder="e.g. INV-2026-014"
           disabled={!!ctl.file} data-testid={testId} autoComplete="off" />
       </label>
-      <label className="small muted">Or use the invoice file (PDF): its SHA-256 becomes the reference
+      <label className="small muted">Or file
         <input type="file" accept="application/pdf,image/*,.txt" data-testid={`${testId}-file`}
           onChange={(e) => ctl.setFile(e.target.files?.[0] ?? null)} />
       </label>

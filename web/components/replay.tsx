@@ -197,14 +197,14 @@ export function Replay({ txs, explorer, receipts, repoBlob, checks }: {
           <dt>On chain</dt><dd className="small">ledger {t.ledger.toLocaleString("en-US")}, {t.at.slice(0, 10)} {time(t.at)} UTC, fee {(t.feeStroops / 1e7).toFixed(7)} XLM</dd>
         </dl>
         <div className="row-actions">
-          <a className="btn btn-secondary" href={explorer(t.hash)} target="_blank" rel="noreferrer">Open on stellar.expert ↗</a>
+          <a className="btn btn-secondary" href={explorer(t.hash)} target="_blank" rel="noreferrer">stellar.expert ↗</a>
           {receipts[t.hash] ? <a className="btn btn-secondary" href={repoBlob + receipts[t.hash]} target="_blank" rel="noreferrer">Receipt ↗</a> : null}
         </div>
       </div>
 
       <div className="replay-controls">
         <button type="button" className="btn btn-primary" onClick={() => { if (i >= txs.length - 1) setI(0); setPlaying((p) => !p); }} data-testid="replay-play">
-          {playing ? "Pause" : i >= txs.length - 1 ? "Replay from the start" : i === 0 ? "Play all transactions" : "Play"}
+          {playing ? "Pause" : i >= txs.length - 1 ? "Replay" : i === 0 ? "Play" : "Play"}
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => { setPlaying(false); go(i - 1); }} disabled={i === 0} aria-label="Previous transaction">←</button>
         <button type="button" className="btn btn-secondary" onClick={() => { setPlaying(false); go(i + 1); }} disabled={i === txs.length - 1} aria-label="Next transaction" data-testid="replay-next">→</button>
@@ -249,7 +249,7 @@ export function Replay({ txs, explorer, receipts, repoBlob, checks }: {
           </tbody>
         </table>
       </div>
-      <p className="small muted table-note">Keyboard: ← and → step through. Movements are read from each transaction&apos;s operations on Horizon. <Pill tone="neutral">{txs.length} transactions</Pill></p>
+      <p className="small muted table-note"><Pill tone="neutral">{txs.length} transactions</Pill></p>
     </div>
   );
 }

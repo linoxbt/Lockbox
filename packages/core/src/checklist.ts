@@ -73,12 +73,12 @@ const u64 = (v: bigint) => nativeToScVal(v, { type: "u64" });
 export const INVOICE_STATUS = ["Open", "Financed", "Settled", "Released", "Cancelled"] as const;
 
 export const CHECK_LABELS = {
-  factory: "Lockbox was created by the factory",
-  usdc: "Lockbox pays in the known USDC",
-  terms: "Open request matches these terms",
-  invoice: "Invoice is acknowledged, open, never financed, not past due",
-  rpc: "Payment history leaves room for the advance (RPC)",
-  indexer: "Payment history leaves room for the advance (indexer)",
+  factory: "Factory",
+  usdc: "USDC",
+  terms: "Terms",
+  invoice: "Invoice",
+  rpc: "Payments (RPC)",
+  indexer: "Payments (indexer)",
 } as const;
 
 /** The ledger an RPC events cursor ("<toid>-<index>") points into. */

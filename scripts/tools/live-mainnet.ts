@@ -226,7 +226,7 @@ async function requestAdvance(r: Run, id: string, principal: string, fee: string
   if (!(await detail.isVisible())) await biz.getByTestId(`invoice-${id}`).getByRole("button", { name: "details" }).click();
   await detail.waitFor();
   await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 60_000 }).catch(() => {});
-  await biz.getByLabel("Lender's Stellar account").fill(financier);
+  await biz.getByLabel("Lender", { exact: true }).fill(financier);
   await biz.getByTestId("principal").fill(principal);
   await biz.getByTestId("fee").fill(fee);
   return r.tx("business", "request");
@@ -441,7 +441,7 @@ const RUNS: Record<string, { summary: string; go: (r: Run) => Promise<Record<str
       const lockbox = await lockboxId();
       await r.step("stranger", "connect a stranger's wallet on the business screen: read-only", async () => {
         const p = await r.open("stranger", "live-stranger", "/business");
-        const pill = p.getByText("not the business of this lockbox");
+        const pill = p.getByText("Not the business");
         await pill.first().waitFor({ timeout: 30_000 });
         return { note: `${(await pill.first().textContent())?.trim()}; withdraw: ${await text(p, "withdraw-reason")}` };
       });
@@ -453,7 +453,7 @@ const RUNS: Record<string, { summary: string; go: (r: Run) => Promise<Record<str
         const p = await r.open("stranger", "live-stranger", `/pay/${lockbox}/1`);
         await p.getByTestId("pay-status").waitFor({ timeout: 60_000 });
         await p.getByTestId("pay-amount").fill("0.01");
-        const why = p.getByTestId("pay-reason").filter({ hasText: "holds no USDC" });
+        const why = p.getByTestId("pay-reason").filter({ hasText: "No USDC" });
         await why.waitFor({ timeout: 30_000 });
         if (await p.getByTestId("pay").isEnabled()) throw new Error("Pay is enabled for a wallet with no USDC");
         return { note: ((await why.textContent()) ?? "").trim() };

@@ -43,14 +43,13 @@ export default function ActivityPage() {
       <header className="ph">
         <div>
           <h1>Activity</h1>
-          <p>The lockbox&apos;s full on-chain history: every contract event and every USDC payment, each linked to its transaction.</p>
         </div>
         <div className="ph-meta">
           <span className="eyebrow">Last entry</span>
           <b>{latest ? ago(latest.at) : "…"}</b>
         </div>
       </header>
-      {ev.error || inv.error ? <p className="err">The indexer could not be reached: {ev.error ?? inv.error}</p> : null}
+      {ev.error || inv.error ? <p className="err">Indexer offline: {ev.error ?? inv.error}</p> : null}
 
       <div className="toolbar">
         <div className="seg" role="tablist" aria-label="Filter activity">
@@ -63,18 +62,18 @@ export default function ActivityPage() {
         </div>
         <label className="search">
           <span className="sr-only">Search</span>
-          <input value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder="Invoice number, address or tx hash" />
+          <input value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} placeholder="Search" />
         </label>
       </div>
 
       <section className="card">
         <div className="table-wrap">
           <table data-testid="activity">
-            <thead><tr><th>When</th><th>Event</th><th>What happened</th><th className="num">USDC</th><th>Invoice</th><th>Transaction</th></tr></thead>
+            <thead><tr><th>When</th><th>Event</th><th>Details</th><th className="num">USDC</th><th>Invoice</th><th>Transaction</th></tr></thead>
             <tbody>
               {rows.slice(0, shown).map((e) => (
                 <tr key={e.key}>
-                  <td className="small nowrap">{when(e.at)}<div className="cell-sub">ledger {e.ledger.toLocaleString("en-US")}</div></td>
+                  <td className="small nowrap">{when(e.at)}</td>
                   <td><Pill tone={e.tone}>{e.title}</Pill></td>
                   <td className="small wrap">{e.text}</td>
                   <td className="num">{e.amount ? usdc(BigInt(e.amount)) : <span className="muted">–</span>}</td>
@@ -82,7 +81,7 @@ export default function ActivityPage() {
                   <td><TxLink hash={e.tx} /></td>
                 </tr>
               ))}
-              {!rows.length ? <tr><td colSpan={6} className="muted">{loading ? "Loading history from the indexer…" : "Nothing matches."}</td></tr> : null}
+              {!rows.length ? <tr><td colSpan={6} className="muted">{loading ? "Loading…" : "None"}</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -97,7 +96,7 @@ export default function ActivityPage() {
       {extra.length ? (
         <div className="warnbox" style={{ marginTop: 18 }}>
           <Icon.Shield size={18} />
-          <div><b>{extra.length} payment{extra.length === 1 ? "" : "s"} without a known invoice.</b> USDC reached the lockbox without a valid invoice id. It still counts toward the balance, and repays a lender first while an advance is open.</div>
+          <div><b>{extra.length} untagged</b></div>
         </div>
       ) : null}
     </>

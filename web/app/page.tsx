@@ -1,7 +1,7 @@
 "use client";
 // The front page, in the order of a modern finance product page: a centred promise over a star field, the live app
 // tilted back beneath it, then the platform, the rules, one real invoice, the steps, the three parties, an advance
-// calculator, the proof and the questions. Every number is real: the dashboard and the story read this network's
+// calculator and the proof. Every number is real: the dashboard and the story read this network's
 // lockbox and indexer, the refusals are the contract's own error codes, the checks are the lender desk's own list,
 // and the proof figures come from evidence/ (web/lib/proof-data.json, which `pnpm verify` keeps in step).
 import Link from "next/link";
@@ -72,13 +72,13 @@ export default function Home() {
           <Link href="/" aria-label="Lockbox home" className="brand"><Logo size={22} /></Link>
           <nav aria-label="Front page">
             <a href="#platform">Platform</a>
-            <a href="#how">How it works</a>
+            <a href="#how">Steps</a>
+            <a href="#calc">Calculator</a>
             <a href="#proof">Proof</a>
-            <a href="#questions">Questions</a>
           </nav>
           <div className="l-nav-right">
             <NetworkSwitch compact />
-            <Link className="btn btn-secondary nav-login" href="/financier"><span className="chev">Lender desk</span></Link>
+            <Link className="btn btn-secondary nav-login" href="/financier"><span className="chev">Lender</span></Link>
             <Link className="btn btn-primary nav-open" href="/overview"><span className="chev">Open the app</span></Link>
             <SiteMenu />
           </div>
@@ -90,16 +90,16 @@ export default function Home() {
         <div className="hero-glow" aria-hidden />
         <div className="l-wrap hero-in">
           <span className="kicker">Invoice financing on Stellar</span>
-          <h1>Get paid today for an invoice your client pays next month</h1>
-          <p className="hero-sub">A lender advances up to {cap} of the invoice now. Your client&apos;s payment repays the lender first, and the rest is yours.</p>
+          <h1>Get paid today</h1>
           <div className="hero-cta">
-            <Link className="btn btn-primary btn-lg" href="/business"><span className="chev">Open the business desk</span></Link>
-            <Link className="btn btn-secondary btn-lg" href="/proof"><span className="chev">See it on mainnet</span></Link>
+            <Link className="btn btn-primary btn-lg" href="/business"><span className="chev">Open the app</span></Link>
+            <Link className="btn btn-secondary btn-lg" href="/proof"><span className="chev">Proof</span></Link>
           </div>
           <ul className="hero-notes">
-            <li><Icon.Check size={14} />Settles in USDC on Stellar</li>
+            <li><Icon.Check size={14} />Advance up to {cap}</li>
+            <li><Icon.Check size={14} />USDC</li>
             <li><Icon.Check size={14} />No admin key</li>
-            {CONFIG.mainnet ? <li className="warn"><Icon.Shield size={14} />Mainnet: real USDC, unaudited</li> : null}
+            <li className="warn"><Icon.Shield size={14} />Unaudited</li>
           </ul>
         </div>
         <div className="l-wrap">
@@ -113,7 +113,7 @@ export default function Home() {
 
       <section className="built">
         <div className="l-wrap">
-          <p className="ticker-h">Built on open Stellar infrastructure</p>
+          <p className="ticker-h">Built on Stellar</p>
           <Ticker items={["Stellar", "Soroban", "Circle USDC", "Horizon", "Stellar RPC", "Stellar Wallets Kit", "Varial", "Stellar Expert"]} />
         </div>
       </section>
@@ -122,15 +122,14 @@ export default function Home() {
         <div className="l-wrap">
           <div className="sec-h split">
             <div>
-              <span className="kicker">The platform</span>
-              <h2>Everything an invoice advance needs, in one contract</h2>
+              <h2>Platform</h2>
             </div>
-            <Link className="btn btn-secondary" href="/protocol"><span className="chev">Read the protocol</span></Link>
+            <Link className="btn btn-secondary" href="/protocol"><span className="chev">Protocol</span></Link>
           </div>
           <div className="feat2">
             <article className="fcard" data-rise>
               <FHead icon={<Icon.Invoice size={18} />} chip="Business" />
-              <h3>Every invoice has its own address</h3>
+              <h3>Invoice address</h3>
               <div className="fvis">
                 {t?.latest ? (
                   <div className="frow">
@@ -139,38 +138,38 @@ export default function Home() {
                     <b>{usdc(BigInt(t.latest.amount))} USDC</b>
                     <Pill tone={t.latest.paymentStatus === "Paid" ? "good" : t.latest.paymentStatus === "Unpaid" ? "neutral" : "warn"}>{t.latest.paymentStatus}</Pill>
                   </div>
-                ) : <div className="frow muted">Reading the latest invoice…</div>}
+                ) : <div className="frow muted">…</div>}
               </div>
             </article>
             <article className="fcard" data-rise>
               <FHead icon={<Icon.Lock size={18} />} chip="Contract" />
-              <h3>The lender is repaid first</h3>
+              <h3>Lender repaid first</h3>
               <div className="fvis">
                 {story ? (
                   <div className="frepay">
-                    <div className="top"><span>Invoice {story.invoice}, repaid to the lender</span><b>{usdc(story.repaid)} of {usdc(story.principal + story.fee)} USDC</b></div>
+                    <div className="top"><span>Invoice {story.invoice}</span><b>{usdc(story.repaid)} of {usdc(story.principal + story.fee)} USDC</b></div>
                     <div className="bar"><span style={{ width: `${Math.min(100, (n(story.repaid) / Math.max(1e-9, n(story.principal + story.fee))) * 100)}%` }} /></div>
                   </div>
-                ) : <div className="frow muted">{loading ? "Reading the chain…" : "No repaid advance on this network yet."}</div>}
+                ) : <div className="frow muted">{loading ? "…" : "None yet"}</div>}
               </div>
             </article>
             <article className="fcard" data-rise>
               <FHead icon={<Icon.Shield size={18} />} chip="Lender" />
-              <h3>Six checks before any advance</h3>
+              <h3>Six checks</h3>
               <div className="fvis">
                 <ul className="fchecks">
                   {Object.values(CHECK_LABELS).slice(0, 3).map((c) => <li key={c}><span><Icon.Check size={12} /></span>{c}</li>)}
-                  <li className="more">and 3 more</li>
+                  <li className="more">+3</li>
                 </ul>
               </div>
             </article>
             <article className="fcard" data-rise>
               <FHead icon={<Icon.Qr size={18} />} chip="Client" />
-              <h3>Every pay link can be checked</h3>
+              <h3>Verified pay links</h3>
               <div className="fvis">
                 <div className="fverify">
                   <span className="mono">/pay/{L.slice(0, 6)}…{L.slice(-4)}/1</span>
-                  <Pill tone="good">Genuine lockbox</Pill>
+                  <Pill tone="good">Genuine</Pill>
                 </div>
               </div>
             </article>
@@ -188,8 +187,7 @@ export default function Home() {
       <section className="sec" id="rules">
         <div className="l-wrap">
           <div className="sec-h center">
-            <span className="kicker">Guarantees</span>
-            <h2>What the contract refuses</h2>
+            <h2>Guarantees</h2>
           </div>
           <div className="feat3">
             {RULES.map(([title, code], i) => {
@@ -202,26 +200,25 @@ export default function Home() {
               );
             })}
           </div>
-          <div className="sec-more"><Link className="link" href="/protocol">All 19 rules</Link></div>
+          <div className="sec-more"><Link className="link" href="/protocol">All 19</Link></div>
         </div>
       </section>
 
       <section className="sec" id="story">
         <div className="l-wrap">
           <div className="sec-h center">
-            <span className="kicker">One real invoice</span>
-            <h2>{story ? `Invoice ${story.invoice}, from advance to repayment` : "One invoice, from advance to repayment"}</h2>
+            <h2>{story ? `Invoice ${story.invoice}` : "Invoice"}</h2>
           </div>
           <div className="story">
             <div className="story-flow"><PaymentFlow story={story} loading={loading} /></div>
             <div className="story-side">
               <div className="stiles">
-                <div data-rise><span>Advance</span><b>{story ? <CountUp value={n(story.principal)} decimals={2} /> : "…"}</b><em>USDC to the business</em></div>
-                <div data-rise style={rise(1)}><span>Fee</span><b>{story ? <CountUp value={n(story.fee)} decimals={2} /> : "…"}</b><em>agreed up front</em></div>
-                <div data-rise style={rise(2)}><span>Repaid first</span><b className="lender">{story ? <CountUp value={n(story.repaid)} decimals={2} /> : "…"}</b><em>USDC to the lender</em></div>
-                <div data-rise style={rise(3)}><span>Kept</span><b className="business">{story ? <CountUp value={n(story.rest)} decimals={2} /> : "…"}</b><em>USDC for the business</em></div>
+                <div data-rise><span>Advance</span><b>{story ? <CountUp value={n(story.principal)} decimals={2} /> : "…"}</b></div>
+                <div data-rise style={rise(1)}><span>Fee</span><b>{story ? <CountUp value={n(story.fee)} decimals={2} /> : "…"}</b></div>
+                <div data-rise style={rise(2)}><span>Repaid first</span><b className="lender">{story ? <CountUp value={n(story.repaid)} decimals={2} /> : "…"}</b></div>
+                <div data-rise style={rise(3)}><span>Kept</span><b className="business">{story ? <CountUp value={n(story.rest)} decimals={2} /> : "…"}</b></div>
               </div>
-              {story ? <Link className="btn btn-secondary story-go" href={`/invoices/${story.invoice}`}><span className="chev">Every transaction of invoice {story.invoice}</span></Link> : null}
+              {story ? <Link className="btn btn-secondary story-go" href={`/invoices/${story.invoice}`}><span className="chev">Transactions</span></Link> : null}
             </div>
           </div>
         </div>
@@ -231,18 +228,16 @@ export default function Home() {
         <div className="l-wrap">
           <div className="sec-h split">
             <div>
-              <span className="kicker">How it works</span>
-              <h2>Four steps, three signatures</h2>
+              <h2>Steps</h2>
             </div>
-            <Link className="btn btn-secondary" href="/business"><span className="chev">Start with an invoice</span></Link>
+            <Link className="btn btn-secondary" href="/business"><span className="chev">New invoice</span></Link>
           </div>
           <ol className="steps" ref={stepper.ref}>
-            {STEPS.map(([who, title, line], i) => (
+            {STEPS.map(([who, title], i) => (
               <li key={title} data-state={stepper.states[i]} data-rise style={rise(i)}>
                 <StepStatus n={i + 1} state={stepper.states[i] ?? "done"} />
                 <span className="step-n">Step {i + 1}</span>
                 <b>{title}</b>
-                <p>{line}</p>
                 <span className={`who ${who}`}>{WHO[who]}</span>
               </li>
             ))}
@@ -253,8 +248,7 @@ export default function Home() {
       <section className="sec" id="people">
         <div className="l-wrap">
           <div className="sec-h center">
-            <span className="kicker">Three parties</span>
-            <h2>One contract, three people</h2>
+            <h2>Parties</h2>
           </div>
           <div className="people">
             {PEOPLE.map((p, i) => (
@@ -263,7 +257,6 @@ export default function Home() {
                 <span className="person-b">
                   <span className={`person-tag ${p.tone}`}>{p.name}</span>
                   <b>{p.title}</b>
-                  <span className="person-l">{p.line}</span>
                   <span className="person-go chev">{p.link}</span>
                 </span>
               </Link>
@@ -275,8 +268,7 @@ export default function Home() {
       <section className="sec" id="calc">
         <div className="l-wrap">
           <div className="sec-h center">
-            <span className="kicker">Work it out</span>
-            <h2>What an advance looks like</h2>
+            <h2>Calculator</h2>
           </div>
           <Calculator capBps={capBps} />
         </div>
@@ -286,10 +278,9 @@ export default function Home() {
         <div className="l-wrap">
           <div className="sec-h split">
             <div>
-              <span className="kicker">Proof</span>
-              <h2>Proven on mainnet with real USDC</h2>
+              <h2>Proof</h2>
             </div>
-            <Link className="btn btn-secondary" href="/proof"><span className="chev">Replay every transaction</span></Link>
+            <Link className="btn btn-secondary" href="/proof"><span className="chev">Replay</span></Link>
           </div>
           <div className="cases">
             {CASES.map(([num, tag, title, href], i) => (
@@ -302,28 +293,15 @@ export default function Home() {
             ))}
           </div>
           <div className="live">
-            <span className="live-h"><i className={d ? (d.locked ? "locked" : "unlocked") : ""} />Live on Stellar {net}</span>
+            <span className="live-h"><i className={d ? (d.locked ? "locked" : "unlocked") : ""} />Live, {net}</span>
             <div><span>State</span><b className={d ? (d.locked ? "locked" : "unlocked") : ""}>{d ? d.word : "…"}</b></div>
-            <div><span>In the lockbox</span><b>{state.data ? `${usdc(state.data.balance)} USDC` : "…"}</b></div>
-            <div><span>Invoices issued</span><b>{state.data ? state.data.invoices : "…"}</b></div>
-            <div><span>Latest ledger</span><b>{ledger ? ledger.toLocaleString("en-US") : health.error ? "offline" : "…"}</b></div>
+            <div><span>Balance</span><b>{state.data ? `${usdc(state.data.balance)} USDC` : "…"}</b></div>
+            <div><span>Invoices</span><b>{state.data ? state.data.invoices : "…"}</b></div>
+            <div><span>Ledger</span><b>{ledger ? ledger.toLocaleString("en-US") : health.error ? "offline" : "…"}</b></div>
           </div>
         </div>
       </section>
 
-      <section className="sec" id="questions">
-        <div className="l-wrap faq-wrap">
-          <div className="sec-h center">
-            <span className="kicker">Questions</span>
-            <h2>Frequently asked</h2>
-          </div>
-          <div className="faq">
-            {FAQ.map(([q, a]) => (
-              <details key={q}><summary>{q}</summary><p>{a}</p></details>
-            ))}
-          </div>
-        </div>
-      </section>
 
       <SiteFooter />
     </div>
@@ -347,16 +325,16 @@ function HeroDash({ t, balance, word, locked }: { t: ReturnType<typeof totals> |
     <>
       <div className="dash-tiles">
         <div><span>Invoiced</span><b>{t ? usdc(t.invoiced) : "…"}<small>USDC</small></b><em className="good">{t ? `${t.count} invoices` : "…"}</em></div>
-        <div><span>Advanced to the business</span><b>{t ? usdc(t.advanced) : "…"}<small>USDC</small></b><em>{t ? `${t.advances} advances` : "…"}</em></div>
-        <div><span>Repaid to lenders</span><b>{t ? usdc(t.repaid) : "…"}<small>USDC</small></b><em className="good">{pct !== null ? `${pct}% of what was owed` : "…"}</em></div>
+        <div><span>Advanced</span><b>{t ? usdc(t.advanced) : "…"}<small>USDC</small></b><em>{t ? `${t.advances} advances` : "…"}</em></div>
+        <div><span>Repaid</span><b>{t ? usdc(t.repaid) : "…"}<small>USDC</small></b><em className="good">{pct !== null ? `${pct}%` : "…"}</em></div>
       </div>
       <div className="dash-grid">
         <div className="dash-panel">
-          <div className="dash-ph"><b>USDC received</b><span>{t ? `${t.collected.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC in total` : "…"}</span></div>
+          <div className="dash-ph"><b>USDC received</b><span>{t ? `${t.collected.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC` : "…"}</span></div>
           <Spark values={t?.series ?? []} />
         </div>
         <div className="dash-panel">
-          <div className="dash-ph"><b>Invoices by state</b><span className={locked ? "lockedtxt" : "unlockedtxt"}>{word ? `${word}, ${balance !== null ? usdc(balance) : "…"} USDC held` : "…"}</span></div>
+          <div className="dash-ph"><b>Invoices</b><span className={locked ? "lockedtxt" : "unlockedtxt"}>{word ? `${word}, ${balance !== null ? usdc(balance) : "…"} USDC` : "…"}</span></div>
           <ul className="dash-bars">
             {rows.map((b) => (
               <li key={b.s} className={b.s.toLowerCase()}>
@@ -374,7 +352,7 @@ function HeroDash({ t, balance, word, locked }: { t: ReturnType<typeof totals> |
 /** A small area line of cumulative USDC received; it draws itself in once. */
 function Spark({ values }: { values: number[] }) {
   const W = 520, H = 150, P = 6;
-  if (values.length < 2) return <div className="spark spark-empty">{values.length ? "One payment so far" : "Reading payments…"}</div>;
+  if (values.length < 2) return <div className="spark spark-empty">{values.length ? "1 payment" : "…"}</div>;
   const max = Math.max(...values);
   const pts = values.map((v, i) => [P + (i / (values.length - 1)) * (W - 2 * P), H - P - (v / max) * (H - 2 * P)] as const);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
@@ -404,21 +382,20 @@ function Calculator({ capBps }: { capBps: number }) {
     <div className="calc">
       <div className="calc-in">
         <label>
-          <span className="calc-l">Invoice amount<b>{f(amount)} USDC</b></span>
+          <span className="calc-l">Invoice<b>{f(amount)} USDC</b></span>
           <input type="range" min={100} max={50000} step={100} value={amount} onChange={(e) => setAmount(Number(e.target.value))} aria-label="Invoice amount in USDC" />
         </label>
         <label>
-          <span className="calc-l">Lender&apos;s fee<b>{feePct.toFixed(1)}% of the advance</b></span>
+          <span className="calc-l">Fee<b>{feePct.toFixed(1)}%</b></span>
           <input type="range" min={0} max={5} step={0.5} value={feePct} onChange={(e) => setFeePct(Number(e.target.value))} aria-label="Lender's fee as a percentage of the advance" />
         </label>
-        <p className="calc-note">Network fees are paid separately, in XLM. The contract also refuses an advance plus fee above the invoice.</p>
       </div>
       <dl className="calc-out">
-        <div className="big"><dt>Advance today, up to {capBps / 100}%</dt><dd className="business">{f(advance)} <small>USDC</small></dd></div>
-        <div><dt>Lender&apos;s fee</dt><dd>{f(fee)} USDC</dd></div>
-        <div><dt>Repaid to the lender first, from the client&apos;s payment</dt><dd className="lender">{f(advance + fee)} USDC</dd></div>
-        <div><dt>Left for the business when the client pays</dt><dd>{f(amount - advance - fee)} USDC</dd></div>
-        <div className="sum"><dt>The business receives in all</dt><dd>{f(amount - fee)} USDC</dd></div>
+        <div className="big"><dt>Advance</dt><dd className="business">{f(advance)} <small>USDC</small></dd></div>
+        <div><dt>Fee</dt><dd>{f(fee)} USDC</dd></div>
+        <div><dt>Lender gets</dt><dd className="lender">{f(advance + fee)} USDC</dd></div>
+        <div><dt>Rest</dt><dd>{f(amount - advance - fee)} USDC</dd></div>
+        <div className="sum"><dt>Business total</dt><dd>{f(amount - fee)} USDC</dd></div>
       </dl>
     </div>
   );
@@ -428,42 +405,35 @@ const RULE_ICONS = [Icon.Lock, Icon.Return, Icon.Check, Icon.Trend, Icon.Clock, 
 
 const WHO = { business: "Business", client: "Client", lender: "Lender", contract: "Contract" } as const;
 
-const STEPS: [keyof typeof WHO, string, string][] = [
-  ["business", "Issue the invoice", "It gets its own payment address in your lockbox."],
-  ["client", "Client confirms it", "One signature, naming the invoice number."],
-  ["lender", "Lender advances", "After six checks, USDC goes straight to the business."],
-  ["contract", "Payment repays the lender", "When the client pays, the lender is paid first. The rest is the business's."],
+const STEPS: [keyof typeof WHO, string][] = [
+  ["business", "Issue"],
+  ["client", "Acknowledge"],
+  ["lender", "Advance"],
+  ["contract", "Repay"],
 ];
 
-const PEOPLE: { name: string; tone: string; title: string; line: string; img: string; alt: string; href: string; link: string }[] = [
-  { name: "Business", tone: "business", title: "Cash today for next month's invoice", line: "Issue the invoice, take the advance, keep the rest when it is paid.", img: "/people/business.jpg", alt: "A workshop owner taping up a box of finished chairs for shipping", href: "/business", link: "Business desk" },
-  { name: "Lender", tone: "lender", title: "Repaid before anyone else", line: "Six checks on chain, then the client's payment comes to you first.", img: "/people/lender.jpg", alt: "A credit analyst reviewing figures on a laptop at night", href: "/financier", link: "Lender desk" },
-  { name: "Client", tone: "client", title: "Pays an invoice like any other", line: "One confirmation, then a normal payment from any Stellar wallet.", img: "/people/client.jpg", alt: "A restaurant manager approving a supplier payment on her phone", href: "/verify", link: "Check a pay link" },
+const PEOPLE: { name: string; tone: string; title: string; img: string; alt: string; href: string; link: string }[] = [
+  { name: "Business", tone: "business", title: "Cash today", img: "/people/business.jpg", alt: "A workshop owner taping up a box of finished chairs for shipping", href: "/business", link: "Open" },
+  { name: "Lender", tone: "lender", title: "Repaid first", img: "/people/lender.jpg", alt: "A credit analyst reviewing figures on a laptop at night", href: "/financier", link: "Open" },
+  { name: "Client", tone: "client", title: "Pays as usual", img: "/people/client.jpg", alt: "A restaurant manager approving a supplier payment on her phone", href: "/verify", link: "Verify" },
 ];
 
 const RULES: [string, string][] = [
-  ["No withdrawal while a lender is owed", "FinancingOpen"],
-  ["Never financed twice", "AlreadyFinanced"],
-  ["No advance before the client confirms", "NotAcknowledged"],
-  ["No advance above the cap", "AdvanceTooLarge"],
-  ["No advance on a past-due invoice", "PastDue"],
-  ["Only the exact terms asked for", "RequestMismatch"],
+  ["Withdrawals locked", "FinancingOpen"],
+  ["One advance per invoice", "AlreadyFinanced"],
+  ["Client confirms first", "NotAcknowledged"],
+  ["Advance cap", "AdvanceTooLarge"],
+  ["No past-due advances", "PastDue"],
+  ["Exact terms", "RequestMismatch"],
 ];
 
 const lead = (id: string) => proof.claims.find((c) => c.id === id)?.claim.match(/\d[\d,]*/)?.[0] ?? "…";
 
 const CASES: [string | number, string, string, string][] = [
-  [proof.ledger.total, "Replay", "Mainnet transactions, every one successful", "/proof"],
-  [proof.live.summary.signedInVarial, "Live runs", "Real-USDC transactions signed in a real wallet extension", "/proof#runs"],
-  [lead("browser-e2e"), "Tests", "Browser steps passing on live testnet, end to end", "/proof#claims"],
+  [proof.ledger.total, "Replay", "Mainnet transactions", "/proof"],
+  [proof.live.summary.signedInVarial, "Live runs", "Wallet-signed", "/proof#runs"],
+  [lead("browser-e2e"), "Tests", "Browser steps", "/proof#claims"],
 ];
 
-const FAQ: [string, string][] = [
-  ["What if the client pays only part of the invoice?", "Every payment goes to the lender until the advance and fee are covered. Anything after that is the business's."],
-  ["What if the client pays late, or never?", "A late payment still repays the lender first. The business can also repay from its own wallet, and the lender can release the advance."],
-  ["Can the business take the money out first?", "No. Withdrawals are locked while an advance is requested or being repaid (FinancingOpen)."],
-  ["How does a client know a pay link is real?", "The pay page checks that the factory created the lockbox and that it pays in the known USDC. Any link can be checked on the Verify page."],
-  ["Is it audited?", "Not yet. The contracts are tested and proven live, but unaudited. Start with small amounts."],
-];
 
 

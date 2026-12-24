@@ -40,18 +40,18 @@ export default function OverviewPage() {
     run += n(BigInt(p.amount));
     return { t: Date.parse(p.closedAt), v: run, note: `${usdc(BigInt(p.amount))} USDC to invoice ${p.invoice}` };
   });
-  if (series.length) series.unshift({ t: series[0]!.t - 60_000, v: 0, note: "Before the first payment" });
+  if (series.length) series.unshift({ t: series[0]!.t - 60_000, v: 0, note: "Start" });
 
   const byState = ["Open", "Financed", "Settled", "Released", "Cancelled"].map((s) => ({
     label: s, value: invoices.filter((i) => i.status === s).length,
-    note: s === "Open" ? "Issued, not financed" : s === "Financed" ? "An advance is being repaid" : s === "Settled" ? "Lender repaid in full" : s === "Released" ? "Closed by the lender" : "Withdrawn by the business",
+    note: s,
   }));
   const byPayment = ["Unpaid", "Partial", "Paid", "Overpaid"].map((s) => ({
     label: s, value: live.filter((i) => i.paymentStatus === s).length,
   }));
   const pairs: Pair[] = fin.map((f) => ({
     label: `#${f.invoiceId}`, a: n(f.principal + f.fee), b: n(f.repaid),
-    note: f.outcome === "Open" ? "Still being repaid" : f.outcome === "Settled" ? "Settled in full" : `Released with ${usdc(f.principal + f.fee - f.repaid)} unpaid`,
+    note: f.outcome === "Released" ? `Released, ${usdc(f.principal + f.fee - f.repaid)} unpaid` : f.outcome,
   }));
   const recent = ledgerOf(events, invoices).slice(0, 6);
   const loading = !inv.data || !ev.data;
@@ -61,42 +61,40 @@ export default function OverviewPage() {
       <header className="ph">
         <div>
           <h1>Overview</h1>
-          <p>Everything this lockbox has invoiced, collected and financed, rebuilt from its on-chain history.</p>
         </div>
         <div className="ph-actions">
           <Link className="btn btn-secondary" href="/activity"><Icon.Clock /> Activity</Link>
           <Link className="btn btn-primary" href="/business"><Icon.Plus /> New invoice</Link>
         </div>
       </header>
-      {inv.error || ev.error ? <p className="err">The indexer could not be reached: {inv.error ?? ev.error}</p> : null}
+      {inv.error || ev.error ? <p className="err">Indexer offline: {inv.error ?? ev.error}</p> : null}
 
       <div className="stats">
         <div className="stat dark">
           <div className="label"><Icon.Invoice size={14} /> Invoiced</div>
           <div className="value">{loading ? "…" : usdc(invoiced)} <small>USDC</small></div>
-          <div className="sub">{invoices.length} invoices, {invoices.length - live.length} cancelled</div>
+          <div className="sub">{invoices.length} invoices</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Trend size={14} /> Collected</div>
           <div className="value">{loading ? "…" : usdc(collected)} <small>USDC</small></div>
-          <div className="sub">{pct(collected, due)} of what is due</div>
+          <div className="sub">{pct(collected, due)}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Bank size={14} /> Advanced</div>
           <div className="value">{loading ? "…" : usdc(advanced)} <small>USDC</small></div>
-          <div className="sub">{fin.length} advances to the business</div>
+          <div className="sub">{fin.length} advances</div>
         </div>
         <div className="stat">
-          <div className="label"><Icon.Check size={14} /> Repaid to lenders</div>
+          <div className="label"><Icon.Check size={14} /> Repaid</div>
           <div className="value">{loading ? "…" : usdc(repaid)} <small>USDC</small></div>
-          <div className="sub">{settled} settled, {usdc(fees)} USDC in fees</div>
+          <div className="sub">{usdc(fees)} fees</div>
         </div>
       </div>
 
       <div className="grid-2">
         <ChartCard
           title="USDC received"
-          sub="Running total of payments to invoice addresses"
           testId="chart-received"
           table={
             <table>
@@ -109,8 +107,7 @@ export default function OverviewPage() {
         </ChartCard>
 
         <ChartCard
-          title="Financings"
-          sub="What each advance was owed (principal and fee) against what came back"
+          title="Advances"
           testId="chart-financings"
           table={
             <table>
@@ -130,16 +127,14 @@ export default function OverviewPage() {
         </ChartCard>
 
         <ChartCard
-          title="Invoices by financing state"
-          sub="From the contract's own record of each invoice"
+          title="Financing"
           table={<table><thead><tr><th>State</th><th className="num">Invoices</th></tr></thead><tbody>{byState.map((r) => <tr key={r.label}><td>{r.label}</td><td className="num">{r.value}</td></tr>)}</tbody></table>}
         >
           <Bars rows={byState} unit="invoices" />
         </ChartCard>
 
         <ChartCard
-          title="Invoices by payment"
-          sub="Cancelled invoices left out; payment status comes from the indexer"
+          title="Payment"
           table={<table><thead><tr><th>Payment</th><th className="num">Invoices</th></tr></thead><tbody>{byPayment.map((r) => <tr key={r.label}><td>{r.label}</td><td className="num">{r.value}</td></tr>)}</tbody></table>}
         >
           <Bars rows={byPayment} unit="invoices" />
@@ -149,7 +144,7 @@ export default function OverviewPage() {
       <div className="cols">
         <section className="card">
           <div className="card-h">
-            <h2>Latest activity</h2>
+            <h2>Activity</h2>
             <Link className="link" href="/activity">See all</Link>
           </div>
           <ol className="feed">
@@ -163,28 +158,27 @@ export default function OverviewPage() {
                 {e.invoiceId ? <Link className="link" href={`/invoices/${e.invoiceId}`}>Invoice {e.invoiceId}</Link> : <span />}
               </li>
             ))}
-            {!recent.length ? <li className="muted">{loading ? "Loading history…" : "No activity yet."}</li> : null}
+            {!recent.length ? <li className="muted">{loading ? "Loading…" : "None"}</li> : null}
           </ol>
         </section>
 
         <section className="card">
-          <div className="card-h"><h2>Right now</h2><Pill tone={d?.locked ? "warn" : "good"}>{d ? d.word : "…"}</Pill></div>
-          <p className="small muted" style={{ marginTop: 0 }}>{d?.text ?? "Reading the chain…"}</p>
+          <div className="card-h"><h2>Now</h2><Pill tone={d?.locked ? "warn" : "good"}>{d ? d.word : "…"}</Pill></div>
           <dl className="kv">
-            <dt>In the lockbox</dt><dd>{st.data ? `${usdc(st.data.balance)} USDC` : "…"}</dd>
+            <dt>Balance</dt><dd>{st.data ? `${usdc(st.data.balance)} USDC` : "…"}</dd>
             <dt>Owed</dt><dd>{st.data ? `${usdc(st.data.owed)} USDC` : "…"}</dd>
             <dt>Lender</dt><dd>{st.data?.active ? <Addr value={st.data.active.financier} /> : st.data?.request ? <Addr value={st.data.request.financier} /> : <span className="muted">none</span>}</dd>
             <dt>Invoice</dt><dd>{st.data?.active ? <Link href={`/invoices/${st.data.active.invoice_id}`}>#{String(st.data.active.invoice_id)}</Link> : st.data?.request ? <Link href={`/invoices/${st.data.request.invoice_id}`}>#{String(st.data.request.invoice_id)}</Link> : <span className="muted">none</span>}</dd>
           </dl>
           <div className="mini-links">
-            <Link href="/financier">Lender desk</Link>
-            <Link href="/status">System status</Link>
+            <Link href="/financier">Lender</Link>
+            <Link href="/status">Status</Link>
           </div>
         </section>
       </div>
 
       <section className="card" style={{ marginTop: 18 }}>
-        <div className="card-h"><h2>Financing history</h2><span className="eyebrow">Rebuilt from advanced, swept, repaid, settled and released events</span></div>
+        <div className="card-h"><h2>Financings</h2></div>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Invoice</th><th>Lender</th><th className="num">Principal</th><th className="num">Fee</th><th className="num">Repaid</th><th>Outcome</th><th>Advanced</th></tr></thead>
@@ -200,7 +194,7 @@ export default function OverviewPage() {
                   <td><TxLink hash={f.advancedTx} /><div className="cell-sub">{when(f.at)}</div></td>
                 </tr>
               ))}
-              {!fin.length ? <tr><td colSpan={7} className="muted">{loading ? "Loading…" : "No advances yet."}</td></tr> : null}
+              {!fin.length ? <tr><td colSpan={7} className="muted">{loading ? "Loading…" : "None"}</td></tr> : null}
             </tbody>
           </table>
         </div>

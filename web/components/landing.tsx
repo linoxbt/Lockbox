@@ -215,7 +215,7 @@ export function StepStatus({ n, state }: { n: number; state: StepState }) {
 /** The miniature app the hero shows: the real sidebar's pages, with the live numbers drawn into it. */
 export function DashChrome({ net, children }: { net: string; children: ReactNode }) {
   const items: [string, (p: { size?: number }) => ReactNode, string][] = [
-    ["Overview", Icon.Overview, "/overview"], ["Business desk", Icon.Invoice, "/business"], ["Lender desk", Icon.Bank, "/financier"],
+    ["Overview", Icon.Overview, "/overview"], ["Business", Icon.Invoice, "/business"], ["Lender", Icon.Bank, "/financier"],
     ["Activity", Icon.Clock, "/activity"], ["Proof", Icon.Check, "/proof"],
   ];
   return (

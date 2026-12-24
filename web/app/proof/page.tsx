@@ -61,29 +61,26 @@ export default function ProofPage() {
       <header className="ph">
         <div>
           <h1>Proof</h1>
-          <p>Every claim Lockbox makes, the record behind it, and a way to check it yourself. The runs, steps and transactions on this page are generated from the repository&apos;s evidence folder, and every transaction can be checked against Stellar mainnet from here.</p>
         </div>
       </header>
 
       <nav className="toc" aria-label="On this page">
-        {[["replay", "Replay"], ["claims", "Claims"], ["runs", "Live runs"], ["found", "What the runs found"], ["wallets", "Wallets"], ["yourself", "Check it yourself"]].map(([id, label]) => (
+        {[["replay", "Replay"], ["claims", "Claims"], ["runs", "Live runs"], ["found", "Findings"], ["wallets", "Wallets"], ["yourself", "Verify"]].map(([id, label]) => (
           <a key={id} href={`#${id}`}>{label}</a>
         ))}
       </nav>
 
       <div className="stats">
-        <div className="stat"><div className="label">Mainnet transactions</div><div className="value">{L.total}</div><div className="sub">every one signed by a Lockbox account, every one successful</div></div>
-        <div className="stat"><div className="label">Live runs in a real browser</div><div className="value">{data.live.runs.filter((r) => r.passed).length}<small>of {data.live.runs.length} pass</small></div><div className="sub">{S.signedInVarial} transactions approved in the Varial wallet</div></div>
-        <div className="stat"><div className="label">Real-USDC payments</div><div className="value">{L.transactions.filter((t) => t.function === "transfer").length}</div><div className="sub">clients paying invoices, each with its receipt</div></div>
-        <div className="stat"><div className="label">Network fees</div><div className="value">{xlm(L.totalFeeStroops)}<small>XLM</small></div><div className="sub">for all {L.total}, from the deploy to the last closing</div></div>
+        <div className="stat"><div className="label">Mainnet transactions</div><div className="value">{L.total}</div><div className="sub">All successful</div></div>
+        <div className="stat"><div className="label">Live runs</div><div className="value">{data.live.runs.filter((r) => r.passed).length}<small>of {data.live.runs.length} pass</small></div><div className="sub">{S.signedInVarial} signed in Varial</div></div>
+        <div className="stat"><div className="label">Payments</div><div className="value">{L.transactions.filter((t) => t.function === "transfer").length}</div><div className="sub">Real USDC</div></div>
+        <div className="stat"><div className="label">Network fees</div><div className="value">{xlm(L.totalFeeStroops)}<small>XLM</small></div><div className="sub">{L.total} transactions</div></div>
       </div>
 
       <section className="card doc proof-check">
         <div className="card-h">
-          <h2>Check every transaction now</h2>
-          <span className="eyebrow">Asks Horizon, Stellar&apos;s public API, from your browser</span>
+          <h2>Check on Horizon</h2>
         </div>
-        <p className="small muted">For each of the {all.length} transactions below, this fetches it from {MAINNET.horizonUrl} and checks that it succeeded and paid exactly the fee recorded in the repository. The marks appear in the replay&apos;s list.</p>
         <div className="row-actions">
           <button type="button" className="btn btn-primary" onClick={() => void recheck()} disabled={busy} data-testid="proof-recheck">
             {busy ? `Checking… ${done.length} of ${all.length}` : done.length ? "Check again" : `Check all ${all.length} transactions`}
@@ -97,13 +94,12 @@ export default function ProofPage() {
       </section>
 
       <section className="card doc" id="replay">
-        <div className="card-h"><h2>Replay every transaction</h2><span className="eyebrow">{L.file}, read from Horizon</span></div>
-        <p className="small muted">Every transaction Lockbox&apos;s accounts signed on Stellar mainnet, in the order the network recorded them: the deploy, the scripted demo, the live browser runs, and closing each test wallet. Each step shows who signed, which contract function ran, and where the USDC and XLM went. The owner&apos;s payout to their own address is the only one left out.</p>
+        <div className="card-h"><h2>Replay</h2></div>
         <Replay txs={L.transactions as LedgerTx[]} explorer={txUrl} receipts={data.live.receipts as Record<string, string>} repoBlob={GH} checks={mark} />
       </section>
 
       <section className="card doc" id="claims">
-        <div className="card-h"><h2>Claims</h2><span className="eyebrow">evidence/claims.json, re-checked by pnpm verify</span></div>
+        <div className="card-h"><h2>Claims</h2></div>
         <div className="table-wrap flat">
           <table>
             <thead><tr><th>Claim</th><th>Record</th></tr></thead>
@@ -121,8 +117,8 @@ export default function ProofPage() {
 
       <section id="runs">
         <div className="proof-intro card doc">
-          <div className="card-h"><h2>Live runs on mainnet</h2><Pill tone="info">{data.live.wallet}</Pill></div>
-          <p className="small">Each wallet ran in its own Chromium browser with the {data.live.wallet} extension, installed from its Chrome Web Store package and imported from a recovery phrase. The runs used the hosted mainnet app, then served from Railway at {data.live.app.replace("https://", "")}; it is now the mainnet side of <a className="tx" href="https://lockbox-stellar.netlify.app/?network=mainnet" target="_blank" rel="noreferrer">the one Lockbox app</a>. Every transaction was built by the app, shown in the wallet&apos;s own prompt and approved there. Each one has a receipt in the repository, read back from the chain: who signed it, the contract function and its arguments, and every USDC transfer it made. Each attempt wrote a record, pass or fail; none is edited or removed. <a className="tx" href={GH + data.live.report} target="_blank" rel="noreferrer">Full report ↗</a></p>
+          <div className="card-h"><h2>Live runs</h2><Pill tone="info">{data.live.wallet}</Pill></div>
+          <a className="tx small" href={GH + data.live.report} target="_blank" rel="noreferrer">Report ↗</a>
         </div>
         {data.live.runs.map((run) => (
           <article key={run.name} className="card doc proof-run" id={`run-${run.name}`}>
@@ -130,7 +126,6 @@ export default function ProofPage() {
               <h2>{run.name[0]!.toUpperCase() + run.name.slice(1)}</h2>
               {run.passed ? <Pill tone="good">passed</Pill> : <Pill tone="bad">not passed</Pill>}
             </div>
-            <p className="small">{run.summary}</p>
             {run.attempts.map((a) => {
               const head = (
                 <>
@@ -161,16 +156,16 @@ export default function ProofPage() {
       </section>
 
       <section className="card doc" id="found">
-        <div className="card-h"><h2>What the runs found</h2><span className="eyebrow">DECISIONS.md D-053</span></div>
+        <div className="card-h"><h2>Findings</h2></div>
         <ol className="numbered">
-          <li><b>The pay page offered Pay to a wallet with no USDC.</b><p className="small muted">The USDC contract refuses a balance read for an account without a USDC trustline, so the balance check was skipped. That read now counts as zero, and the page says the wallet holds no USDC. The stranger run checks it on the hosted app.</p></li>
-          <li><b>The mainnet app prefilled closed accounts.</b><p className="small muted">The default financier and client were demo accounts closed on Dec 22. The lender&apos;s checklist refused the request naming the closed financier, and Advance stayed off. The hosted app no longer prefills either address.</p></li>
-          <li><b>The wallet calls every Lockbox domain &ldquo;flagged as malicious&rdquo;.</b><p className="small muted">Varial asks Blockaid about each site. Blockaid answers malicious, with no reason listed, for all three Lockbox domains, and not for a known dapp. Every connect and signature needed &ldquo;Connect anyway&rdquo; or &ldquo;Confirm anyway&rdquo;.</p>
+          <li><b>Pay offered to a wallet with no USDC: fixed</b></li>
+          <li><b>Closed accounts prefilled: fixed</b></li>
+          <li><b>Wallet flags Lockbox domains</b>
             <div className="table-wrap flat"><table><thead><tr><th>Site</th><th>Verdict</th><th>First scanned</th></tr></thead><tbody>
               {Object.entries(data.live.siteScan).map(([site, r]) => <tr key={site}><td className="mono small">{site.replace("https://", "")}</td><td>{r.is_malicious ? <Pill tone="bad">malicious</Pill> : <Pill tone="good">not flagged</Pill>}</td><td className="small">{r.scan_start_time?.slice(0, 10)}</td></tr>)}
             </tbody></table></div>
           </li>
-          <li><b>Look-alike addresses paid the new wallets within two minutes.</b><p className="small muted">Vanity addresses with the same first and last characters as a run wallet sent 0.0001 USDC, so they sit in each wallet&apos;s history looking like a familiar account. Copying an address from history would pay the impostor. None of these is a Lockbox transaction.</p>
+          <li><b>Look-alike addresses</b>
             <div className="table-wrap flat"><table><thead><tr><th>From</th><th>Poses as</th><th>Paid to</th><th>Transaction</th></tr></thead><tbody>
               {data.live.poisoning.map((p) => <tr key={p.hash}><td className="mono small">{short(p.from, 5)}</td><td className="small">{p.looksLike} <span className="mono muted">{p.looksLikeAddress ? short(p.looksLikeAddress, 5) : ""}</span></td><td className="small">{p.to}</td><td><a className="tx small" href={txUrl(p.hash)} target="_blank" rel="noreferrer">{p.hash.slice(0, 10)}… ↗</a></td></tr>)}
             </tbody></table></div>
@@ -179,14 +174,14 @@ export default function ProofPage() {
       </section>
 
       <section className="card doc" id="wallets">
-        <div className="card-h"><h2>Wallets</h2><span className="eyebrow">Throwaway wallets funded by the owner for these runs, merged back into the owner&apos;s wallet afterwards</span></div>
+        <div className="card-h"><h2>Wallets</h2></div>
         <dl className="kv wide">
           {Object.entries(data.live.wallets).map(([name, a]) => (
             <Fragment key={name}><dt>{name}</dt><dd><a className="tx" href={acct(a)} target="_blank" rel="noreferrer">{a} ↗</a></dd></Fragment>
           ))}
         </dl>
         <details className="proof-setup">
-          <summary className="small">The {S.setupTransactions} setup transactions</summary>
+          <summary className="small">Setup ({S.setupTransactions})</summary>
           <div className="table-wrap flat"><table><thead><tr><th>When (UTC)</th><th>Signed by</th><th>What</th><th>Transaction</th></tr></thead><tbody>
             {all.filter((t) => t.phase === "live-setup").map((t) => <tr key={t.hash}><td className="small nowrap">{t.at.slice(11, 19)}</td><td className="small">{t.signedBy}</td><td className="small">{t.label}</td><td className="nowrap">{mark(t.hash)} <a className="tx small" href={txUrl(t.hash)} target="_blank" rel="noreferrer">{t.hash.slice(0, 10)}… ↗</a></td></tr>)}
           </tbody></table></div>
@@ -194,10 +189,8 @@ export default function ProofPage() {
       </section>
 
       <section className="card doc" id="yourself">
-        <div className="card-h"><h2>Check it yourself</h2></div>
-        <p className="small">From a clone of the repository, one read-only command re-checks every claim against Horizon, Stellar RPC and the hosted backends, and confirms this page matches the records:</p>
+        <div className="card-h"><h2>Verify</h2></div>
         <pre className="code">pnpm i && pnpm verify</pre>
-        <p className="small muted"><code>pnpm verify --tests</code> also re-runs both test suites. The live runs themselves are <code>CONFIRM_MAINNET=yes scripts/live-runs.sh</code>; they spend real USDC.</p>
       </section>
     </>
   );

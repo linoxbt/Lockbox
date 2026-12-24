@@ -40,19 +40,17 @@ export default function InvoicePage() {
   if (valid && chain.error && !chain.data && !notFound) {
     return (
       <div className="card empty-state">
-        <h2>Invoice {params.id} couldn&apos;t be loaded</h2>
+        <h2>Invoice {params.id}</h2>
         <p className="err">{chain.error}</p>
-        <p className="muted">The network didn&apos;t answer. This page retries on its own.</p>
-        <Link className="btn btn-secondary" href="/business">Back to invoices</Link>
+        <Link className="btn btn-secondary" href="/business">Invoices</Link>
       </div>
     );
   }
   if (notFound) {
     return (
       <div className="card empty-state">
-        <h2>Invoice {params.id} was not found</h2>
-        <p className="muted">{valid ? "This lockbox has not issued an invoice with that number." : "Invoice numbers are whole numbers from 1."}</p>
-        <Link className="btn btn-secondary" href="/business">Back to invoices</Link>
+        <h2>Invoice {params.id}: not found</h2>
+        <Link className="btn btn-secondary" href="/business">Invoices</Link>
       </div>
     );
   }
@@ -77,12 +75,11 @@ export default function InvoicePage() {
         <div>
           <p className="crumbs"><Link href="/business">Invoices</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
           <h1>Invoice {String(id)}</h1>
-          <p>{c ? <>Billed to <Addr value={c.inv.debtor} />, due {day(c.inv.due)}.</> : "Reading the chain…"}</p>
         </div>
         <div className="ph-actions">
           {c && id > 1n ? <Link className="btn btn-secondary" href={`/invoices/${id - 1n}`} aria-label="Previous invoice">← {String(id - 1n)}</Link> : null}
           {c && id < c.last ? <Link className="btn btn-secondary" href={`/invoices/${id + 1n}`} aria-label="Next invoice">{String(id + 1n)} →</Link> : null}
-          <Link className="btn btn-primary" href={payPath}><Icon.Qr /> Open pay page</Link>
+          <Link className="btn btn-primary" href={payPath}><Icon.Qr /> Pay page</Link>
         </div>
       </header>
 
@@ -101,13 +98,13 @@ export default function InvoicePage() {
             </div>
             <div>
               <div className="amount">{c ? usdc(amount) : "…"}<small>USDC</small></div>
-              <div className="due">{c ? (status === "Open" || status === "Financed" ? (daysLeft > 0 ? `Due ${day(c.inv.due)}, in ${daysLeft} days` : `Was due ${day(c.inv.due)}`) : `Due ${day(c.inv.due)}`) : ""}</div>
+              <div className="due">{c ? (status === "Open" || status === "Financed" ? (daysLeft > 0 ? `Due ${day(c.inv.due)}` : `Past due ${day(c.inv.due)}`) : `Due ${day(c.inv.due)}`) : ""}</div>
               <div className="bar" style={{ marginTop: 18 }} aria-label={`${progress}% paid`}><span style={{ width: `${progress}%` }} /></div>
             </div>
           </InvoiceSlip>
 
           <section className="card">
-            <div className="card-h"><h2>Timeline</h2><span className="eyebrow">{timeline.length} entries, oldest first</span></div>
+            <div className="card-h"><h2>Timeline</h2></div>
             <ol className="timeline" data-testid="timeline">
               {timeline.map((e) => (
                 <li key={e.key} className={`t-${e.tone}`}>
@@ -119,18 +116,17 @@ export default function InvoicePage() {
                   </div>
                 </li>
               ))}
-              {!timeline.length ? <li className="muted">{idx.error ? `The indexer could not be reached: ${idx.error}` : x === null ? "The indexer has not seen this invoice yet." : "Loading…"}</li> : null}
+              {!timeline.length ? <li className="muted">{idx.error ? `Indexer offline: ${idx.error}` : x === null ? "Not indexed" : "Loading…"}</li> : null}
             </ol>
           </section>
         </div>
 
         <div className="stack">
           <section className="card">
-            <div className="card-h"><h2>Pay this invoice</h2></div>
+            <div className="card-h"><h2>Pay</h2></div>
             <div style={{ display: "grid", justifyItems: "center", marginBottom: 16 }}><Qr text={w} size={176} /></div>
-            <span className="eyebrow">Payment address, unique to this invoice</span>
+            <span className="eyebrow">Address</span>
             <div style={{ margin: "8px 0 14px" }}><Addr value={w} full /></div>
-            <p className="small muted" style={{ margin: 0 }}>USDC sent to this address lands in lockbox <Addr value={L} />, tagged with invoice {String(id)}.</p>
           </section>
 
           <section className="card">
@@ -140,8 +136,8 @@ export default function InvoicePage() {
               <dt>Paid</dt><dd>{x ? `${usdc(paid)} USDC` : "–"}</dd>
               <dt>Outstanding</dt><dd>{x ? `${usdc(BigInt(x.outstanding))} USDC` : "–"}</dd>
               <dt>Payments</dt><dd>{x ? x.payments.length : "–"}</dd>
-              <dt>Acknowledged</dt><dd>{c ? (c.inv.acknowledged ? <Pill tone="good">yes, on-chain</Pill> : <Pill>not yet</Pill>) : "…"}</dd>
-              <dt>Ever financed</dt><dd>{c ? (c.inv.ever_financed ? "yes" : "no") : "…"}</dd>
+              <dt>Acknowledged</dt><dd>{c ? (c.inv.acknowledged ? <Pill tone="good">Yes</Pill> : <Pill>No</Pill>) : "…"}</dd>
+              <dt>Financed</dt><dd>{c ? (c.inv.ever_financed ? "Yes" : "No") : "…"}</dd>
               <dt>Business</dt><dd>{c ? <Addr value={c.business} /> : "…"}</dd>
               <dt>Client</dt><dd>{c ? <Addr value={c.inv.debtor} /> : "…"}</dd>
               <dt>Reference</dt><dd className="mono" title={c ? refHex(c.inv.reference) : undefined}>{c ? shortRef(refHex(c.inv.reference)) : "…"}</dd>
@@ -154,7 +150,7 @@ export default function InvoicePage() {
               <>
                 <dl className="kv">
                   <dt>Lender</dt><dd><Addr value={fin.financier} /></dd>
-                  <dt>Advanced</dt><dd>{usdc(fin.principal)} USDC</dd>
+                  <dt>Advance</dt><dd>{usdc(fin.principal)} USDC</dd>
                   <dt>Fee</dt><dd>{usdc(fin.fee)} USDC</dd>
                   <dt>Repaid</dt><dd>{usdc(fin.repaid)} of {usdc(fin.principal + fin.fee)} USDC</dd>
                   <dt>Advance tx</dt><dd><TxLink hash={fin.advancedTx} /></dd>
@@ -164,7 +160,7 @@ export default function InvoicePage() {
               </>
             ) : (
               <p className="small muted" style={{ margin: 0 }}>
-                {status === "Cancelled" ? "Cancelled invoices can't be financed." : c?.inv.ever_financed ? "Financed before; details are loading." : `Not financed. The business can request an advance of up to ${c ? c.bps / 100 : "…"}% of the amount once the client has acknowledged it.`}
+                {status === "Cancelled" ? "Cancelled" : c?.inv.ever_financed ? "Loading…" : "None"}
               </p>
             )}
           </section>

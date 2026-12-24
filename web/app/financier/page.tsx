@@ -42,8 +42,7 @@ export default function FinancierPage() {
     <>
       <header className="ph">
         <div>
-          <h1>Lender desk</h1>
-          <p>Advance against an acknowledged invoice. From then on every payment into the lockbox repays you first.</p>
+          <h1>Lender</h1>
         </div>
         <WalletBar role="lender" />
       </header>
@@ -51,26 +50,25 @@ export default function FinancierPage() {
 
       <div className="stats">
         <div className="stat dark">
-          <div className="label"><Icon.Clock size={14} /> Waiting on you</div>
+          <div className="label"><Icon.Clock size={14} /> Requests</div>
           <div className="value">{!s ? "…" : s.request && (!address || s.request.financier === address) ? 1 : 0}</div>
-          <div className="sub">{!s ? "…" : !s.request ? "no open request" :
-            address && s.request.financier !== address ? "the open request names another lender" :
-            `${usdc(BigInt(s.request.principal))} USDC requested${address ? "" : " (connect to check it names you)"}`}</div>
+          <div className="sub">{!s ? "…" : !s.request ? "None" :
+            address && s.request.financier !== address ? "Another lender" :
+            `${usdc(BigInt(s.request.principal))} USDC`}</div>
         </div>
         <div className="stat">
-          <div className="label"><Icon.Bank size={14} /> Owed to you</div>
+          <div className="label"><Icon.Bank size={14} /> Owed</div>
           <div className="value">{!s ? "…" : usdc(s.active ? s.owed : 0n)} <small>USDC</small></div>
-          <div className="sub">{!s ? "…" : s.active ? `invoice ${s.active.invoice_id}, repaid ${usdc(BigInt(s.active.repaid))}` : "no open financing"}</div>
+          <div className="sub">{!s ? "…" : s.active ? `Invoice ${s.active.invoice_id}` : "None"}</div>
         </div>
         <div className="stat">
-          <div className="label"><Icon.Trend size={14} /> Advanced to date</div>
+          <div className="label"><Icon.Trend size={14} /> Advanced</div>
           <div className="value">{events.data ? usdc(advanced) : "–"} <small>USDC</small></div>
-          <div className="sub">{financedCount} advance{financedCount === 1 ? "" : "s"} on this lockbox</div>
+          <div className="sub">{financedCount} advances</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Check size={14} /> Settled</div>
           <div className="value">{events.data ? settledCount : "–"}</div>
-          <div className="sub">repaid in full, principal + fee</div>
         </div>
       </div>
 
@@ -80,11 +78,7 @@ export default function FinancierPage() {
         {s?.active ? <ActiveCard s={s} events={ev} onDone={refresh} /> : null}
         {s && !s.request && !s.active ? (
           <div className="card" data-testid="no-request">
-            <div className="card-h"><h2>No open request</h2><Pill>queue empty</Pill></div>
-            <p className="muted small" style={{ margin: 0 }}>
-              The business asks for an advance on one invoice from its desk, naming you and the terms. It appears here,
-              you run the checks, and you advance.
-            </p>
+            <div className="card-h"><h2>Requests</h2><Pill>none</Pill></div>
           </div>
         ) : null}
         <Book s={s} idx={idx.data ?? null} idxError={idx.error} more={s && s.total > limit ? { loading: chain.loading, next: () => setLimit((n) => n + PAGE) } : null} />
@@ -106,19 +100,15 @@ function HeldCard({ onDone }: { onDone: () => void }) {
   const dest = to.trim() || address || "";
   return (
     <div className="card" data-testid="held">
-      <div className="card-h"><h2>Held for you in the lockbox</h2><Pill tone="warn">{amount !== null ? `${usdc(amount)} USDC` : "connect to see"}</Pill></div>
-      <p className="muted small" style={{ margin: "0 0 12px" }}>
-        A payout to you was refused by USDC (missing trustline or a frozen account), so the lockbox kept it for you. It
-        already counts as repaid. Fix the account and claim it, or claim it to another account you control.
-      </p>
+      <div className="card-h"><h2>Held</h2><Pill tone="warn">{amount !== null ? `${usdc(amount)} USDC` : "…"}</Pill></div>
       <form className="form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
-        <label>Send to (optional, defaults to this wallet)
-          <input className="mono" value={to} onChange={(e) => setTo(e.target.value)} placeholder={address ?? "G… or C… address"} data-testid="claim-to" />
+        <label>To
+          <input className="mono" value={to} onChange={(e) => setTo(e.target.value)} placeholder={address ?? "G… or C…"} data-testid="claim-to" />
         </label>
       </form>
       <TxButton label="Claim" testId="claim"
-        disabledReason={!address ? "Connect your wallet first" : amount === null ? "Loading…" : amount <= 0n ? "Nothing is held for this wallet" :
-          !isAddress(dest) ? "Enter a valid Stellar address to send it to" : dest === L ? "Can't claim into the lockbox itself" : null}
+        disabledReason={!address ? "Connect wallet" : amount === null ? "Loading…" : amount <= 0n ? "Nothing held" :
+          !isAddress(dest) ? "Invalid address" : dest === L ? "Invalid address" : null}
         run={() => send(address!, L, "claim", [sc.addr(address!), sc.addr(dest)])}
         onDone={() => { void held.reload(); onDone(); }} />
     </div>
@@ -155,11 +145,11 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
   const allPass = !!current && current.every((c) => c.ok);
   const forMe = address === r.financier;
   const reason =
-    !address ? "Connect the lender wallet first" :
-    !forMe ? "This request names another lender" :
-    running || !current ? "Running the checklist…" :
-    !allPass ? "Every check must pass" :
-    balance.data != null && balance.data < BigInt(r.principal) ? `Your wallet holds ${usdc(balance.data)} USDC; the advance is ${usdc(BigInt(r.principal))}` :
+    !address ? "Connect wallet" :
+    !forMe ? "Another lender" :
+    running || !current ? "Checking…" :
+    !allPass ? "Checks failed" :
+    balance.data != null && balance.data < BigInt(r.principal) ? `Wallet: ${usdc(balance.data)} USDC` :
     null;
 
   return (
@@ -167,45 +157,43 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
       <div className="req-head">
         <span className="avatar">BU</span>
         <div>
-          <h2>Advance requested on invoice {String(r.invoice_id)}</h2>
-          <div className="cell-sub">from business <Addr value={s.business} /></div>
+          <h2>Request, invoice {String(r.invoice_id)}</h2>
+          <div className="cell-sub"><Addr value={s.business} /></div>
         </div>
         <span style={{ marginLeft: "auto" }}>
-          {current ? <Pill tone={allPass ? "good" : "bad"}>{passed} of {current.length} checks pass</Pill> : <Pill tone="warn">checking…</Pill>}
+          {current ? <Pill tone={allPass ? "good" : "bad"}>{passed}/{current.length}</Pill> : <Pill tone="warn">…</Pill>}
         </span>
       </div>
       <div className="req-body">
         <div className="req-terms">
-          <span className="eyebrow">You pay the business now</span>
+          <span className="eyebrow">Advance</span>
           <div className="big-amount">{usdc(BigInt(r.principal))}<small>USDC</small></div>
-          <div className="muted small">repaid as <b className="fig" style={{ color: "var(--ink)" }}>{usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</b> ({usdc(BigInt(r.fee))} fee)</div>
+          <div className="muted small">Repay <b className="fig" style={{ color: "var(--ink)" }}>{usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</b></div>
           <dl className="kv" style={{ marginTop: 16 }}>
-            <dt>Invoice</dt><dd className="fig">{inv ? `${usdc(inv.amount)} USDC, due ${date(inv.due)}` : "…"}</dd>
+            <dt>Invoice</dt><dd className="fig">{inv ? `${usdc(inv.amount)} USDC` : "…"}</dd>
+            <dt>Due</dt><dd className="fig">{inv ? date(inv.due) : "…"}</dd>
             <dt>Client</dt><dd>{inv ? <Addr value={inv.debtor} /> : "…"}</dd>
             <dt>Lender</dt><dd><Addr value={r.financier} /> {address && !forMe ? <Pill tone="warn">not you</Pill> : null}</dd>
           </dl>
         </div>
         <div className="req-checks">
           <div className="card-h" style={{ marginBottom: 4 }}>
-            <span className="eyebrow">Pre-advance checklist</span>
-            <button type="button" className="link" onClick={() => void run()} disabled={running}>{running ? "checking…" : "re-run"}</button>
+            <span className="eyebrow">Checks</span>
+            <button type="button" className="link" onClick={() => void run()} disabled={running}>{running ? "…" : "Re-run"}</button>
           </div>
           <ul className="checks" data-testid="checklist">
             {current ? current.map((c) => (
               <li key={c.key} className={c.ok ? "pass" : "fail"} data-testid={`check-${c.key}`} data-ok={c.ok}>
                 <span className="mark">{c.ok ? <Icon.Check size={13} /> : <Icon.X size={13} />}</span>
-                <div><b>{c.label}</b><div className="small">{c.detail}</div></div>
+                <div><b>{c.label}</b>{c.ok ? null : <div className="small">{c.detail}</div>}</div>
               </li>
-            )) : <li className="muted">{running ? "Checking the chain and the indexer…" : "Not run yet"}</li>}
+            )) : <li className="muted">{running ? "Checking…" : "Not run"}</li>}
           </ul>
           {runError ? <p className="err">{runError}</p> : null}
         </div>
       </div>
       <div className="req-foot">
-        <span className="muted small" style={{ maxWidth: "62ch" }}>
-          Both history checks add up what already reached this invoice, including the client&apos;s payments that carry
-          no invoice id or an unknown one. What is still to come must cover the advance plus its fee.
-        </span>
+        <span />
         <TxButton
           label={`Advance ${usdc(BigInt(r.principal))} USDC`}
           testId="advance"
@@ -216,7 +204,7 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
             const again = await checklistFor(r, address!);
             setChecks({ key, list: again });
             const failed = again.filter((c) => !c.ok);
-            if (failed.length) throw new Error(`Not sent: ${failed.map((c) => c.label).join("; ")} failed on a final check.`);
+            if (failed.length) throw new Error(`Failed: ${failed.map((c) => c.label).join("; ")}`);
             return send(
               address!, L, "advance",
               [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee)), sc.u64(BigInt(r.seq))],
@@ -245,7 +233,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
 
   return (
     <div className="card" data-testid="active-card">
-      <div className="card-h"><h2>Financing open: invoice {id}</h2><Pill tone="info">repaying</Pill></div>
+      <div className="card-h"><h2>Financing, invoice {id}</h2><Pill tone="info">open</Pill></div>
       <div className="grid2">
         <div>
           <div className="bar-row">
@@ -254,45 +242,41 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           </div>
           <dl className="kv" style={{ marginTop: 14 }}>
             <dt>Lender</dt><dd><Addr value={a.financier} /></dd>
-            <dt>Advanced</dt><dd className="fig">{usdc(BigInt(a.principal))} USDC + {usdc(BigInt(a.fee))} fee</dd>
-            <dt>Still owed</dt><dd><b className="fig" data-testid="owed">{usdc(s.owed)} USDC</b></dd>
-            <dt>In the lockbox</dt><dd className="fig">{usdc(s.balance)} USDC {s.balance > 0n ? <span className="muted small">(the keeper sweeps it to you)</span> : null}</dd>
+            <dt>Advance</dt><dd className="fig">{usdc(BigInt(a.principal))} USDC + {usdc(BigInt(a.fee))} fee</dd>
+            <dt>Owed</dt><dd><b className="fig" data-testid="owed">{usdc(s.owed)} USDC</b></dd>
+            <dt>Balance</dt><dd className="fig">{usdc(s.balance)} USDC</dd>
           </dl>
         </div>
         <div>
-          <h3>Repayment trail</h3>
+          <h3>Repayments</h3>
           {trail.length ? (
             <table style={{ marginTop: 6 }}>
               <tbody>
                 {trail.map((e) => (
                   <tr key={e.eventId}>
-                    <td><Pill tone={e.name === "advanced" ? "info" : "good"}>{e.name === "advanced" ? "advanced" : e.name === "swept" ? "swept from lockbox" : "repaid by business"}</Pill></td>
+                    <td><Pill tone={e.name === "advanced" ? "info" : "good"}>{e.name === "advanced" ? "Advanced" : e.name === "swept" ? "Swept" : "Repaid"}</Pill></td>
                     <td className="num cell-main">{usdc(BigInt(e.name === "advanced" ? e.data.principal ?? "0" : e.name === "swept" ? e.data.paid ?? "0" : e.data.amount ?? "0"))}</td>
                     <td className="num"><TxLink hash={e.txHash} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          ) : <p className="muted small">Nothing yet. Payments into the lockbox are swept to you by the keeper.</p>}
+          ) : <p className="muted small">None</p>}
         </div>
       </div>
       <div style={{ borderTop: "1px solid var(--line)", margin: "16px -18px 0", padding: "14px 18px 0" }}>
         <h3>Release</h3>
-        <p className="muted small" style={{ margin: 0 }}>
-          Closes the financing early: the lockbox balance is swept to you first, then you give up the rest
-          ({usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC if nothing else arrives). For forgiveness or a
-          settlement made off-chain. The business can withdraw again afterwards.
-        </p>
+        <dl className="kv"><dt>Written off</dt><dd className="fig">{usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC</dd></dl>
         <label className="check small" style={{ margin: "10px 0" }}>
           <input type="checkbox" checked={confirmRelease} onChange={(e) => setConfirmRelease(e.target.checked)} data-testid="release-confirm" />
-          {" "}I understand this gives up what is still owed after the sweep. It can&apos;t be undone.
+          {" "}Confirm
         </label>
         <TxButton
-          label="Release the financing"
+          label="Release"
           testId="release"
           variant="danger"
-          disabledReason={!address ? "Connect the lender wallet first" : !forMe ? "Only the lender of this financing can release it" :
-            !confirmRelease ? "Tick the box above to confirm" : null}
+          disabledReason={!address ? "Connect wallet" : !forMe ? "Another lender" :
+            !confirmRelease ? "Confirm first" : null}
           run={() => send(address!, L, "release")}
           onDone={onDone}
         />
@@ -313,18 +297,17 @@ function Book({ s, idx, idxError, more }: {
     if (!idx) return null;
     const theirs = idx.filter((i) => i.debtor === debtor);
     const paid = theirs.filter((i) => i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid").length;
-    return `${paid} of ${theirs.length} paid in full`;
+    return `${paid}/${theirs.length} paid`;
   };
   return (
     <div className="card" data-testid="book">
       <div className="card-h">
-        <h2>Financeable invoices</h2>
-        <span className="eyebrow">Acknowledged, open and never financed</span>
+        <h2>Invoices</h2>
       </div>
-      {idxError ? <p className="err">Payment history unavailable: {idxError}</p> : null}
+      {idxError ? <p className="err">Indexer offline: {idxError}</p> : null}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Client</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Client record</th><th>Payment</th></tr></thead>
+          <thead><tr><th>#</th><th>Client</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Client history</th><th>Payment</th></tr></thead>
           <tbody>
             {rows.map(([id, inv]) => {
               const p = pay(id);
@@ -339,22 +322,20 @@ function Book({ s, idx, idxError, more }: {
                   <td className="small">{debtorHistory(inv.debtor) ?? "–"}</td>
                   <td>
                     {p ? <Pill tone={paymentTone(p.paymentStatus)}>{p.paymentStatus}</Pill> : "–"}
-                    {p && p.paymentStatus !== "Unpaid" ? <div className="cell-sub">already paid in part: the checklist will refuse it</div> : null}
                   </td>
                 </tr>
               );
             })}
-            {rows.length === 0 ? <tr><td colSpan={7} className="muted">None right now.</td></tr> : null}
+            {rows.length === 0 ? <tr><td colSpan={7} className="muted">None</td></tr> : null}
           </tbody>
         </table>
       </div>
       {more ? (
         <div className="table-more">
-          <span className="muted small">Checked the newest {s.invoices.length} of {s.total} invoices.</span>
+          <span className="muted small">{s.invoices.length} of {s.total}</span>
           <button type="button" className="link" disabled={more.loading} onClick={more.next}>{more.loading ? "Loading…" : "Load older"}</button>
         </div>
       ) : null}
-      <p className="muted small" style={{ margin: "26px 0 0" }}>The business chooses which invoice to request an advance on.</p>
     </div>
   );
 }

@@ -18,15 +18,15 @@ export const MENU: { title: string; items: Item[] }[] = [
     title: "Work",
     items: [
       { href: "/overview", label: "Overview" },
-      { href: "/business", label: "Business desk", also: ["/invoices"] },
-      { href: "/financier", label: "Lender desk" },
+      { href: "/business", label: "Business", also: ["/invoices"] },
+      { href: "/financier", label: "Lender" },
       { href: "/activity", label: "Activity" },
     ],
   },
   {
     title: "Check",
     items: [
-      { href: "/verify", label: "Verify a link" },
+      { href: "/verify", label: "Verify" },
       { href: "/protocol", label: "Protocol" },
       { href: "/proof", label: "Proof" },
       { href: "/status", label: "Status" },

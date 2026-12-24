@@ -79,8 +79,8 @@ export function PaymentFlow({ story, loading }: { story: Story | null; loading: 
   return (
     <figure className="flow" aria-busy={loading}>
       <div className="flow-h">
-        <b>{s ? `Invoice ${s.invoice}, as it happened on chain` : loading ? "Reading the chain…" : "How the money moves"}</b>
-        {s ? <Link href={`/invoices/${s.invoice}`}>Open invoice {s.invoice}</Link> : null}
+        <b>{s ? `Invoice ${s.invoice}` : loading ? "…" : "Flow"}</b>
+        {s ? <Link href={`/invoices/${s.invoice}`}>Open</Link> : null}
       </div>
       <svg ref={svg} viewBox="0 0 600 380" role="img" aria-label={label}>
         {(Object.keys(PATHS) as (keyof typeof PATHS)[]).map((k) => {
@@ -89,18 +89,18 @@ export function PaymentFlow({ story, loading }: { story: Story | null; loading: 
           return <path key={k} data-path={k} d={PATHS[k]} className={`f-path ${k === "advance" ? "advance " : ""}${who}${on ? " on" : ""}`} />;
         })}
         <text className="f-tag" x={544} y={196}>advance</text>
-        <text className="f-tag" x={436} y={132}>repaid first</text>
-        <text className="f-tag" x={436} y={262}>then the rest</text>
+        <text className="f-tag" x={436} y={132}>repay</text>
+        <text className="f-tag" x={436} y={262}>rest</text>
 
-        <Node x={12} y={24} kind="client" on={phase === 2} title="Client" sub={s && at(2) ? "paid the invoice" : "owes the invoice"}
+        <Node x={12} y={24} kind="client" on={phase === 2} title="Client" sub={s && at(2) ? "paid" : "owes"}
           amt={s ? `${n(at(2) ? s.paid : s.amount)}` : "…"} />
-        <Node x={218} y={146} kind={`box${locked ? " locked" : ""}`} on title="Lockbox" sub={locked ? "locked to the lender" : "unlocked"}
+        <Node x={218} y={146} kind={`box${locked ? " locked" : ""}`} on title="Lockbox" sub={locked ? "locked" : "unlocked"}
           amt={s ? n(phase === 2 ? s.paid : phase === 3 ? s.rest : 0n) : "…"} />
         <Node x={428} y={26} kind="lender" on={phase === 1 || phase === 3} title="Lender"
-          sub={!s ? "advances, is repaid" : at(3) ? `repaid with ${n(s.fee)} fee` : at(1) ? "advanced" : "waiting"}
+          sub={!s ? "" : at(3) ? "repaid" : at(1) ? "advanced" : "waiting"}
           amt={!s ? "…" : at(3) ? `${n(s.repaid)} back` : at(1) ? `${n(s.principal)} out` : "–"} />
         <Node x={428} y={272} kind="business" on={phase === 1 || phase === 4} title="Business"
-          sub={!s ? "gets paid early" : at(4) ? "advance plus the rest" : at(1) ? "paid today" : "waiting"}
+          sub={!s ? "" : at(4) ? "total" : at(1) ? "paid" : "waiting"}
           amt={!s ? "…" : at(4) ? n(s.principal + s.rest) : at(1) ? n(s.principal) : "–"} />
 
         <g ref={coin} className="f-coin-g" style={{ opacity: 0 }}>
@@ -109,10 +109,10 @@ export function PaymentFlow({ story, loading }: { story: Story | null; loading: 
         </g>
       </svg>
       <ol className="flow-steps">
-        <li className={`lender${phase === 1 ? " on" : ""}`}><b>Lender advances</b>{s ? `${n(s.principal)} USDC` : null}</li>
-        <li className={phase === 2 ? "on" : ""}><b>Client pays</b>{s ? `${n(s.paid)} USDC` : null}</li>
-        <li className={`lender${phase === 3 ? " on" : ""}`}><b>Lender repaid first</b>{s ? `${n(s.repaid)} USDC` : null}</li>
-        <li className={`business${phase === 4 ? " on" : ""}`}><b>Business keeps the rest</b>{s ? `${n(s.rest)} USDC` : null}</li>
+        <li className={`lender${phase === 1 ? " on" : ""}`}><b>Advance</b>{s ? `${n(s.principal)} USDC` : null}</li>
+        <li className={phase === 2 ? "on" : ""}><b>Payment</b>{s ? `${n(s.paid)} USDC` : null}</li>
+        <li className={`lender${phase === 3 ? " on" : ""}`}><b>Repaid</b>{s ? `${n(s.repaid)} USDC` : null}</li>
+        <li className={`business${phase === 4 ? " on" : ""}`}><b>Rest</b>{s ? `${n(s.rest)} USDC` : null}</li>
       </ol>
     </figure>
   );

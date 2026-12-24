@@ -30,7 +30,7 @@ async function parse(raw: string): Promise<Target> {
   // A link made on the other network is checked there, not against this network's factory (D-056).
   const linkNet = /[?&]network=(testnet|mainnet)\b/.exec(s)?.[1];
   if (linkNet && linkNet !== CONFIG.network && isNetwork(linkNet)) {
-    throw new Error(`This link is for Stellar ${linkNet}. Switch to ${linkNet === "mainnet" ? "Mainnet" : "Testnet"} in the header, then check it again.`);
+    throw new Error(`Switch to ${linkNet === "mainnet" ? "Mainnet" : "Testnet"}`);
   }
   const link = /\/pay\/(C[A-Z2-7]{55})\/(\d+)/.exec(s);
   if (link) return { lockbox: link[1]!, invoice: BigInt(link[2]!), via: "pay link" };
@@ -41,10 +41,10 @@ async function parse(raw: string): Promise<Target> {
   if (/^C[A-Z2-7]{55}$/.test(s)) return { lockbox: s, invoice: null, via: "lockbox address" };
   if (/^G[A-Z2-7]{55}$/.test(s)) {
     const lb = await read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(s)]);
-    if (!lb) throw new Error("The factory has no lockbox for this business account.");
+    if (!lb) throw new Error("No lockbox for this account");
     return { lockbox: lb, invoice: null, via: "business account" };
   }
-  throw new Error("Paste a pay link, an invoice address (W…), a lockbox address (C…) or a business account (G…).");
+  throw new Error("Invalid address");
 }
 
 async function verify(t: Target): Promise<Result> {
@@ -60,8 +60,8 @@ async function verify(t: Target): Promise<Result> {
   };
 
   const genuine = await attempt(() => read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(t.lockbox)]));
-  checks.push({ key: "factory", label: "Created by the Lockbox factory", ok: genuine === true,
-    detail: genuine ? `The factory ${CONFIG.factory.slice(0, 6)}… deployed this contract, so it runs the published lockbox code.` : "The factory has no record of this contract. Its code and rules are unknown, so nothing it reports about itself is shown." });
+  checks.push({ key: "factory", label: "Factory", ok: genuine === true,
+    detail: genuine ? "" : "Not from the factory" });
   // Like the pay page: a contract the factory didn't make could report any
   // business, token or invoice, so none of it is read or shown (final review).
   const untrusted = (): Result => ({ target: t, checks, business: null, bps: null, invoices: null, invoice: null });
@@ -75,25 +75,25 @@ async function verify(t: Target): Promise<Result> {
     attempt(() => read<bigint>(t.lockbox, "next_id")),
   ]);
   const usdcOk = !!token && token === factoryToken && token === CONFIG.usdcSac;
-  checks.push({ key: "usdc", label: `Pays in ${CONFIG.usdcLabel}`, ok: usdcOk,
-    detail: usdcOk ? `Its token is the USDC contract ${CONFIG.usdcSac.slice(0, 6)}…, the same one the factory fixes for every lockbox.` : token ? `Its token is ${token.slice(0, 6)}…, not the known USDC.` : "It does not answer as a lockbox." });
+  checks.push({ key: "usdc", label: CONFIG.usdcLabel, ok: usdcOk,
+    detail: usdcOk ? "" : token ? `Token ${token.slice(0, 6)}…` : "Not a lockbox" });
   if (!usdcOk) return untrusted();
 
   const registered = business ? await attempt(() => read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(business)])) : null;
-  checks.push({ key: "owner", label: "Registered to its business", ok: !!business && registered === t.lockbox,
-    detail: business ? (registered === t.lockbox ? "The factory lists this contract as the one lockbox of the business that owns it." : "The factory does not list this contract for its business.") : "No business could be read." });
+  checks.push({ key: "owner", label: "Registered", ok: !!business && registered === t.lockbox,
+    detail: business ? (registered === t.lockbox ? "" : "Not registered") : "No business" });
   if (!business || registered !== t.lockbox) return untrusted();
 
   let invoice: ChainInvoice | null = null;
   if (t.invoice !== null) {
     invoice = await attempt(() => read<ChainInvoice>(t.lockbox, "get_invoice", [sc.u64(t.invoice!)]));
     const status = invoice ? STATUS[invoice.status] : null;
-    checks.push({ key: "invoice", label: `Invoice ${t.invoice} exists`, ok: !!invoice,
-      detail: invoice ? `${usdc(BigInt(invoice.amount))} USDC, ${status?.toLowerCase()}, due ${day(invoice.due)}.` : "This lockbox has not issued that invoice; a payment to it would not be credited to any invoice." });
+    checks.push({ key: "invoice", label: `Invoice ${t.invoice}`, ok: !!invoice,
+      detail: invoice ? `${usdc(BigInt(invoice.amount))} USDC, ${status?.toLowerCase()}, due ${day(invoice.due)}` : "Not found" });
     if (invoice) {
       const live = status !== "Cancelled";
-      checks.push({ key: "live", label: "Invoice is not cancelled", ok: live,
-        detail: live ? "The business still expects this payment." : "The business cancelled this invoice. Ask them before paying." });
+      checks.push({ key: "live", label: "Not cancelled", ok: live,
+        detail: live ? "" : "Cancelled" });
     }
   }
   return { target: t, checks, business, bps: bps === null ? null : Number(bps), invoices: next === null ? null : Number(next) - 1, invoice };
@@ -140,15 +140,14 @@ export default function VerifyPage() {
       <header className="ph">
         <div>
           <h1>Verify</h1>
-          <p>Before you pay an invoice or lend against one, check that the address belongs to a genuine lockbox. Everything here is read from the chain; nothing is signed.</p>
         </div>
       </header>
 
       <section className="card verify-box">
         <form onSubmit={(e) => { e.preventDefault(); void run(input); }} className="verify-form">
-          <label htmlFor="verify-input" className="eyebrow">Pay link, invoice address, lockbox or business account</label>
+          <label htmlFor="verify-input" className="eyebrow">Link or address</label>
           <div className="verify-row">
-            <input id="verify-input" className="mono" value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://…/pay/C…/12  or  W…  or  C…  or  G…" data-testid="verify-input" />
+            <input id="verify-input" className="mono" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Pay link, W…, C… or G…" data-testid="verify-input" />
             <button type="submit" className="btn btn-primary" disabled={busy || !input.trim()} data-testid="verify">{busy ? "Checking…" : "Verify"}</button>
           </div>
         </form>
@@ -166,33 +165,27 @@ export default function VerifyPage() {
             <div className="verdict-head">
               <span className="verdict-mark">{passed ? <Icon.Shield size={26} /> : <Icon.X size={26} />}</span>
               <div>
-                <h2>{passed ? (result.target.invoice !== null ? "Genuine Lockbox invoice" : "Genuine lockbox") : "Do not pay or lend"}</h2>
-                <p className="muted small">Checked a {result.target.via}: lockbox <Addr value={result.target.lockbox} />{result.target.invoice !== null ? `, invoice ${result.target.invoice}` : ""}.</p>
-                {passed ? (
-                  <p className="small" data-testid="identity-caveat" style={{ marginTop: 6 }}>
-                    This proves the contract is real Lockbox code using real USDC. It can&apos;t prove who the business is:
-                    check the business account below is the one you deal with, and that you still owe this invoice.
-                  </p>
-                ) : null}
+                <h2>{passed ? "Genuine" : "Don\u2019t pay"}</h2>
+                <p className="muted small"><Addr value={result.target.lockbox} />{result.target.invoice !== null ? `, invoice ${result.target.invoice}` : ""}</p>
               </div>
             </div>
             <ul className="checks">
               {result.checks.map((c) => (
                 <li key={c.key} className={c.ok ? "pass" : "fail"} data-testid={`vcheck-${c.key}`} data-ok={c.ok}>
                   <span className="mark">{c.ok ? <Icon.Check size={14} /> : <Icon.X size={14} />}</span>
-                  <div><b>{c.label}</b><div className="small muted">{c.detail}</div></div>
+                  <div><b>{c.label}</b>{c.ok ? null : <div className="small muted">{c.detail}</div>}</div>
                 </li>
               ))}
             </ul>
           </section>
 
           <section className="card">
-            <div className="card-h"><h2>What the chain says</h2></div>
+            <div className="card-h"><h2>Details</h2></div>
             <dl className="kv">
               <dt>Lockbox</dt><dd><a href={explorerContract(result.target.lockbox)} target="_blank" rel="noreferrer" className="tx">{result.target.lockbox.slice(0, 8)}… ↗</a></dd>
-              <dt>Business</dt><dd>{result.business ? <Addr value={result.business} /> : <span className="muted">unknown</span>}</dd>
-              <dt>Advance cap</dt><dd>{result.bps !== null ? `${result.bps / 100}% of an invoice` : "–"}</dd>
-              <dt>Invoices issued</dt><dd>{result.invoices ?? "–"}</dd>
+              <dt>Business</dt><dd>{result.business ? <Addr value={result.business} /> : <span className="muted">Unknown</span>}</dd>
+              <dt>Cap</dt><dd>{result.bps !== null ? `${result.bps / 100}%` : "–"}</dd>
+              <dt>Invoices</dt><dd>{result.invoices ?? "–"}</dd>
               {result.invoice && result.target.invoice !== null ? (
                 <>
                   <dt>Invoice</dt><dd>{usdc(BigInt(result.invoice.amount))} USDC <Pill tone={financingTone(STATUS[result.invoice.status] ?? "")}>{STATUS[result.invoice.status]}</Pill></dd>
@@ -202,22 +195,14 @@ export default function VerifyPage() {
             </dl>
             {passed && result.target.lockbox === CONFIG.lockbox && result.target.invoice !== null ? (
               <div className="row-actions">
-                <Link className="btn btn-primary" href={withNetwork(`/pay/${result.target.lockbox}/${result.target.invoice}`)}>Go to the pay page</Link>
-                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}`}>Invoice details</Link>
+                <Link className="btn btn-primary" href={withNetwork(`/pay/${result.target.lockbox}/${result.target.invoice}`)}>Pay page</Link>
+                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}`}>Invoice</Link>
               </div>
             ) : null}
           </section>
         </div>
       ) : null}
 
-      <section className="card how-verify" style={{ marginTop: 18 }}>
-        <div className="card-h"><h2>Why this matters</h2></div>
-        <div className="three">
-          <div><b>Anyone can deploy a contract</b><p className="small muted">A look-alike contract could accept your USDC and pay it anywhere. Only lockboxes the factory deployed run the published rules.</p></div>
-          <div><b>The token is fixed</b><p className="small muted">The factory sets one USDC contract for every lockbox. A lockbox that reports a different token is not one of ours.</p></div>
-          <div><b>One lockbox per business</b><p className="small muted">The factory records each business&apos;s single lockbox, so a second contract in the same name can&apos;t pass as theirs.</p></div>
-        </div>
-      </section>
     </>
   );
 }

@@ -62,18 +62,18 @@ export async function loadLockState(): Promise<LockState> {
   return { balance: c.balance, invoices: c.total, active: c.active, request: c.request, owed: c.owed };
 }
 
-/** What the lockbox does with the next payment, in one line. */
+/** The lockbox state as a word and a short figure line. */
 export function describe(s: LockState): { word: string; text: string; locked: boolean; pct: number | null } {
   if (s.active) {
     const total = BigInt(s.active.principal) + BigInt(s.active.fee);
     const repaid = BigInt(s.active.repaid);
     const pct = total > 0n ? Number((repaid * 1000n) / total) / 10 : 0;
-    return { word: "Locked", locked: true, pct, text: `Repaying the lender for invoice ${s.active.invoice_id}: ${usdc(repaid)} of ${usdc(total)} USDC so far. The business can withdraw once it is repaid.` };
+    return { word: "Locked", locked: true, pct, text: `Invoice ${s.active.invoice_id}, ${usdc(repaid)} of ${usdc(total)} USDC repaid` };
   }
   if (s.request) {
-    return { word: "Locked", locked: true, pct: null, text: `An advance of ${usdc(BigInt(s.request.principal))} USDC on invoice ${s.request.invoice_id} is waiting for the lender. Withdrawals wait until it is decided.` };
+    return { word: "Locked", locked: true, pct: null, text: `Request, invoice ${s.request.invoice_id}, ${usdc(BigInt(s.request.principal))} USDC` };
   }
-  return { word: "Unlocked", locked: false, pct: null, text: "No advance outstanding: payments into the lockbox belong to the business." };
+  return { word: "Unlocked", locked: false, pct: null, text: "" };
 }
 
 // One icon per page in the sidebar.
@@ -88,7 +88,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const d = s ? describe(s) : null;
   const extra = (href: string) => {
     if (href === "/business" && s) return <span className="count" title="Invoices issued">{s.invoices}</span>;
-    if (href === "/financier" && s?.request) return <span className="badge" title="An advance request is waiting">1</span>;
+    if (href === "/financier" && s?.request) return <span className="badge" title="Request">1</span>;
     return null;
   };
 
@@ -127,13 +127,13 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
         <div className={`lockstrip${d?.locked ? " locked" : ""}`}>
           <span className="lock-word">
             {d?.locked ? <Icon.Lock size={15} /> : <Icon.Unlock size={15} />}
-            {d ? d.word : "Reading the chain"}
+            {d ? d.word : "…"}
           </span>
           <div className="lock-text">
             {d?.pct != null ? <span className="meter" aria-label={`${d.pct}% repaid`}><span style={{ width: `${Math.min(100, d.pct)}%` }} /></span> : null}
             <span>{d?.text ?? ""}</span>
           </div>
-          <div className="lock-bal">In the lockbox<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
+          <div className="lock-bal">Balance<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
         </div>
         <main className="page">
           {children}
@@ -151,8 +151,8 @@ function CheckoutShell({ children }: { children: ReactNode }) {
     <>
       <div className="checkout-top">
         <Brand />
-        <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Check this link against the Lockbox factory">
-          <Icon.Shield size={15} /> {CONFIG.networkLabel}. <u>Check this link</u>
+        <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Verify">
+          <Icon.Shield size={15} /> {CONFIG.networkLabel} <u>Verify</u>
         </Link>
       </div>
       <main className="checkout">
