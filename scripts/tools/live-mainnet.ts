@@ -39,8 +39,10 @@ if (process.env.CONFIRM_MAINNET !== "yes") { console.error("mainnet: set CONFIRM
 const WEB = a.web!;
 // The app serves both networks (D-056): every page these runs open asks for mainnet.
 const onMainnet = (path: string) => `${WEB}${path}${path.includes("?") ? "&" : "?"}network=mainnet`;
-const DAY = new Date().toISOString().slice(0, 10);
-const SHOTS = join(a.evidence!, "mainnet", `browser-${DAY}`, "screens");
+// One folder per invocation (date and UTC time): records are append-only, and two runs on the same day must not
+// overwrite each other's screenshots, which the earlier record still points at.
+const STARTED = new Date().toISOString().replace(/:/g, "").slice(0, 15).replace("T", "-");
+const SHOTS = join(a.evidence!, "mainnet", `browser-${STARTED}`, "screens");
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(join(a.evidence!, "runs"), { recursive: true });
 
@@ -204,7 +206,8 @@ async function createInvoice(r: Run, amount: string, debtor: string, tag: string
   const tx = await r.tx("business", "create");
   const link = await biz.getByTestId("paylink").getAttribute("href");
   if (!link) throw new Error("no pay link after creating the invoice");
-  return { id: link.split("/").pop()!, path: new URL(link).pathname, number, tx };
+  // The pay link carries ?network=; the id is the last part of its path.
+  return { id: new URL(link).pathname.split("/").pop()!, path: new URL(link).pathname, number, tx };
 }
 
 async function acknowledge(r: Run, actor: string, number: string) {
