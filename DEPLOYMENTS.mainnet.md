@@ -125,4 +125,8 @@ business types both addresses.
 | live-client-3 | none held | [`b2c485a4792e…`](https://stellar.expert/explorer/public/tx/b2c485a4792e5ea08559356dcc00c7fbc811247b10154babeca27bf45b6158d7) | [`328d69a114a5…`](https://stellar.expert/explorer/public/tx/328d69a114a569a939a524d12fc0b756e64d19c028b7e9cb8bd84642451b7c9f) |
 | live-stranger | none held | no trustline | [`e1a36b324c75…`](https://stellar.expert/explorer/public/tx/e1a36b324c75791c68caf4e4a7fbbe6fd057051f632a5e0fe872dd07f945802a) |
 
-Business afterwards: 1.60 XLM, 1.20 USDC.
+Later the same day, also at the owner's request, the keeper merged into the business, returning 3.998 XLM
+([`5a89c1d71b89…`](https://stellar.expert/explorer/public/tx/5a89c1d71b895e21784366651242036bd755edfecc37dfa965777aaa97d61145)). Mainnet has no keeper now: after a client pays a
+financed invoice, someone has to call `sweep()` (anyone may) unless a new keeper is set up.
+
+Business afterwards: 5.60 XLM, 1.20 USDC.

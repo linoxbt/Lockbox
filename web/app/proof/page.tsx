@@ -1,10 +1,12 @@
 "use client";
-// Proof: every claim with its record, and the live mainnet runs step by step, generated from
+// Proof: a replay of every mainnet transaction, every claim with its record, and the live mainnet runs step by
+// step, generated from
 // evidence/ by scripts/tools/proof-data.ts (pnpm verify fails if this data drifts from the records).
 // The transactions can be re-checked against Stellar mainnet from this page.
 import { Fragment, useState, type ReactNode } from "react";
 import { MAINNET } from "@lockbox/core";
 import { Pill, short } from "@/components/ui.tsx";
+import { Replay, type LedgerTx } from "@/components/replay.tsx";
 import data from "@/lib/proof-data.json";
 
 type Step = (typeof data.live.runs)[number]["attempts"][number]["steps"][number];
@@ -20,7 +22,8 @@ type Check = { ok: boolean; fee: number } | "error";
 export default function ProofPage() {
   const [checks, setChecks] = useState<Record<string, Check>>({});
   const [busy, setBusy] = useState(false);
-  const all = data.live.transactions;
+  const all = data.ledger.transactions;
+  const L = data.ledger;
 
   async function recheck() {
     setBusy(true);
@@ -60,16 +63,16 @@ export default function ProofPage() {
       </header>
 
       <nav className="toc" aria-label="On this page">
-        {[["claims", "Claims"], ["runs", "Live runs"], ["found", "What the runs found"], ["wallets", "Wallets"], ["yourself", "Check it yourself"]].map(([id, label]) => (
+        {[["replay", "Replay"], ["claims", "Claims"], ["runs", "Live runs"], ["found", "What the runs found"], ["wallets", "Wallets"], ["yourself", "Check it yourself"]].map(([id, label]) => (
           <a key={id} href={`#${id}`}>{label}</a>
         ))}
       </nav>
 
       <div className="stats">
-        <div className="stat"><div className="label">Live runs on mainnet</div><div className="value">{data.live.runs.filter((r) => r.passed).length}<small>of {data.live.runs.length} pass</small></div><div className="sub">in a real browser, with a real wallet</div></div>
-        <div className="stat"><div className="label">Real-USDC transactions</div><div className="value">{S.runTransactions}</div><div className="sub">{S.signedInVarial} approved in the wallet, {S.keeper} by the keeper</div></div>
-        <div className="stat"><div className="label">Setup transactions</div><div className="value">{S.setupTransactions}</div><div className="sub">creating and funding the test wallets</div></div>
-        <div className="stat"><div className="label">Network fees</div><div className="value">{xlm(S.feesStroops)}<small>XLM</small></div><div className="sub">for all {S.runTransactions + S.setupTransactions} transactions</div></div>
+        <div className="stat"><div className="label">Mainnet transactions</div><div className="value">{L.total}</div><div className="sub">every one signed by a Lockbox account, every one successful</div></div>
+        <div className="stat"><div className="label">Live runs in a real browser</div><div className="value">{data.live.runs.filter((r) => r.passed).length}<small>of {data.live.runs.length} pass</small></div><div className="sub">{S.signedInVarial} transactions approved in the Varial wallet</div></div>
+        <div className="stat"><div className="label">Real-USDC payments</div><div className="value">{L.transactions.filter((t) => t.function === "transfer").length}</div><div className="sub">clients paying invoices, each with its receipt</div></div>
+        <div className="stat"><div className="label">Network fees</div><div className="value">{xlm(L.totalFeeStroops)}<small>XLM</small></div><div className="sub">for all {L.total}, from the deploy to the last closing</div></div>
       </div>
 
       <section className="card doc proof-check">
@@ -77,7 +80,7 @@ export default function ProofPage() {
           <h2>Check every transaction now</h2>
           <span className="eyebrow">Asks Horizon, Stellar&apos;s public API, from your browser</span>
         </div>
-        <p className="small muted">For each of the {all.length} transactions, this fetches it from {MAINNET.horizonUrl} and checks that it succeeded and paid exactly the fee recorded in the repository.</p>
+        <p className="small muted">For each of the {all.length} transactions below, this fetches it from {MAINNET.horizonUrl} and checks that it succeeded and paid exactly the fee recorded in the repository. The marks appear in the replay&apos;s list.</p>
         <div className="row-actions">
           <button type="button" className="btn btn-primary" onClick={() => void recheck()} disabled={busy} data-testid="proof-recheck">
             {busy ? `Checking… ${done.length} of ${all.length}` : done.length ? "Check again" : `Check all ${all.length} transactions`}
@@ -88,6 +91,12 @@ export default function ProofPage() {
             </span>
           ) : null}
         </div>
+      </section>
+
+      <section className="card doc" id="replay">
+        <div className="card-h"><h2>Replay every transaction</h2><span className="eyebrow">{L.file}, read from Horizon</span></div>
+        <p className="small muted">Every transaction Lockbox&apos;s accounts signed on Stellar mainnet, in the order the network recorded them: the deploy, the scripted demo, the live browser runs, and closing each test wallet. Each step shows who signed, which contract function ran, and where the USDC and XLM went. The owner&apos;s payout to their own address is the only one left out.</p>
+        <Replay txs={L.transactions as LedgerTx[]} explorer={txUrl} receipts={data.live.receipts as Record<string, string>} repoBlob={GH} checks={mark} />
       </section>
 
       <section className="card doc" id="claims">
@@ -176,7 +185,7 @@ export default function ProofPage() {
         <details className="proof-setup">
           <summary className="small">The {S.setupTransactions} setup transactions</summary>
           <div className="table-wrap flat"><table><thead><tr><th>When (UTC)</th><th>Signed by</th><th>What</th><th>Transaction</th></tr></thead><tbody>
-            {all.filter((t) => t.phase === "setup").map((t) => <tr key={t.hash}><td className="small nowrap">{t.at.slice(11, 19)}</td><td className="small">{t.signedBy}</td><td className="small">{t.what}</td><td className="nowrap">{mark(t.hash)} <a className="tx small" href={txUrl(t.hash)} target="_blank" rel="noreferrer">{t.hash.slice(0, 10)}… ↗</a></td></tr>)}
+            {all.filter((t) => t.phase === "live-setup").map((t) => <tr key={t.hash}><td className="small nowrap">{t.at.slice(11, 19)}</td><td className="small">{t.signedBy}</td><td className="small">{t.label}</td><td className="nowrap">{mark(t.hash)} <a className="tx small" href={txUrl(t.hash)} target="_blank" rel="noreferrer">{t.hash.slice(0, 10)}… ↗</a></td></tr>)}
           </tbody></table></div>
         </details>
       </section>

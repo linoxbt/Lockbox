@@ -114,6 +114,30 @@ async function check(c: Claim): Promise<Result> {
       ];
       return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `${txs.length}/${txs.length} successful on ${k.network}; ${refusals} refusals recorded` };
     }
+    case "mainnet-ledger": {
+      // evidence/mainnet/all-transactions.json: every transaction a project account signed on mainnet.
+      const all = JSON.parse(read(c.evidence)) as { transactions: { hash: string; ledger: number; feeStroops: number; phase: string }[]; totalFeeStroops: number };
+      const inFile = new Set(all.transactions.map((t) => t.hash));
+      const problems: string[] = [];
+      // Every transaction the other records name is in it.
+      const named = [
+        ...(JSON.parse(read("evidence/mainnet/fees.json")).transactions as { hash: string }[]).map((t) => t.hash),
+        ...(JSON.parse(read("evidence/mainnet/browser-2026-12-24/transactions.json")).transactions as { hash: string }[]).map((t) => t.hash),
+        ...hashes(read("evidence/mainnet/demo-2026-12-22.md"), /\/tx\/([0-9a-f]{64})/g),
+      ];
+      for (const h of named) if (!inFile.has(h)) problems.push(`${h.slice(0, 12)}… is in a record but not in ${c.evidence}`);
+      const got = await transactions(net(k.network), all.transactions.map((t) => t.hash));
+      let fees = 0;
+      for (const t of all.transactions) {
+        const h = got.get(t.hash);
+        if (!h?.successful) problems.push(`${t.hash.slice(0, 12)}… not successful`);
+        else if (h.ledger !== t.ledger || Number(h.fee_charged) !== t.feeStroops) problems.push(`${t.hash.slice(0, 12)}… differs from Horizon`);
+        else fees += Number(h.fee_charged);
+      }
+      if (all.transactions.length !== c.value) problems.push(`${all.transactions.length} transactions, not ${c.value}`);
+      if (fees !== all.totalFeeStroops) problems.push(`Horizon fees ${fees}, recorded ${all.totalFeeStroops}`);
+      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `Horizon: ${all.transactions.length}/${all.transactions.length} successful at their recorded ledgers, ${(fees / 1e7).toFixed(7)} XLM in fees` };
+    }
     case "proof-page": {
       const want = proofJson();
       const have = read(c.evidence);

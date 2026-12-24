@@ -96,6 +96,16 @@
       }
     },
     {
+      "id": "mainnet-ledger",
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 90 in all from the deploy to closing the last test wallet, succeeded; the proof page replays each one",
+      "value": 90,
+      "evidence": "evidence/mainnet/all-transactions.json",
+      "check": {
+        "kind": "mainnet-ledger",
+        "network": "mainnet"
+      }
+    },
+    {
       "id": "mainnet-cost",
       "claim": "The whole mainnet deploy and demo cost 30.78 XLM in network fees, over 28 transactions",
       "value": 307790251,

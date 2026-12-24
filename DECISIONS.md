@@ -1244,3 +1244,26 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
      the owner's wallet (`address-poisoning.json`). Addresses must never be copied from a history view.
 - **Recorder gap.** One step of a failed `refused` attempt sent a withdrawal before its request and kept only the
   request's hash; `transactions.json`, built from Horizon, has both, and the script now keeps every hash of a step.
+
+## D-054 Every mainnet transaction, listed from the chain and replayed (Dec 24)
+
+- **Request.** The owner asked for a proof page with all the real transactions and a replay of them, with transactions,
+  not recordings, as the proof (videos of the live runs were dropped, D-053).
+- **Source.** `scripts/tools/mainnet-ledger.ts` walks the Horizon history of every account the project created,
+  closed ones included, and keeps each transaction one of them signed: 90, from the first account funding on Dec 22
+  to closing the keeper on Dec 24, 31.25 XLM in fees. Each is described from its own operations (contract calls with
+  their arguments, payments, DEX purchases, trustlines, merges with the XLM they returned) and labelled from the demo
+  and run records where those exist. Left out on purpose: payments strangers sent in (the owner's funding, look-alike
+  spam) and the owner's payout to their own address, which is private.
+- **Finding.** The list showed three Dec 22 calls before the scripted demo's first step: a first demo attempt that
+  created invoice 1 (0.50 USDC, never paid; its client was closed on Dec 22), acknowledged it and requested an advance.
+  The demo's own first step revoked that request. They are filed under the demo as its first attempt.
+- **Replay.** The proof page plays the list in ledger order: the signer lights up, the contract call is drawn, and
+  every USDC and XLM movement travels between the parties, with the lockbox's USDC replayed from the transfers. Each
+  step links to stellar.expert and, for the live runs, to its receipt; the in-page check confirms all 90 on Horizon.
+  With reduced motion, steps change without travel.
+- **Verified.** `pnpm verify` checks that the list contains every transaction the other mainnet records name and that
+  each is successful at its recorded ledger and fee; the proof page's data must match it.
+- **Keeper closed.** At the owner's request the keeper was merged into the business (it is the list's last entry). The
+  hosted mainnet API still holds its key until the owner chooses to run without a keeper or with a new one.
+

@@ -665,3 +665,52 @@ pre.code { font: 13px/1.6 var(--mono); color: var(--text); background: var(--bg-
 details.proof-attempt > summary { cursor: pointer; list-style: none; flex-wrap: wrap; }
 details.proof-attempt > summary::-webkit-details-marker { display: none; }
 .proof-why { flex-basis: 100%; overflow-wrap: anywhere; }
+
+/* Replay */
+.replay { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+.replay-stage { background: radial-gradient(120% 90% at 50% 40%, #15191c, #0c0e0f); border: 1px solid var(--line); border-radius: 18px; padding: 8px; min-width: 0; }
+.replay-stage svg { width: 100%; height: auto; display: block; }
+.rp-node rect { fill: var(--bg-2); stroke: var(--line-2); stroke-width: 1.2; transition: stroke 0.3s, fill 0.3s, opacity 0.3s; }
+.rp-node { opacity: 0.42; transition: opacity 0.3s; }
+.rp-node.on { opacity: 1; }
+.rp-node.on rect { stroke: var(--text-2); }
+.rp-node.signer > rect:not(.rp-ring) { stroke: var(--text); fill: #1d2226; }
+.rp-ring { fill: none !important; stroke: var(--good) !important; stroke-width: 1.5 !important; animation: rp-ring 1.4s ease-out both; }
+@keyframes rp-ring { from { opacity: 0.9; transform: scale(0.94); } to { opacity: 0; transform: scale(1.12); } }
+.rp-label { fill: var(--text); font-size: 15px; font-weight: 500; }
+.rp-sub { fill: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+.rp-call path { fill: none; stroke: var(--text-2); stroke-width: 1.2; stroke-dasharray: 4 5; animation: rp-dash 1.2s linear infinite; }
+.rp-call text { fill: var(--text-2); font: 12px var(--mono); }
+@keyframes rp-dash { to { stroke-dashoffset: -18; } }
+.rp-track { fill: none; stroke-width: 2; opacity: 0.5; }
+.rp-move.usdc .rp-track { stroke: var(--good); }
+.rp-move.xlm .rp-track { stroke: var(--text-2); }
+.rp-move.usdc .rp-coin { fill: var(--good); filter: drop-shadow(0 0 6px rgba(143, 214, 178, 0.7)); }
+.rp-move.xlm .rp-coin { fill: var(--text); }
+.rp-amt { fill: var(--text); font: 600 12.5px var(--mono); paint-order: stroke; stroke: #0c0e0f; stroke-width: 4px; }
+.replay-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; min-width: 0; }
+.replay-card-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.replay-card h3 { font-size: 18px; font-weight: 500; margin: 10px 0 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.replay-card .kv { grid-template-columns: 90px minmax(0, 1fr); font-size: 13.5px; }
+.replay-card .kv dd { overflow-wrap: anywhere; }
+.replay-controls { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.replay-range { flex: 1; min-width: 180px; accent-color: var(--good); }
+.replay-speed select, .replay-list-h select { margin-left: 8px; background: var(--bg-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 4px 8px; }
+.replay-phases { grid-column: 1 / -1; display: flex; gap: 6px; }
+.replay-phase { flex-basis: 0; min-width: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; text-align: left; padding: 8px 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); color: var(--text-2); cursor: pointer; }
+.replay-phase span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replay-phase.on { border-color: var(--good); color: var(--text); }
+.replay-list-h { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.replay-list-h h3 { font-size: 16px; font-weight: 500; margin: 0; }
+.replay-list { grid-column: 1 / -1; max-height: 460px; overflow: auto; }
+.replay-list tbody tr { cursor: pointer; }
+.replay-list tbody tr.now td { background: rgba(143, 214, 178, 0.08); }
+.replay > .table-note { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .replay { grid-template-columns: minmax(0, 1fr); }
+  .replay-phases { flex-wrap: wrap; }
+  .replay-phase { flex-basis: calc(50% - 6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-ring, .rp-call path { animation: none; }
+}
