@@ -41,11 +41,12 @@ Explorer: [factory](https://stellar.expert/explorer/public/contract/CCLY6WEIJJCN
 
 | Service | URL |
 |---|---|
-| Web app | https://lockbox-app-mainnet-production.up.railway.app |
+| Web app | https://lockbox-mainnet.netlify.app (Netlify site `lockbox-mainnet`, from [`deploy/netlify.mainnet.toml`](deploy/netlify.mainnet.toml); on Railway until Dec 24) |
 | Indexer, keeper and API | https://lockbox-api-mainnet-production.up.railway.app/health |
 
-Railway services `lockbox-app-mainnet` and `lockbox-api-mainnet` (volume `lockbox-mainnet-history` at `/data`), built
-from `deploy/*.Dockerfile` with `LOCKBOX_NETWORK=mainnet`. The keeper's key is set only as a Railway service variable, never in a file in git.
+Railway service `lockbox-api-mainnet` (volume `lockbox-mainnet-history` at `/data`), built from
+`deploy/indexer.Dockerfile` with `LOCKBOX_NETWORK=mainnet`. The web app ran on Railway (`lockbox-app-mainnet`) until
+Dec 24 and is now on Netlify (D-055). The keeper's key is set only as a Railway service variable, never in a file in git.
 
 ## Costs (actual)
 

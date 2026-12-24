@@ -24,7 +24,7 @@ import { approveNext, importPhrase, launch, type Wallet } from "./live/varial.ts
 const { values: a } = parseArgs({
   options: {
     ext: { type: "string" },
-    web: { type: "string", default: "https://lockbox-app-mainnet-production.up.railway.app" },
+    web: { type: "string", default: "https://lockbox-mainnet.netlify.app" },
     api: { type: "string", default: "https://lockbox-api-mainnet-production.up.railway.app" },
     keys: { type: "string", default: ".local/stellar-mainnet" },
     runs: { type: "string", default: "advance,release,refused,stranger" },

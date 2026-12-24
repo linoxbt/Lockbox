@@ -24,7 +24,7 @@ trust Maya to pay anyone back, so a lender can say yes.
 | Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
 | Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
 | Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (31 steps); 26 real-USDC transactions succeeded, 25 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
-| Every mainnet transaction, replayed | 90 transactions signed by Lockbox accounts, from the deploy to closing the last test wallet, all successful; the [proof page](https://lockbox-app-mainnet-production.up.railway.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
+| Every mainnet transaction, replayed | 90 transactions signed by Lockbox accounts, from the deploy to closing the last test wallet, all successful; the [proof page](https://lockbox-mainnet.netlify.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
 | Cost of the whole mainnet deploy and demo | 30.78 XLM in network fees, over 28 transactions | [mainnet/fees.json](evidence/mainnet/fees.json) |
 | Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
 | Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |
@@ -36,7 +36,7 @@ Check every row yourself. `pnpm verify` re-reads each one from the chain and the
 
 No wallet needed; this is the live testnet app.
 
-1. Open [invoice 7](https://lockbox-app-production.up.railway.app/invoices/7). Its timeline shows the lender's
+1. Open [invoice 7](https://lockbox-stellar.netlify.app/invoices/7). Its timeline shows the lender's
    advance, the client's payment, and the payment going to the lender before anything else.
 2. Click the transaction next to **Swept to financier**. The explorer shows the lender's repayment moving out of the
    lockbox contract, sent by the contract itself.
@@ -45,7 +45,7 @@ No wallet needed; this is the live testnet app.
 4. Click **Activity** at the foot of the invoice: every event and payment of this lockbox, each linked to its
    transaction.
 
-A mainnet copy runs with real USDC at https://lockbox-app-mainnet-production.up.railway.app.
+A mainnet copy runs with real USDC at https://lockbox-mainnet.netlify.app.
 
 ## Architecture
 
@@ -227,17 +227,16 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 | USDC (Circle testnet, Stellar Asset Contract) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Lockbox wasm hash | `4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6` |
 
-**Hosted services** (Railway redeploys on every push to `main`; the Netlify mirror is deployed by upload):
+**Hosted services** (the backend on Railway, which redeploys on every push to `main`; the web app on Netlify, deployed by upload):
 
 | Service | Host | URL |
 |---|---|---|
-| Web app | Railway | https://lockbox-app-production.up.railway.app |
-| Web app (mirror) | Netlify | https://lockbox-stellar.netlify.app |
+| Web app | Netlify | https://lockbox-stellar.netlify.app |
 | Indexer, keeper and API | Railway | https://lockbox-api-production.up.railway.app/health |
 
-Railway builds both services from `deploy/*.Dockerfile`. The indexer keeps its SQLite history on a persistent
+Railway builds the backend from `deploy/indexer.Dockerfile`. The indexer keeps its SQLite history on a persistent
 Railway volume mounted at `/data`, so a restart resumes where it left off instead of re-reading the chain. Netlify
-builds the same web app with its Next.js runtime from [`netlify.toml`](netlify.toml). If the indexer's history is ever incomplete, the checklist's indexer check fails
+builds the web app with its Next.js runtime from [`netlify.toml`](netlify.toml). If the indexer's history is ever incomplete, the checklist's indexer check fails
 rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the move from Render and
 [D-045](DECISIONS.md) for the current deployment, which replaced the first one when invoices gained references.
 
@@ -256,7 +255,7 @@ safeguards are in [D-051](DECISIONS.md).
 
 | Service | Host | URL |
 |---|---|---|
-| Web app (mainnet) | Railway | https://lockbox-app-mainnet-production.up.railway.app |
+| Web app (mainnet) | Netlify | https://lockbox-mainnet.netlify.app |
 | Indexer, keeper and API (mainnet) | Railway | https://lockbox-api-mainnet-production.up.railway.app/health |
 
 Mainnet is opt-in everywhere: `LOCKBOX_NETWORK=mainnet` plus mainnet's passphrase, and `CONFIRM_MAINNET=yes` for the

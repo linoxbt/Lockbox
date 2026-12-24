@@ -1267,3 +1267,19 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
 - **Keeper closed.** At the owner's request the keeper was merged into the business (it is the list's last entry). The
   hosted mainnet API still holds its key until the owner chooses to run without a keeper or with a new one.
 
+## D-055 The web app moves to Netlify; Railway keeps only the backends (Dec 24)
+
+- **Request.** The owner asked for the web app on Netlify and the backend on Railway, to stop paying Railway for the
+  frontends.
+- **Change.** The mainnet web app now runs on a second Netlify site, `lockbox-mainnet`
+  (https://lockbox-mainnet.netlify.app), built from `deploy/netlify.mainnet.toml`; the testnet one stays on
+  `lockbox-stellar`, which was the mirror and is now the only testnet web host. The Railway services `lockbox-app`
+  and `lockbox-app-mainnet` were deleted. `lockbox-api` and `lockbox-api-mainnet` stay on Railway unchanged.
+- **Why a second config file.** Netlify reads build values from the root `netlify.toml` before the site's own
+  settings, so one file can't serve both networks. The mainnet values live in git beside the testnet ones, and a
+  mainnet deploy copies its file over `netlify.toml` in a clean clone before uploading.
+- **Checked.** Both backends answer cross-origin requests (`access-control-allow-origin: *`). The Netlify mainnet site
+  shows "Stellar mainnet", loads invoice 6 as paid from the mainnet backend, and serves the proof page with all 90
+  transactions. Links in the README and deployment records now point at Netlify. Older evidence records keep the
+  Railway URLs they were made against, since they record what happened then.
+
