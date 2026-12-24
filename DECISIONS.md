@@ -1464,3 +1464,25 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   questions) and the hero's paragraphs are gone, and the menu's notes under each page name are removed. What stays
   is the product: the headline, one line, the live payment order of a real invoice, its transactions (one line
   each: when, the transaction, the amount) and the lockbox's live numbers. The rules live on the protocol page.
+
+## D-064 The afternoon mainnet advance run, on the redesigned app (Dec 24)
+
+- **What:** the live advance run again on mainnet, through https://lockbox-stellar.netlify.app with mainnet picked, the
+  redesigned screens (D-062) and the second keeper (D-057): invoice 7 for 0.30 USDC, advanced 0.20 with a 0.01 fee,
+  paid in full, the lender repaid 0.21 by the hosted keeper, 0.09 withdrawn. PASS, 10 of 10 steps; 7 run transactions,
+  6 signed in Varial and 1 by the keeper, receipts `advance/10` to `16`
+  (`evidence/mainnet/browser-2026-12-24/README.md`).
+- **Funding, the owner's go-ahead:** 0.5 USDC of the owner's swapped into 4.28 XLM on the Stellar exchange (at least 4.15
+  or no swap), and `live-fin-1` and `live-client-1` reopened with 1.6 XLM each, then merged back. The owner's wallet
+  ends with the same 0.70 USDC it had after the swap; the swap, setup, four attempts and closing cost about 0.13 XLM.
+- **Three attempts stopped first, before any advance or payment:** the run script read the invoice number from a pay
+  link that now carries `?network=`, filled the lender field by its old label ("Financier's"), and once built a pay
+  link before `/health` reported the lockbox (the pay page refused it, as it should). Fixed in
+  `scripts/tools/live-mainnet.ts`: the id comes from the link's path, the field from its new label, and the lockbox
+  address is checked and retried. Each attempt is kept as a FAIL record; the first one's invoice and acknowledgement
+  were reused by the passing run.
+- **Evidence:** each run's screenshots now go in a folder named for its start (`browser-<date>-<HHMM>`), so a second run
+  on the same day no longer overwrites the first's (the overwritten files were restored from git). The verifier counts
+  each run's latest pass, so the README's live-run row is now 33 steps and 33 run transactions, 31 signed in the
+  wallet; the ledger is 112 transactions. `mainnet-ledger.ts` labels a run wallet's own transaction that is not setup
+  or a run step as its closing, which also corrects the 08:42 stranger-wallet closing that was filed as "running".

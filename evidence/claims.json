@@ -76,7 +76,7 @@
     },
     {
       "id": "mainnet-browser",
-      "claim": "4 live runs on mainnet in a real browser pass (31 steps): 26 real-USDC transactions, 25 of them signed in the Varial (Freighter) extension's own prompt, all successful",
+      "claim": "4 live runs on mainnet in a real browser pass (33 steps): 33 real-USDC transactions, 31 of them signed in the Varial (Freighter) extension's own prompt, all successful",
       "value": 4,
       "evidence": "evidence/mainnet/browser-2026-12-24/transactions.json",
       "check": {
@@ -89,16 +89,16 @@
           "release",
           "refused"
         ],
-        "steps": 31,
-        "transactions": 26,
-        "signedInWallet": 25,
-        "feesStroops": 4680598
+        "steps": 33,
+        "transactions": 33,
+        "signedInWallet": 31,
+        "feesStroops": 5988985
       }
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 93 in all since the deploy, succeeded; the proof page replays each one",
-      "value": 93,
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 112 in all since the deploy, succeeded; the proof page replays each one",
+      "value": 112,
       "evidence": "evidence/mainnet/all-transactions.json",
       "check": {
         "kind": "mainnet-ledger",

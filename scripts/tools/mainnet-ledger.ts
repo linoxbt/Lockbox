@@ -157,6 +157,8 @@ export async function buildLedger() {
       : deployFees.has(t.hash) && !(contract && name(contract) === "lockbox") ? "deploy"
       : deployFees.has(t.hash) ? "demo"
       : t.created_at < "2026-12-23" ? "demo-closing"
+      // A run wallet's own transaction that is neither setup nor a run step is it being closed, whenever it ran.
+      : name(t.source_account).startsWith("live-") ? "live-closing"
       : t.created_at >= RUNNING_FROM ? "running"
       : "live-closing";
     out.push({

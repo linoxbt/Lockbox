@@ -1,0 +1,28 @@
+{
+  "what": "advance run: acknowledge the invoice with its number",
+  "proves": "The client confirmed on chain, quoting the invoice's reference, that it will pay this invoice to its Lockbox address.",
+  "network": "Stellar mainnet",
+  "hash": "8c9ea496389b0a0521b5a119e4b739db5e829a0e9cece91601eaf761067a8314",
+  "explorer": "https://stellar.expert/explorer/public/tx/8c9ea496389b0a0521b5a119e4b739db5e829a0e9cece91601eaf761067a8314",
+  "ledger": 66165073,
+  "time": "2026-12-24T12:53:11Z",
+  "status": "success",
+  "feeXlm": "0.0004034",
+  "signedBy": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+  "signedByRole": "live-client-1",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "acknowledge",
+  "arguments": [
+    "7",
+    "a9801952bc92e33174c920bd4f05081399251b3e262752e6dfdf8cda398f7a7f"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T12-52-04-081Z-mainnet-browser-advance-FAIL.json",
+  "step": 5,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-05-acknowledge-the-invoice-with-its-number.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24-1252/screens/advance-05-client-varial-ack.png"
+  }
+}

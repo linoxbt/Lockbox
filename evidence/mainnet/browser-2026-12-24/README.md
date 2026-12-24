@@ -2,7 +2,25 @@
 
 Four runs on Stellar mainnet with real USDC, through the hosted mainnet app (https://lockbox-app-mainnet-production.up.railway.app, retired since: the same app now runs at https://lockbox-stellar.netlify.app/?network=mainnet, D-055 and D-056). Every wallet is a separate Chromium profile with **Varial 5.55.0** (the wallet formerly called Freighter, installed from its Chrome Web Store package), imported from its recovery phrase. Nothing is injected into the app: each transaction was built by the app, shown in Varial's own prompt, approved there and submitted. The script is [`scripts/tools/live-mainnet.ts`](../../../scripts/tools/live-mainnet.ts), started by [`scripts/live-runs.sh`](../../../scripts/live-runs.sh).
 
-**Result:** all four runs pass. 26 run transactions (25 signed in Varial, 1 by the keeper) and 16 setup transactions, all successful on mainnet, for 0.4681 XLM in fees. `pnpm verify` re-checks each one against Horizon ([`transactions.json`](transactions.json)).
+**Result:** all four runs pass. 33 run transactions (31 signed in Varial, 2 by the keeper) and 23 setup transactions, all successful on mainnet, for 0.5989 XLM in fees. The advance run was run again in the afternoon on the redesigned app (below). `pnpm verify` re-checks each one against Horizon ([`transactions.json`](transactions.json)).
+
+## The afternoon advance run (invoice 7)
+
+The advance run again, at 12:52 to 13:07 UTC, on the redesigned app at https://lockbox-stellar.netlify.app with
+mainnet picked, and the second keeper (`keeper-2`, D-057). It is now the advance run's latest pass, so `pnpm verify`
+counts it in place of the overnight one; both stay on chain and in [`../../runs/`](../../runs/).
+
+A 0.30 USDC invoice (invoice 7, `LIVE-202612241252-A`) is advanced 0.20 with a 0.01 fee; the client pays in full; the
+hosted keeper repays the lender 0.21 from that payment; the business withdraws the 0.09 left. Receipts
+`receipts/advance/10` to `16`. Its setup swapped 0.5 USDC of the owner's into 4.28 XLM on the Stellar exchange and
+reopened `live-fin-1` and `live-client-1` with 1.6 XLM each (the same keys, so the same addresses); afterwards both were
+merged back into the owner's wallet.
+
+Three earlier attempts stopped before any money moved, each on a gap in the run script after the redesign, and are
+kept as FAIL records: the invoice number read from a pay link that now carries `?network=` (12:52, after the invoice
+and its acknowledgement, which the passing run reused), the lender field's renamed label (12:55), and a pay link built
+before the backend reported the lockbox address (12:58). Screenshots of each attempt are in their own
+`browser-2026-12-24-HHMM/` folder.
 
 ## Receipts
 
@@ -20,12 +38,13 @@ wallet ([`DEPLOYMENTS.mainnet.md`](../../../DEPLOYMENTS.mainnet.md)); the accoun
 | Wallet | Role | Address |
 |---|---|---|
 | business | the business (the owner's own wallet) | [`GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK`](https://stellar.expert/explorer/public/account/GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK) |
-| live-fin-1 | financier in the advance and refused runs | [`GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B`](https://stellar.expert/explorer/public/account/GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B) |
+| live-fin-1 | financier in the advance runs (invoices 4 and 7) and the refused run | [`GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B`](https://stellar.expert/explorer/public/account/GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B) |
 | live-fin-2 | financier in the release run | [`GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH`](https://stellar.expert/explorer/public/account/GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH) |
-| live-client-1 | client, invoice 4 | [`GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN`](https://stellar.expert/explorer/public/account/GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN) |
+| live-client-1 | client, invoices 4 and 7 | [`GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN`](https://stellar.expert/explorer/public/account/GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN) |
 | live-client-2 | client, invoice 5 | [`GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ`](https://stellar.expert/explorer/public/account/GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ) |
 | live-client-3 | client, invoice 6 | [`GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ`](https://stellar.expert/explorer/public/account/GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ) |
 | live-stranger | a wallet with XLM only and no part in any invoice | [`GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP`](https://stellar.expert/explorer/public/account/GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP) |
+| keeper-2 | the hosted keeper since Dec 24 (D-057), in the afternoon advance run | [`GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L`](https://stellar.expert/explorer/public/account/GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L) |
 | keeper | the hosted keeper | [`GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY`](https://stellar.expert/explorer/public/account/GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY) |
 
 ## Stranger

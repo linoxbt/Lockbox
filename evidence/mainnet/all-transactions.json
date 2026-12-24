@@ -23,13 +23,13 @@
     "deploy": 12,
     "demo": 16,
     "demo-closing": 6,
-    "live-setup": 16,
-    "live-run": 26,
-    "live-closing": 14,
-    "running": 3
+    "live-setup": 23,
+    "live-run": 33,
+    "live-closing": 20,
+    "running": 2
   },
-  "total": 93,
-  "totalFeeStroops": 312473149,
+  "total": 112,
+  "totalFeeStroops": 313782436,
   "leftOut": {
     "ownerPayouts": 1
   },
@@ -2159,7 +2159,7 @@
       "hash": "cf344a1cfb2afefc33da5c7e32c7a4dfc0b099832a0db66aface50d73a49d95a",
       "ledger": 66162070,
       "at": "2026-12-24T08:42:53Z",
-      "phase": "running",
+      "phase": "live-closing",
       "run": null,
       "label": "close live-stranger into business, returning 1.20009 XLM",
       "did": [
@@ -2177,6 +2177,466 @@
           "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
           "merge": true,
           "fromName": "live-stranger",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "e01d8c3b61213e94ade38c5dee640a63498d0df0bf001b7030134446d28531e8",
+      "ledger": 66165038,
+      "at": "2026-12-24T12:50:16Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "swap 0.5 USDC for XLM on the Stellar exchange",
+      "did": [
+        "business buys 4.2834917 XLM for 0.5 USDC on the Stellar DEX"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.5000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "DEX",
+          "fromName": "business",
+          "toName": "Stellar DEX"
+        },
+        {
+          "asset": "XLM",
+          "amount": "4.2834917",
+          "from": "DEX",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "fromName": "Stellar DEX",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "bddc774577bc224708b8dfa996f60c103949236e9dd32db74d42d83e624f8c25",
+      "ledger": 66165045,
+      "at": "2026-12-24T12:50:51Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "create live-fin-1 with 1.6 XLM",
+      "did": [
+        "create live-fin-1 with 1.6 XLM"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.6000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "fromName": "business",
+          "toName": "live-fin-1"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "00979b98906366992cd169ddc2ab61215fb522bb0f134cd0bd6ba26c067608e5",
+      "ledger": 66165048,
+      "at": "2026-12-24T12:51:06Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "live-fin-1: USDC trustline",
+      "did": [
+        "add live-fin-1's USDC trustline"
+      ],
+      "signedBy": "live-fin-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "69357d7039ef36aa8a94b39790ebda49b06f0b61d60925c12153a36f648d45b5",
+      "ledger": 66165050,
+      "at": "2026-12-24T12:51:16Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "send 0.21 USDC to live-fin-1",
+      "did": [
+        "send 0.21 USDC from business to live-fin-1"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.2100000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "fromName": "business",
+          "toName": "live-fin-1"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "baf94065c0568206fc57f4d3690033ba1a37264d0ed8b0cd6843976d84013167",
+      "ledger": 66165052,
+      "at": "2026-12-24T12:51:26Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "create live-client-1 with 1.6 XLM",
+      "did": [
+        "create live-client-1 with 1.6 XLM"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.6000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+          "fromName": "business",
+          "toName": "live-client-1"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "714d0395c7f55522d1b4e1ce0274de2fb79a30b7bb79d9b047cbefdfa1cdc512",
+      "ledger": 66165054,
+      "at": "2026-12-24T12:51:36Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "live-client-1: USDC trustline",
+      "did": [
+        "add live-client-1's USDC trustline"
+      ],
+      "signedBy": "live-client-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "b0b2f0cd97679d16dcfa7a95c38497781bb9f02b3d4ea2bb4283d74c35b4e519",
+      "ledger": 66165056,
+      "at": "2026-12-24T12:51:46Z",
+      "phase": "live-setup",
+      "run": null,
+      "label": "send 0.30 USDC to live-client-1",
+      "did": [
+        "send 0.3 USDC from business to live-client-1"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.3000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+          "fromName": "business",
+          "toName": "live-client-1"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "d9adbf1065ab45240a9febbe7bfc17db78cbb60c7bc4843d65620c84b98b5c9a",
+      "ledger": 66165067,
+      "at": "2026-12-24T12:52:41Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "create a 0.30 USDC invoice for the client",
+      "did": [
+        "lockbox.create_invoice(0.3 USDC, 1800708754, live-client-1, reference)"
+      ],
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "contract": "lockbox",
+      "function": "create_invoice",
+      "moves": [],
+      "feeStroops": 863548,
+      "successful": true
+    },
+    {
+      "hash": "8c9ea496389b0a0521b5a119e4b739db5e829a0e9cece91601eaf761067a8314",
+      "ledger": 66165073,
+      "at": "2026-12-24T12:53:11Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "acknowledge the invoice with its number",
+      "did": [
+        "lockbox.acknowledge(7, reference)"
+      ],
+      "signedBy": "live-client-1",
+      "signedWith": "Varial",
+      "contract": "lockbox",
+      "function": "acknowledge",
+      "moves": [],
+      "feeStroops": 4034,
+      "successful": true
+    },
+    {
+      "hash": "756c2a2c12c25b9b0566e58e5bcf6d5c6de3b8cd288de3238c868c3a7fad67cb",
+      "ledger": 66165188,
+      "at": "2026-12-24T13:02:46Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "request a 0.20 USDC advance with a 0.01 fee",
+      "did": [
+        "lockbox.request_advance(7, live-fin-1, 0.2 USDC, 0.01 USDC)"
+      ],
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "contract": "lockbox",
+      "function": "request_advance",
+      "moves": [],
+      "feeStroops": 384656,
+      "successful": true
+    },
+    {
+      "hash": "fa03373b49fda2edfede405f68ce0d225cd9f30d5a9d64aa7559415d6572b999",
+      "ledger": 66165208,
+      "at": "2026-12-24T13:04:26Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "advance 0.20 USDC to the business",
+      "did": [
+        "lockbox.advance(7, 0.2 USDC, 0.01 USDC, 9)"
+      ],
+      "signedBy": "live-fin-1",
+      "signedWith": "Varial",
+      "contract": "lockbox",
+      "function": "advance",
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.2000000",
+          "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "fromName": "live-fin-1",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 31178,
+      "successful": true
+    },
+    {
+      "hash": "578efac404b550ec7273b2a861d43e0dfb30671e8afc90f2a138409a1a71cb8e",
+      "ledger": 66165212,
+      "at": "2026-12-24T13:04:46Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "pay the invoice in full: 0.30 USDC",
+      "did": [
+        "USDC.transfer(live-client-1, outside account, 0.3 USDC)"
+      ],
+      "signedBy": "live-client-1",
+      "signedWith": "Varial",
+      "contract": "USDC",
+      "function": "transfer",
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.3000000",
+          "from": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+          "to": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+          "fromName": "live-client-1",
+          "toName": "lockbox"
+        }
+      ],
+      "feeStroops": 6718,
+      "successful": true
+    },
+    {
+      "hash": "8a889756eaf7ee7cba3d094606c297a0342bc7abefadf97b597bda87063d7d08",
+      "ledger": 66165215,
+      "at": "2026-12-24T13:05:01Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "the keeper repays the financier from the payment (financing settles)",
+      "did": [
+        "lockbox.sweep()"
+      ],
+      "signedBy": "keeper-2",
+      "signedWith": "keeper (no wallet)",
+      "contract": "lockbox",
+      "function": "sweep",
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.2100000",
+          "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+          "to": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "fromName": "lockbox",
+          "toName": "live-fin-1"
+        }
+      ],
+      "feeStroops": 10409,
+      "successful": true
+    },
+    {
+      "hash": "6704d3cab60750c5d7cd068e6030643d1127828255cf21d03aebcd418be5c91e",
+      "ledger": 66165221,
+      "at": "2026-12-24T13:05:31Z",
+      "phase": "live-run",
+      "run": "advance",
+      "label": "withdraw what is left after repayment",
+      "did": [
+        "lockbox.withdraw(business, 0.09 USDC)"
+      ],
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "contract": "lockbox",
+      "function": "withdraw",
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.0900000",
+          "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "fromName": "lockbox",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 7144,
+      "successful": true
+    },
+    {
+      "hash": "d8b2a004e65bb21e43e559fd1199d1b376c5d344f137d104b2d40b2f6061fb5d",
+      "ledger": 66165230,
+      "at": "2026-12-24T13:06:16Z",
+      "phase": "live-closing",
+      "run": null,
+      "label": "send 0.22 USDC from live-fin-1 to business",
+      "did": [
+        "send 0.22 USDC from live-fin-1 to business"
+      ],
+      "signedBy": "live-fin-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "USDC",
+          "amount": "0.2200000",
+          "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "fromName": "live-fin-1",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 500,
+      "successful": true
+    },
+    {
+      "hash": "e09618f60ed640c424ad93b636473522039a09289e236f7f9451826fd7193106",
+      "ledger": 66165233,
+      "at": "2026-12-24T13:06:31Z",
+      "phase": "live-closing",
+      "run": null,
+      "label": "remove live-fin-1's USDC trustline",
+      "did": [
+        "remove live-fin-1's USDC trustline"
+      ],
+      "signedBy": "live-fin-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "13b8bbbaa0b823fb88923581922c8122daf14cbe0f7a6ef8eba75f39f040a5d9",
+      "ledger": 66165237,
+      "at": "2026-12-24T13:06:51Z",
+      "phase": "live-closing",
+      "run": null,
+      "label": "close live-fin-1 into business, returning 1.5969022 XLM",
+      "did": [
+        "close live-fin-1 into business, returning 1.5969022 XLM"
+      ],
+      "signedBy": "live-fin-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.5969022",
+          "from": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "merge": true,
+          "fromName": "live-fin-1",
+          "toName": "business"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "1872f0b995de820d99196c2472a2d303d4de4ff421ea6ef26f614f8b78781a2e",
+      "ledger": 66165241,
+      "at": "2026-12-24T13:07:11Z",
+      "phase": "live-closing",
+      "run": null,
+      "label": "remove live-client-1's USDC trustline",
+      "did": [
+        "remove live-client-1's USDC trustline"
+      ],
+      "signedBy": "live-client-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "79ef71e185131fb8f6464bb865215f4c36bb50afe80edbf7db60fce35d204366",
+      "ledger": 66165244,
+      "at": "2026-12-24T13:07:26Z",
+      "phase": "live-closing",
+      "run": null,
+      "label": "close live-client-1 into business, returning 1.5989948 XLM",
+      "did": [
+        "close live-client-1 into business, returning 1.5989948 XLM"
+      ],
+      "signedBy": "live-client-1",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.5989948",
+          "from": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "merge": true,
+          "fromName": "live-client-1",
           "toName": "business"
         }
       ],
