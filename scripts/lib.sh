@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# shellcheck checks this file on its own and cannot see that the scripts sourcing it use its variables.
+# shellcheck disable=SC2034
 # Shared helpers for deploy.sh and demo.sh. Source it; don't run it.
 # Testnet by default. LOCKBOX_NETWORK=mainnet switches to Stellar mainnet,
 # real money (D-051): its keys, .env and deploy record are kept apart from
