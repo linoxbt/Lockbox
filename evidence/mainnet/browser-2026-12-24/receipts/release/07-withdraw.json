@@ -1,0 +1,36 @@
+{
+  "what": "release run: withdraw the payment: nothing is owed after a release",
+  "proves": "The business took out only what belongs to it: USDC the lockbox holds for nobody else, with no financing open.",
+  "network": "Stellar mainnet",
+  "hash": "7b87cefd1cc7fd29a0a177bb8af633735598242999446f474ff364cf59bd3a2b",
+  "explorer": "https://stellar.expert/explorer/public/tx/7b87cefd1cc7fd29a0a177bb8af633735598242999446f474ff364cf59bd3a2b",
+  "ledger": 66156374,
+  "time": "2026-12-24T00:48:08Z",
+  "status": "success",
+  "feeXlm": "0.0007144",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "withdraw",
+  "arguments": [
+    "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK (business)",
+    "1000000"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "fromRole": "lockbox contract",
+      "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "toRole": "business",
+      "amount": "0.1000000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 11,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-11-withdraw-the-payment-nothing-is-owed-after-a-release.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-11-business-varial-withdraw.png"
+  }
+}

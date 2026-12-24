@@ -1,0 +1,36 @@
+{
+  "what": "refused run: withdraw 0.04 USDC (inside step 7, before the request; the recorder kept only the request's hash)",
+  "proves": "The business took out only what belongs to it: USDC the lockbox holds for nobody else, with no financing open.",
+  "network": "Stellar mainnet",
+  "hash": "f1ce5b69e8b193ffc69edc85567a65b38c1a1a157b817a3db45a69e40cffd405",
+  "explorer": "https://stellar.expert/explorer/public/tx/f1ce5b69e8b193ffc69edc85567a65b38c1a1a157b817a3db45a69e40cffd405",
+  "ledger": 66156411,
+  "time": "2026-12-24T00:51:13Z",
+  "status": "success",
+  "feeXlm": "0.0007144",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "withdraw",
+  "arguments": [
+    "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK (business)",
+    "400000"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "fromRole": "lockbox contract",
+      "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "toRole": "business",
+      "amount": "0.0400000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T00-49-47-016Z-mainnet-browser-refused-FAIL.json",
+  "step": 7,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/refused-07-request-a-0-05-usdc-advance-on-the-partly-paid-invoice.png",
+    "walletPrompt": null
+  }
+}

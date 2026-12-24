@@ -1,0 +1,25 @@
+{
+  "what": "refused run: revoke the request",
+  "proves": "The business withdrew its open request, so a lender can no longer accept those terms.",
+  "network": "Stellar mainnet",
+  "hash": "1b29cf4006547a7826fb67c043e3293b9104da79bb4983e0ca9ab01406bc1e34",
+  "explorer": "https://stellar.expert/explorer/public/tx/1b29cf4006547a7826fb67c043e3293b9104da79bb4983e0ca9ab01406bc1e34",
+  "ledger": 66156454,
+  "time": "2026-12-24T00:54:48Z",
+  "status": "success",
+  "feeXlm": "0.0003555",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "revoke_request",
+  "arguments": [],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-53-28-707Z-mainnet-browser-refused-PASS.json",
+  "step": 6,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/refused-06-revoke-the-request.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/refused-06-business-varial-revoke.png"
+  }
+}

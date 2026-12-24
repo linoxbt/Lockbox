@@ -4,8 +4,7 @@
 // Store, its wallet imported from a recovery phrase. Nothing is injected into the app: each
 // transaction is built by the hosted mainnet app, shown in Varial's own prompt, approved there,
 // and submitted with real USDC. Each run writes one record to evidence/runs/, pass or fail, with
-// every step's transaction hash, a screenshot of the app and of every wallet prompt, and a video
-// of each browser (videos stay out of git).
+// every step's transaction hash and a screenshot of the app and of every wallet prompt.
 //
 //   node scripts/tools/live-mainnet.ts --ext <unpacked Varial> --runs advance,release,refused,stranger
 //
@@ -30,7 +29,6 @@ const { values: a } = parseArgs({
     keys: { type: "string", default: ".local/stellar-mainnet" },
     runs: { type: "string", default: "advance,release,refused,stranger" },
     evidence: { type: "string", default: "evidence" },
-    video: { type: "string", default: "demo-out/live-runs" },
     // Resume the advance run on an invoice an earlier attempt already created and acknowledged.
     invoice: { type: "string" },
     number: { type: "string" },
@@ -66,7 +64,7 @@ class Run {
   async wallet(actor: string, keyName: string): Promise<Wallet> {
     const have = this.wallets.get(actor);
     if (have) return have;
-    const w = await launch(actor, a.ext!, `.local/live-profiles/${this.name}-${actor}`, join(a.video!, this.name, actor));
+    const w = await launch(actor, a.ext!, `.local/live-profiles/${this.name}-${actor}`);
     await importPhrase(w, phrase(keyName));
     this.wallets.set(actor, w);
     return w;

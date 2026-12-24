@@ -1,0 +1,25 @@
+{
+  "what": "release run: release the invoice (gives up the claim)",
+  "proves": "The lender closed the financing, so later payments for the invoice belong to the business again.",
+  "network": "Stellar mainnet",
+  "hash": "aef7fe3ca964ac6efe5bb000c7cde39e0a62c4b7245fbf3ac6c451ce009409e3",
+  "explorer": "https://stellar.expert/explorer/public/tx/aef7fe3ca964ac6efe5bb000c7cde39e0a62c4b7245fbf3ac6c451ce009409e3",
+  "ledger": 66156366,
+  "time": "2026-12-24T00:47:28Z",
+  "status": "success",
+  "feeXlm": "0.0005660",
+  "signedBy": "GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH",
+  "signedByRole": "live-fin-2",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "release",
+  "arguments": [],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 8,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-08-release-the-invoice-gives-up-the-claim-.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-08-financier-varial-release.png"
+  }
+}

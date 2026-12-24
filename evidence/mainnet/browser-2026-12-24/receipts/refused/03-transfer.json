@@ -1,0 +1,37 @@
+{
+  "what": "refused run: pay 0.04 of 0.10",
+  "proves": "The client paid the invoice with one ordinary USDC transfer to the invoice's address, from a real wallet.",
+  "network": "Stellar mainnet",
+  "hash": "73e8e2b3101ee440dfc67b9a46970bf988f064999280137c69b59248da314efe",
+  "explorer": "https://stellar.expert/explorer/public/tx/73e8e2b3101ee440dfc67b9a46970bf988f064999280137c69b59248da314efe",
+  "ledger": 66156407,
+  "time": "2026-12-24T00:50:53Z",
+  "status": "success",
+  "feeXlm": "0.0006718",
+  "signedBy": "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ",
+  "signedByRole": "live-client-3",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+  "contractRole": "Circle's USDC on Stellar (token contract)",
+  "function": "transfer",
+  "arguments": [
+    "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ (live-client-3)",
+    "WCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIAAAAAAAAAAAA2GHQ",
+    "400000"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ",
+      "fromRole": "live-client-3",
+      "to": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "toRole": "lockbox contract",
+      "amount": "0.0400000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T00-49-47-016Z-mainnet-browser-refused-FAIL.json",
+  "step": 6,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/refused-06-pay-0-04-of-0-10.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/refused-06-client-varial-pay.png"
+  }
+}

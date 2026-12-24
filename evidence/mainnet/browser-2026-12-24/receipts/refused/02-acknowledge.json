@@ -1,0 +1,28 @@
+{
+  "what": "refused run: acknowledge with the right number",
+  "proves": "The client confirmed on chain, quoting the invoice's reference, that it will pay this invoice to its Lockbox address.",
+  "network": "Stellar mainnet",
+  "hash": "5847aa2348d6f1e4988421df46e0526b5d00bcac266babc7e98a7ad7c2ca930e",
+  "explorer": "https://stellar.expert/explorer/public/tx/5847aa2348d6f1e4988421df46e0526b5d00bcac266babc7e98a7ad7c2ca930e",
+  "ledger": 66156405,
+  "time": "2026-12-24T00:50:43Z",
+  "status": "success",
+  "feeXlm": "0.0004034",
+  "signedBy": "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ",
+  "signedByRole": "live-client-3",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "acknowledge",
+  "arguments": [
+    "6",
+    "85dd35d06aeba66168dc9a14c27efb08ae4062c9077197d585aee00ea33e612d"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-49-47-016Z-mainnet-browser-refused-FAIL.json",
+  "step": 5,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/refused-05-acknowledge-with-the-right-number.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/refused-05-client-varial-ack.png"
+  }
+}

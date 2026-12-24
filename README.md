@@ -341,7 +341,7 @@ The runs behind the [results table](#results), with every step, signer and trans
 - [Mainnet demo](evidence/mainnet/demo-2026-12-22.md) with real USDC, and [every fee it paid](evidence/mainnet/fees.json).
 - [Live mainnet runs in a real browser](evidence/mainnet/browser-2026-12-24/README.md) (`scripts/live-runs.sh`): one
   Chromium profile per wallet with the Varial (formerly Freighter) extension from the Chrome Web Store, real USDC,
-  every wallet prompt and app screen captured. They found two app gaps, now fixed, and two things a real user meets:
+  one receipt per transaction read back from the chain, and every wallet prompt and app screen captured. They found two app gaps, now fixed, and two things a real user meets:
   the wallet flags every Lockbox domain as malicious, and address-poisoning payments arrive within minutes.
 
 `pnpm verify` checks each of these against the chain again.

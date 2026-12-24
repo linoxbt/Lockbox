@@ -18,14 +18,13 @@ export interface Wallet {
   prompts: { kind: string; text: string; clicked: string; shot: string }[];
 }
 
-export async function launch(name: string, ext: string, profile: string, videoDir?: string): Promise<Wallet> {
+export async function launch(name: string, ext: string, profile: string): Promise<Wallet> {
   rmSync(profile, { recursive: true, force: true });
   const ctx = await chromium.launchPersistentContext(profile, {
     executablePath: CHROMIUM,
     headless: true,
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     viewport: { width: 1280, height: 860 },
-    ...(videoDir ? { recordVideo: { dir: videoDir, size: { width: 1280, height: 860 } } } : {}),
   });
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker", { timeout: 30_000 }));
   return { name, ctx, extId: new URL(sw.url()).host, prompts: [] };

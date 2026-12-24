@@ -1218,8 +1218,11 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   `scripts/tools/live-mainnet.ts`: one Chromium profile per wallet, each imported from its recovery phrase through
   Varial's own onboarding, driving the hosted mainnet app. Every transaction is approved in Varial's prompt; nothing
   is injected (the app's test-key hook is off in mainnet builds). Each run writes `evidence/runs/<time>-mainnet-browser-
-  <run>-PASS|FAIL.json`; screenshots go to `evidence/mainnet/browser-2026-12-24/screens/`; videos of every browser go
-  to `demo-out/live-runs/` (out of git). Six throwaway wallets (`live-fin-1/2`, `live-client-1/2/3`, `live-stranger`)
+  <run>-PASS|FAIL.json`; every run transaction gets a receipt read back from Horizon (`scripts/tools/live-receipts.ts`,
+  `evidence/mainnet/browser-2026-12-24/receipts/<run>/NN-<function>.json`: signer, contract function and arguments,
+  USDC transfers, what it proves); screenshots go to `evidence/mainnet/browser-2026-12-24/screens/`. The first runs
+  also recorded each browser as video; that was dropped (the owner asked for transactions as the proof, as in the
+  owner's other repositories), the recordings were deleted, and none was ever committed. Six throwaway wallets (`live-fin-1/2`, `live-client-1/2/3`, `live-stranger`)
   were created and funded from the owner's wallet; their keys were given to the
   owner. After the runs, at the owner's request, all six were merged into the owner's wallet and the owner's spare
   XLM was sent to an address the owner gave (`DEPLOYMENTS.mainnet.md`).

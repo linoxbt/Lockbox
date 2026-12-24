@@ -151,6 +151,18 @@ async function check(c: Claim): Promise<Result> {
         else if (Number(h.fee_charged) !== t.feeStroops) problems.push(`${t.hash.slice(0, 12)}… charged ${h.fee_charged}, recorded ${t.feeStroops}`);
         else fees += Number(h.fee_charged);
       }
+      // One receipt per run transaction (evidence/<live>/receipts/<run>/NN-<function>.json), each matching Horizon.
+      const dir = resolve(ROOT, dirname(c.evidence), "receipts");
+      const receipts = readdirSync(dir).flatMap((r) => readdirSync(resolve(dir, r)).map((f) => JSON.parse(readFileSync(resolve(dir, r, f), "utf8"))));
+      const byReceipt = new Map(receipts.map((r: any) => [r.hash, r]));
+      for (const t of runTx) {
+        const r: any = byReceipt.get(t.hash);
+        const h = got.get(t.hash);
+        if (!r) problems.push(`${t.hash.slice(0, 12)}… has no receipt`);
+        else if (h && (r.ledger !== h.ledger || r.status !== "success" || r.signedBy !== h.source_account || r.feeXlm !== (Number(h.fee_charged) / 1e7).toFixed(7)))
+          problems.push(`receipt for ${t.hash.slice(0, 12)}… differs from Horizon`);
+      }
+      if (receipts.length !== runTx.length) problems.push(`${receipts.length} receipts, not ${runTx.length}`);
       const varial = runTx.filter((t) => t.signedWith === "Varial").length;
       if (passed.length !== c.value) problems.push(`${passed.length} runs pass, not ${c.value}`);
       if (steps !== k.steps) problems.push(`${steps} steps pass, not ${k.steps}`);
@@ -159,7 +171,7 @@ async function check(c: Claim): Promise<Result> {
       if (fees !== k.feesStroops) problems.push(`Horizon total ${fees / 1e7} XLM, claimed ${k.feesStroops / 1e7}`);
       return problems.length ? { ok: false, detail: problems.join("; ") } : {
         ok: true,
-        detail: `${passed.join(", ")} pass (${steps} steps); ${runTx.length} run transactions (${varial} signed in Varial) and ${ledger.transactions.length - runTx.length} setup, all successful; ${(fees / 1e7).toFixed(7)} XLM`,
+        detail: `${passed.join(", ")} pass (${steps} steps); ${runTx.length} run transactions (${varial} signed in Varial, each with a receipt) and ${ledger.transactions.length - runTx.length} setup, all successful; ${(fees / 1e7).toFixed(7)} XLM`,
       };
     }
     case "fees": {

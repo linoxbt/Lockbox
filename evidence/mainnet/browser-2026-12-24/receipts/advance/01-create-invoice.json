@@ -1,0 +1,30 @@
+{
+  "what": "advance run: create a 0.30 USDC invoice for the client",
+  "proves": "The business registered the invoice on chain. Payments to the invoice's own address now count toward it.",
+  "network": "Stellar mainnet",
+  "hash": "88032367002d9f59a01771db118871524545e7a40b80c5e3043896bb5b042661",
+  "explorer": "https://stellar.expert/explorer/public/tx/88032367002d9f59a01771db118871524545e7a40b80c5e3043896bb5b042661",
+  "ledger": 66156181,
+  "time": "2026-12-24T00:32:03Z",
+  "status": "success",
+  "feeXlm": "0.0863548",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "create_invoice",
+  "arguments": [
+    "3000000",
+    "1800664314",
+    "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN (live-client-1)",
+    "67519c63a5869f8bb01e527a7049fdf3da365256d8b67fdcfc29320c4a482d63"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-31-40-204Z-mainnet-browser-advance-FAIL.json",
+  "step": 3,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/advance-03-create-a-0-30-usdc-invoice-for-the-client.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/advance-03-business-varial-create.png"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "what": "advance run: revoke the request an earlier attempt left open",
+  "proves": "The business withdrew its open request, so a lender can no longer accept those terms.",
+  "network": "Stellar mainnet",
+  "hash": "5701bd132c538888a98e54c9159bf90e0c4ed2d04393b754e3015c47c7e307d5",
+  "explorer": "https://stellar.expert/explorer/public/tx/5701bd132c538888a98e54c9159bf90e0c4ed2d04393b754e3015c47c7e307d5",
+  "ledger": 66156224,
+  "time": "2026-12-24T00:35:38Z",
+  "status": "success",
+  "feeXlm": "0.0003555",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "revoke_request",
+  "arguments": [],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-35-13-779Z-mainnet-browser-advance-FAIL.json",
+  "step": 2,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/advance-02-revoke-the-request-an-earlier-attempt-left-open.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/advance-02-business-varial-revoke.png"
+  }
+}

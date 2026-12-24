@@ -1,0 +1,28 @@
+{
+  "what": "release run: acknowledge the invoice",
+  "proves": "The client confirmed on chain, quoting the invoice's reference, that it will pay this invoice to its Lockbox address.",
+  "network": "Stellar mainnet",
+  "hash": "0b7e60c3a6c28850c14b08f8e746cf5df17feb395fa57052a5be39903092df35",
+  "explorer": "https://stellar.expert/explorer/public/tx/0b7e60c3a6c28850c14b08f8e746cf5df17feb395fa57052a5be39903092df35",
+  "ledger": 66156354,
+  "time": "2026-12-24T00:46:28Z",
+  "status": "success",
+  "feeXlm": "0.0004034",
+  "signedBy": "GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ",
+  "signedByRole": "live-client-2",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "acknowledge",
+  "arguments": [
+    "5",
+    "e493654c0c25228cb25a5a7256abc9aa15959837d0927e2702324a9b8ddf97e9"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 4,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-04-acknowledge-the-invoice.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-04-client-varial-ack.png"
+  }
+}

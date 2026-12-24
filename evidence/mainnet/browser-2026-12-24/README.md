@@ -4,6 +4,14 @@ Four runs on Stellar mainnet with real USDC, through the hosted mainnet app (htt
 
 **Result:** all four runs pass. 26 run transactions (25 signed in Varial, 1 by the keeper) and 16 setup transactions, all successful on mainnet, for 0.4681 XLM in fees. `pnpm verify` re-checks each one against Horizon ([`transactions.json`](transactions.json)).
 
+## Receipts
+
+Every run transaction has a receipt in [`receipts/`](receipts/), one folder per run, read back from Horizon by
+[`scripts/tools/live-receipts.ts`](../../../scripts/tools/live-receipts.ts): what it was and what it proves, the
+ledger and time, the signer and how it signed, the contract function with its arguments, every USDC transfer it made
+with each party's role, and the step's screenshots. For example, the keeper repaying the lender out of the client's
+payment: [`receipts/advance/08-sweep.json`](receipts/advance/08-sweep.json).
+
 ## Wallets
 
 Throwaway wallets created and funded from the owner's wallet for these runs (setup transactions in [`transactions.json`](transactions.json)). Their keys are not in this repository. After the runs all six (not the business or keeper) were merged into the owner's

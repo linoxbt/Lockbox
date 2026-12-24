@@ -110,7 +110,7 @@ export default function ProofPage() {
       <section id="runs">
         <div className="proof-intro card doc">
           <div className="card-h"><h2>Live runs on mainnet</h2><Pill tone="info">{data.live.wallet}</Pill></div>
-          <p className="small">Each wallet ran in its own Chromium browser with the {data.live.wallet} extension, installed from its Chrome Web Store package and imported from a recovery phrase. The runs used the hosted mainnet app at <a className="tx" href={data.live.app} target="_blank" rel="noreferrer">{data.live.app.replace("https://", "")}</a>. Every transaction was built by the app, shown in the wallet&apos;s own prompt and approved there. Each attempt wrote a record, pass or fail; none is edited or removed. <a className="tx" href={GH + data.live.report} target="_blank" rel="noreferrer">Full report ↗</a></p>
+          <p className="small">Each wallet ran in its own Chromium browser with the {data.live.wallet} extension, installed from its Chrome Web Store package and imported from a recovery phrase. The runs used the hosted mainnet app at <a className="tx" href={data.live.app} target="_blank" rel="noreferrer">{data.live.app.replace("https://", "")}</a>. Every transaction was built by the app, shown in the wallet&apos;s own prompt and approved there. Each one has a receipt in the repository, read back from the chain: who signed it, the contract function and its arguments, and every USDC transfer it made. Each attempt wrote a record, pass or fail; none is edited or removed. <a className="tx" href={GH + data.live.report} target="_blank" rel="noreferrer">Full report ↗</a></p>
         </div>
         {data.live.runs.map((run) => (
           <article key={run.name} className="card doc proof-run" id={`run-${run.name}`}>
@@ -200,7 +200,15 @@ function StepRow({ s, mark }: { s: Step; mark: (h: string) => ReactNode }) {
         {s.ok ? null : <Pill tone="warn">failed</Pill>} {s.name}
         {s.note ? <div className="muted proof-note">{s.note}</div> : null}
       </td>
-      <td className="nowrap">{s.txs.map((h) => <div key={h}>{mark(h)} <a className="tx small" href={txUrl(h)} target="_blank" rel="noreferrer">{h.slice(0, 10)}… ↗</a></div>)}</td>
+      <td className="nowrap">{s.txs.map((h) => {
+        const receipt = (data.live.receipts as Record<string, string>)[h];
+        return (
+          <div key={h}>
+            {mark(h)} <a className="tx small" href={txUrl(h)} target="_blank" rel="noreferrer">{h.slice(0, 10)}… ↗</a>
+            {receipt ? <> <a className="tx small muted" href={GH + receipt} target="_blank" rel="noreferrer" title="This transaction's receipt in the repository">receipt</a></> : null}
+          </div>
+        );
+      })}</td>
       <td className="proof-shots">
         {s.shot ? <a href={GH + s.shot} target="_blank" rel="noreferrer" title="The app after this step"><img src={RAW + s.shot} alt={`App after: ${s.name}`} loading="lazy" /></a> : null}
         {s.wallet ? <a href={GH + s.wallet} target="_blank" rel="noreferrer" title="The wallet prompt approved in this step"><img src={RAW + s.wallet} alt={`Wallet prompt: ${s.name}`} loading="lazy" /></a> : null}

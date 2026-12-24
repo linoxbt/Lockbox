@@ -1,0 +1,38 @@
+{
+  "what": "release run: advance 0.05 USDC",
+  "proves": "The lender's USDC went straight to the business, and the invoice is Financed: the lockbox now repays the lender before the business.",
+  "network": "Stellar mainnet",
+  "hash": "492812185593c6e194e401a8ba0b012c2723b623c3b5a7bdce6ee4037b3d2a3d",
+  "explorer": "https://stellar.expert/explorer/public/tx/492812185593c6e194e401a8ba0b012c2723b623c3b5a7bdce6ee4037b3d2a3d",
+  "ledger": 66156364,
+  "time": "2026-12-24T00:47:18Z",
+  "status": "success",
+  "feeXlm": "0.0031263",
+  "signedBy": "GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH",
+  "signedByRole": "live-fin-2",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "advance",
+  "arguments": [
+    "5",
+    "500000",
+    "50000",
+    "6"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH",
+      "fromRole": "live-fin-2",
+      "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "toRole": "business",
+      "amount": "0.0500000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 7,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-07-advance-0-05-usdc.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-07-financier-varial-advance.png"
+  }
+}

@@ -20,7 +20,7 @@ so it is safe to run against mainnet.
 | [`testnet/browser-e2e-2026-12-22.log`](testnet/browser-e2e-2026-12-22.log) | The headless browser test (`pnpm test:web`) | It passed, has 36 steps, and each transaction in it is successful |
 | [`mainnet/demo-2026-12-22.md`](mainnet/demo-2026-12-22.md) | The mainnet demo with real USDC | Each transaction is successful on mainnet; counts the refusals |
 | [`runs/`](runs/) | One record per live browser run, pass or fail, never edited: each step, its transaction, the app screen and the wallet prompt it answered | The latest record of each run passed, with every step |
-| [`mainnet/browser-2026-12-24/`](mainnet/browser-2026-12-24/README.md) | The live mainnet runs with the Varial wallet: report, screenshots, every transaction (`transactions.json`), the wallet's site scan and the look-alike payments | Every transaction in the run records is in `transactions.json`, and each is successful with exactly its recorded fee |
+| [`mainnet/browser-2026-12-24/`](mainnet/browser-2026-12-24/README.md) | The live mainnet runs with the Varial wallet: report, one receipt per transaction (`receipts/<run>/`), every transaction (`transactions.json`), screenshots, the wallet's site scan and the look-alike payments | Every transaction in the run records is in `transactions.json` and has a receipt; each is successful on Horizon with exactly its recorded ledger, signer and fee |
 | [`mainnet/fees.json`](mainnet/fees.json) | Every fee-paying transaction of the mainnet deploy and demo | Horizon charged exactly each recorded fee; adds them up |
 
 Beyond the records, it reads the live contracts on both networks: the factory vouches for its lockbox and refuses

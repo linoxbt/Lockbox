@@ -1,0 +1,37 @@
+{
+  "what": "release run: pay the invoice in full: 0.10 USDC",
+  "proves": "The client paid the invoice with one ordinary USDC transfer to the invoice's address, from a real wallet.",
+  "network": "Stellar mainnet",
+  "hash": "d3397c599d065ee26b4cf570789be7ab91ee7e85410a8f466e5dda01c4f24722",
+  "explorer": "https://stellar.expert/explorer/public/tx/d3397c599d065ee26b4cf570789be7ab91ee7e85410a8f466e5dda01c4f24722",
+  "ledger": 66156370,
+  "time": "2026-12-24T00:47:48Z",
+  "status": "success",
+  "feeXlm": "0.0006718",
+  "signedBy": "GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ",
+  "signedByRole": "live-client-2",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+  "contractRole": "Circle's USDC on Stellar (token contract)",
+  "function": "transfer",
+  "arguments": [
+    "GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ (live-client-2)",
+    "WCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIAAAAAAAAAAAAXXUQ",
+    "1000000"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ",
+      "fromRole": "live-client-2",
+      "to": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "toRole": "lockbox contract",
+      "amount": "0.1000000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 10,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-10-pay-the-invoice-in-full-0-10-usdc.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-10-client-varial-pay.png"
+  }
+}

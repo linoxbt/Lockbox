@@ -1,0 +1,30 @@
+{
+  "what": "release run: request a 0.05 USDC advance with a 0.005 fee",
+  "proves": "The business named this lender and these terms. Withdrawals stay locked until the request is revoked or the financing closes.",
+  "network": "Stellar mainnet",
+  "hash": "0ff64302fe9e0726acdd917752901d9296de09d67a87b76e7ab785c87b75b640",
+  "explorer": "https://stellar.expert/explorer/public/tx/0ff64302fe9e0726acdd917752901d9296de09d67a87b76e7ab785c87b75b640",
+  "ledger": 66156356,
+  "time": "2026-12-24T00:46:38Z",
+  "status": "success",
+  "feeXlm": "0.0386303",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "request_advance",
+  "arguments": [
+    "5",
+    "GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH (live-fin-2)",
+    "500000",
+    "50000"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-45-43-321Z-mainnet-browser-release-PASS.json",
+  "step": 5,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/release-05-request-a-0-05-usdc-advance-with-a-0-005-fee.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/release-05-business-varial-request.png"
+  }
+}

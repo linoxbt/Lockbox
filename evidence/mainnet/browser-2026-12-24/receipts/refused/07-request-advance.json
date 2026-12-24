@@ -1,0 +1,30 @@
+{
+  "what": "refused run: request a 0.06 USDC advance + 0.005 fee: more than the 0.06 still due",
+  "proves": "The business named this lender and these terms. Withdrawals stay locked until the request is revoked or the financing closes.",
+  "network": "Stellar mainnet",
+  "hash": "09730e9f3a932f179bdab1aa15e3b204bbe262a141cdef55553460c67b6b8faf",
+  "explorer": "https://stellar.expert/explorer/public/tx/09730e9f3a932f179bdab1aa15e3b204bbe262a141cdef55553460c67b6b8faf",
+  "ledger": 66156447,
+  "time": "2026-12-24T00:54:13Z",
+  "status": "success",
+  "feeXlm": "0.0386287",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "request_advance",
+  "arguments": [
+    "6",
+    "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B (live-fin-1)",
+    "600000",
+    "50000"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-24T00-53-28-707Z-mainnet-browser-refused-PASS.json",
+  "step": 4,
+  "screens": {
+    "app": "evidence/mainnet/browser-2026-12-24/screens/refused-04-request-a-0-06-usdc-advance-0-005-fee-more-than-the-0-06-still-due.png",
+    "walletPrompt": "evidence/mainnet/browser-2026-12-24/screens/refused-04-business-varial-request.png"
+  }
+}
