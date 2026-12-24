@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { rpc, StrKey } from "@stellar/stellar-sdk";
 import { ContractError, fromHex, indexerCoverageProblem, toStroops, toW, U64_MAX, view } from "@lockbox/core";
 import { ReferenceFields, refHex, shortRef, useReference } from "@/components/reference.tsx";
-import { TiltCard } from "@/components/invoice-card.tsx";
+import { InvoiceSlip } from "@/components/invoice-card.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
@@ -286,7 +286,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
 
       <article className="cheque">
         <div className="cheque-body">
-          <TiltCard>
+          <InvoiceSlip>
             <div className="top">
               <div>
                 <div className="label">Invoice</div>
@@ -303,7 +303,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
                 <div className="bar" style={{ marginTop: 18, position: "relative" }}><span style={{ width: `${Math.min(100, Number((paid * 1000n) / inv.amount) / 10)}%` }} /></div>
               ) : null}
             </div>
-          </TiltCard>
+          </InvoiceSlip>
           <div className="cheque-details">
           <dl className="kv">
             <dt>From</dt><dd><Addr value={c.business} /> <span className="muted small">business account: check it&apos;s the one you expect</span></dd>
@@ -338,7 +338,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
           <hr />
           <p className="muted small" style={{ margin: 0, maxWidth: 560 }}>
             This invoice is paid into a Lockbox contract. If the business has taken an advance on it, your payment repays
-            the financier first. Either way, paying this address settles your invoice.
+            the lender first. Either way, paying this address settles your invoice.
           </p>
           </div>
         </div>

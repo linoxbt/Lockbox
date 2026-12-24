@@ -51,7 +51,7 @@ test("debtor payments that could be for this invoice count against it (S6)", () 
     [null, /no invoice id/],
     [9n, /never issued/],
     [4n, /cancelled invoice/],
-    [2n, /another debtor's invoice/],
+    [2n, /another client's invoice/],
     // Final review H1: the business can create invoices naming anyone, so an
     // unacknowledged one, or one created after the payment, explains nothing.
     [5n, /never acknowledged/],

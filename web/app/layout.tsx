@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "@fontsource-variable/geist/wght.css";
-import "@fontsource-variable/geist-mono/wght.css";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import { ActivityProvider } from "@/components/activity.tsx";
 import { NetworkGate } from "@/components/network.tsx";
 import { Shell } from "@/components/shell.tsx";
@@ -11,8 +12,8 @@ import { WalletProvider } from "@/lib/wallet.tsx";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Lockbox: invoice collection on Stellar",
-  description: "The client pays a normal Stellar address. The lender is repaid from that address before the business can touch the money.",
+  title: "Lockbox: get paid today for an invoice your client pays next month",
+  description: "Every invoice gets its own Stellar address. A lender advances the money now, and is repaid from the client's payment before the business can touch it.",
 };
 
 // Pages are static shells, but a cache in front of the server may keep one for
@@ -20,11 +21,10 @@ export const metadata: Metadata = {
 // serve HTML that points at scripts a redeploy has removed (second audit).
 export const revalidate = 60;
 
-export const viewport: Viewport = { themeColor: "#080808", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#e6ece7", colorScheme: "light" };
 
 // Runs while <head> is parsed, before React hydrates:
-// 1. Marks the page for motion before first paint, so text that will be
-//    revealed starts hidden, and never hides it when reduced motion is on.
+// 1. Marks the page for motion (or stillness, with reduced motion on) before first paint.
 // 2. Removes the comment a host injects into <head> (Netlify's free plan adds
 //    one after <meta charset>) and the line breaks around it, which the parser
 //    keeps as text nodes. React would report them as hydration error #418 and

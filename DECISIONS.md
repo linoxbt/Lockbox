@@ -1417,3 +1417,30 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
 - **The 2,000-case claim could not be reproduced (Low).** The property tests' case counts were literals, which
   override `PROPTEST_CASES`. They now read it, with the old counts as defaults.
 
+## D-062 The interface redrawn around the payment (Dec 24)
+
+- **Why:** the dark, 3D front page (D-029, D-030) looked like a crypto launch page. It showed a globe, a plinth and
+  an invoice field, but never what the product does with money, and it needed a graphics card (D-044 and D-059 were
+  both about keeping it from blocking the page). The screens also called the same two people by four names
+  (client/debtor, lender/financier).
+- **Design:** a remittance slip. Paper `#e6ece7` with a fine guilloche, sheets `#f7f9f6`, ink `#101d2b`, 6px corners.
+  Two inks with fixed meanings: lender blue `#2a4a8a` (mark `#3b62b3`) for the lender's share and a locked
+  lockbox, business green `#1c6a4b` (mark `#1b8d5c`) for the business's share and an unlocked one; amber and red
+  only for warnings and refusals. One typeface, Schibsted Grotesk; IBM Plex Mono only for addresses and hashes
+  (both SIL OFL, self-hosted through fontsource). Sentence case throughout, no all-caps labels.
+- **Front page:** the hero is a payment order (`web/components/flow.tsx`) that replays the newest invoice on this
+  network that a client's payment repaid (`web/lib/story.ts`): lender advances, client pays, lender repaid first,
+  business takes the rest, with that invoice's real amounts. Below it, every transaction of that invoice with
+  explorer links, the three people, the contract's guarantees with their error names, the lockbox's live state and
+  the questions. With no such invoice yet it shows the generic steps. It is an SVG on a timer, paused off screen;
+  with reduced motion it shows the last frame; on phones the four steps alone tell it.
+- **Removed:** three.js, the 3D scenes and the globe data (topojson, world-atlas), SplitText, ScrollTrigger, the
+  preloader and the per-section entrance animations. GSAP stays for the menu and Lenis's clock. The front page now
+  needs no WebGL, so `?3d=1` and the software-renderer check are gone with it.
+- **Words:** screens say client and lender, "Business desk" and "Lender desk"; the checklist's detail lines too.
+  Contract names (`debtor`, `financier`, `InvalidFinancier`, `request_advance(id, financier, …)`) stay where an
+  entry point, event or error is named, and the `/financier` path stays so old links work. The browser tests'
+  selectors and texts did not change.
+- **Checked:** typecheck, the TypeScript tests, a production build, every page at desktop and phone size with no
+  console errors and no sideways scrolling, and the testnet browser test (36 steps) on the new build.
+

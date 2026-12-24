@@ -2,11 +2,11 @@
 // Page frames. The front page draws its own. /pay/... is a checkout: a client
 // sees an invoice, not the business's back office. Every other page shares the
 // app frame: a top bar (the main desks as tabs, every page behind the menu
-// button), then the state band, which says on every screen
-// whether the lockbox is open or locked to a financier.
+// button), then the lock strip, which says on every screen who the next
+// payment belongs to: the lender while the lockbox is locked, else the business.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Activity } from "./activity.tsx";
 import { Icon } from "./icons.tsx";
 import { Logo } from "./logo.tsx";
@@ -18,7 +18,6 @@ import { CONFIG } from "@/lib/config.ts";
 import { L, loadCore } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
-import { gsap, reducedMotion, useReveal } from "@/lib/motion.tsx";
 
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -68,20 +67,18 @@ export function describe(s: LockState): { word: string; text: string; locked: bo
     const total = BigInt(s.active.principal) + BigInt(s.active.fee);
     const repaid = BigInt(s.active.repaid);
     const pct = total > 0n ? Number((repaid * 1000n) / total) / 10 : 0;
-    return { word: "Locked", locked: true, pct, text: `Repaying the financier on invoice ${s.active.invoice_id}: ${usdc(repaid)} of ${usdc(total)} USDC. Withdrawals wait until it is paid.` };
+    return { word: "Locked", locked: true, pct, text: `Repaying the lender for invoice ${s.active.invoice_id}: ${usdc(repaid)} of ${usdc(total)} USDC so far. The business can withdraw once it is repaid.` };
   }
   if (s.request) {
-    return { word: "Locked", locked: true, pct: null, text: `An advance of ${usdc(BigInt(s.request.principal))} USDC on invoice ${s.request.invoice_id} is waiting for the financier. Withdrawals wait until it is decided.` };
+    return { word: "Locked", locked: true, pct: null, text: `An advance of ${usdc(BigInt(s.request.principal))} USDC on invoice ${s.request.invoice_id} is waiting for the lender. Withdrawals wait until it is decided.` };
   }
-  return { word: "Open", locked: false, pct: null, text: "No advance outstanding: payments into the lockbox belong to the business." };
+  return { word: "Unlocked", locked: false, pct: null, text: "No advance outstanding: payments into the lockbox belong to the business." };
 }
 
 function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const st = usePoll(loadLockState, 6000);
   const s = st.data;
   const d = s ? describe(s) : null;
-  const main = useRef<HTMLElement>(null);
-  useEntrance(main, path);
   const tab = (href: string, label: string, extra?: ReactNode, also: string[] = []) => (
     <Link href={href} className={[href, ...also].some((p) => path.startsWith(p)) ? "active" : ""}>{label} {extra}</Link>
   );
@@ -93,8 +90,8 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           <Brand />
           <nav className="tabs">
             {tab("/overview", "Overview")}
-            {tab("/business", "Invoices", s ? <span className="count">{s.invoices}</span> : null, ["/invoices"])}
-            {tab("/financier", "Financier", s?.request ? <span className="badge" title="An advance request is waiting">1</span> : null)}
+            {tab("/business", "Business", s ? <span className="count" title="Invoices issued">{s.invoices}</span> : null, ["/invoices"])}
+            {tab("/financier", "Lender", s?.request ? <span className="badge" title="An advance request is waiting">1</span> : null)}
           </nav>
           <div className="topbar-right">
             <SyncChip />
@@ -106,7 +103,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
       <div className={`band${d?.locked ? " locked" : ""}`}>
         <div className="band-in">
           <div className="who">
-            <div><b>Demo lockbox</b><Addr value={L} /></div>
+            <div><b>This lockbox</b><Addr value={L} /></div>
           </div>
           <div className="state">
             {d?.locked ? <Icon.Lock size={18} /> : <Icon.Unlock size={18} />}
@@ -117,7 +114,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           <div className="bal">In the lockbox<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
         </div>
       </div>
-      <main className="page" ref={main}>
+      <main className="page">
         {children}
         <Activity />
       </main>
@@ -125,22 +122,8 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
-/** Each screen arrives the same way: its title rises line by line, then its blocks settle in. */
-function useEntrance(ref: React.RefObject<HTMLElement | null>, key: string) {
-  useReveal(ref, { immediate: true, deps: [key] });
-  useLayoutEffectSafe(() => {
-    const el = ref.current;
-    if (!el || reducedMotion()) return;
-    const blocks = el.querySelectorAll(":scope > *:not(.ph), :scope > .cols > *, .cheque > *");
-    const t = gsap.from(blocks, { y: 30, autoAlpha: 0, duration: 1.1, ease: "power3.out", stagger: 0.07, delay: 0.15, clearProps: "transform,opacity,visibility" });
-    return () => { t.kill(); };
-  }, [key]);
-}
-
 function CheckoutShell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
-  const main = useRef<HTMLElement>(null);
-  useEntrance(main, path);
   return (
     <>
       <div className="checkout-top">
@@ -149,12 +132,10 @@ function CheckoutShell({ children }: { children: ReactNode }) {
           <Icon.Shield size={15} /> {CONFIG.networkLabel}. <u>Check this link</u>
         </Link>
       </div>
-      <main className="checkout" ref={main}>
+      <main className="checkout">
         {children}
         <Activity />
       </main>
     </>
   );
 }
-
-const useLayoutEffectSafe = typeof window === "undefined" ? useEffect : useLayoutEffect;

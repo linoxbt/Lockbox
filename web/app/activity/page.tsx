@@ -42,7 +42,7 @@ export default function ActivityPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Activity</h1>
+          <h1>Activity</h1>
           <p>The lockbox&apos;s full on-chain history: every contract event and every USDC payment, each linked to its transaction.</p>
         </div>
         <div className="ph-meta">
@@ -97,7 +97,7 @@ export default function ActivityPage() {
       {extra.length ? (
         <div className="warnbox" style={{ marginTop: 18 }}>
           <Icon.Shield size={18} />
-          <div><b>{extra.length} payment{extra.length === 1 ? "" : "s"} without a known invoice.</b> USDC reached the lockbox without a valid invoice id. It still counts toward the balance, and repays a financier first while an advance is open.</div>
+          <div><b>{extra.length} payment{extra.length === 1 ? "" : "s"} without a known invoice.</b> USDC reached the lockbox without a valid invoice id. It still counts toward the balance, and repays a lender first while an advance is open.</div>
         </div>
       ) : null}
     </>

@@ -139,7 +139,7 @@ export default function VerifyPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Verify</h1>
+          <h1>Verify</h1>
           <p>Before you pay an invoice or lend against one, check that the address belongs to a genuine lockbox. Everything here is read from the chain; nothing is signed.</p>
         </div>
       </header>

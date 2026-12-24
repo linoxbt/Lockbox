@@ -1,301 +1,255 @@
 "use client";
-// The front page. A preloader, then a lit 3D scene of the Lockbox mark on a
-// plinth; below it, scroll-driven scenes that each show one idea, using this
-// deployment's real chain and indexer data throughout.
+// The front page, for a business owner deciding whether to use Lockbox. It shows the product by showing one real
+// invoice: the payment order animates its money (components/flow.tsx), and the ledger below lists the transactions
+// that moved it. Nothing here needs a graphics card, and every number comes from this network's chain and indexer.
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { NetworkSwitch } from "@/components/network.tsx";
-import { Logo, Mark } from "@/components/logo.tsx";
+import { useMemo } from "react";
+import { PaymentFlow } from "@/components/flow.tsx";
+import { Logo } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
-import { Preloader } from "@/components/landing/preloader.tsx";
-import { FieldScene, GlobeScene, HeroScene, NumbersScene, VaultScene } from "@/components/landing/scenes.tsx";
+import { NetworkSwitch } from "@/components/network.tsx";
 import { describe, loadLockState } from "@/components/shell.tsx";
-import type { Hero } from "@/components/three/hero.ts";
+import { TxLink } from "@/components/ui.tsx";
 import { usdc } from "@/lib/chain.ts";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
-import { L } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
-import { gsap, reducedMotion, ScrollTrigger, useReveal } from "@/lib/motion.tsx";
-
-const HERO_WAIT_MS = 3000;
+import { L } from "@/lib/lockbox.ts";
+import { pickStory, type Story, type StoryStep } from "@/lib/story.ts";
 
 export default function Home() {
-  const [hero, setHero] = useState<Hero | null>(null);
-  const [entered, setEntered] = useState(false);
-  const health = usePoll(() => indexer.health(), 6000);
-  const events = usePoll(() => indexer.events(), 10000);
-  const invoices = usePoll(() => indexer.invoices(), 15000);
-  const state = usePoll(loadLockState, 8000);
+  const events = usePoll(() => indexer.events(), 20000);
+  const invoices = usePoll(() => indexer.invoices(), 20000);
+  const health = usePoll(() => indexer.health(), 10000);
+  const state = usePoll(loadLockState, 10000);
+  const story = useMemo(
+    () => (events.data && invoices.data ? pickStory(events.data, invoices.data) : null),
+    [events.data, invoices.data],
+  );
+  const loading = !events.data || !invoices.data;
   const d = state.data ? describe(state.data) : null;
   const ledger = health.data?.lastPoll?.latestLedger ?? health.data?.cursorLedger ?? null;
-
-  const page = useRef<HTMLDivElement>(null);
-  const heroRef = useRef<HTMLElement>(null);
-  const globeRef = useRef<HTMLElement>(null);
-  const fieldRef = useRef<HTMLElement>(null);
-  const numbersRef = useRef<HTMLElement>(null);
-  const vaultRef = useRef<HTMLElement>(null);
-
-  // The opening screen waits for the 3D hero, but never for long: a slow
-  // device or one without WebGL gets the page after HERO_WAIT_MS, and a hero
-  // that turns up later still plays its intro (D-044).
-  const [heroDown, setHeroDown] = useState(false);
-  useEffect(() => {
-    const t = window.setTimeout(() => setHeroDown(true), HERO_WAIT_MS);
-    return () => window.clearTimeout(t);
-  }, []);
-  const start = useCallback(() => setEntered(true), []);
-  const introduced = useRef(false);
-  useEffect(() => {
-    if (!entered || !hero || introduced.current) return;
-    introduced.current = true;
-    if (reducedMotion()) hero.settle(); else hero.intro();
-  }, [entered, hero]);
-
-  // The hero copy waits for the intro; everything else reveals on scroll.
-  useReveal(heroRef, { delay: 1.5, deps: [entered], immediate: true });
-  useReveal(page, { deps: [] });
-
-  // The nav reads dark on the light sections, and the field's closing line
-  // fades up as its card tunnel ends. Both follow the scroll, both scrubbed.
-  useEffect(() => {
-    if (!entered) return;
-    const ctx = gsap.context(() => {
-      const nav = document.querySelector(".m-nav");
-      for (const el of gsap.utils.toArray<HTMLElement>(".m .light, .m-numbers")) {
-        ScrollTrigger.create({
-          trigger: el, start: "top 40px", end: "bottom 40px",
-          onToggle: (st) => nav?.classList.toggle("on-light", st.isActive),
-        });
-      }
-      const copy = heroRef.current?.querySelector(".m-hero-copy");
-      if (copy && !reducedMotion()) gsap.to(copy, {
-        autoAlpha: 0, y: -80, ease: "none",
-        scrollTrigger: { trigger: heroRef.current, start: "top top", end: "45% top", scrub: 1 },
-      });
-      const end = fieldRef.current?.querySelector(".m-field-end");
-      if (end) {
-        if (reducedMotion()) gsap.set(end, { autoAlpha: 1 });
-        else gsap.fromTo(end, { autoAlpha: 0, y: 40 }, {
-          autoAlpha: 1, y: 0, ease: "none",
-          scrollTrigger: { trigger: fieldRef.current, start: "bottom 145%", end: "bottom 108%", scrub: 1 },
-        });
-      }
-    }, page);
-    return () => ctx.revert();
-  }, [entered]);
-
-  const amounts = (events.data ?? [])
-    .map((e) => e.data.amount ?? e.data.paid ?? e.data.principal)
-    .filter((a): a is string => !!a && a !== "0")
-    .map((a) => usdc(BigInt(a)));
+  const net = CONFIG.mainnet ? "mainnet" : "testnet";
 
   return (
-    <div className="m" ref={page}>
-      <Preloader ready={!!hero || heroDown} onDone={start} ledger={ledger} />
-      {/* Without scripts there is no intro to wait for. */}
-      <noscript><style>{".preloader{display:none}"}</style></noscript>
-
-      <header className={`m-nav${entered ? " in" : ""}`}>
-        <Link href="/" aria-label="Lockbox home"><Logo size={22} /></Link>
-        <nav>
-          <Link href="/overview">Overview</Link>
-          <Link href="/business">Business</Link>
-          <Link href="/financier">Financier</Link>
-        </nav>
-        <div className="m-nav-right">
-          <NetworkSwitch compact />
-          <Link className="cta cta-dark" href="/business">Open the app</Link>
-          <SiteMenu />
+    <div className="l">
+      <header className="l-nav">
+        <div className="l-nav-in">
+          <Link href="/" aria-label="Lockbox home" className="brand"><Logo size={24} /></Link>
+          <nav aria-label="Front page">
+            <a href="#how">How it works</a>
+            <a href="#rules">Guarantees</a>
+            <Link href="/proof">Proof</Link>
+            <Link href="/verify">Verify a link</Link>
+          </nav>
+          <div className="l-nav-right">
+            <NetworkSwitch compact />
+            <Link className="cta cta-light" href="/business">Open the app</Link>
+            <SiteMenu />
+          </div>
         </div>
       </header>
 
-      <section className="m-hero" ref={heroRef}>
-        <div className="sticky">
-          <HeroScene section={heroRef} onReady={setHero} onFail={() => setHeroDown(true)} />
-          {entered ? (
-            <div className="m-hero-copy">
-              <h1 className="h1" data-lines>Invoices that repay<br />the lender first</h1>
-              <p className="lead" data-rise="0.35">The client pays a normal Stellar address. The lender is repaid from that address before the business can touch the money.</p>
-              <Link className="cta cta-light" href="/business" data-rise="0.6">Open the app</Link>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="m-globe" ref={globeRef}>
-        <div className="sticky">
-          <div className="m-center">
-            <h2 className="h1" data-lines>Every invoice has<br />its own address</h2>
-            <p className="body grey" data-rise>Clients pay from any Stellar wallet or exchange, anywhere. Each payment lands in the lockbox, tagged with its invoice.</p>
-            <Link className="cta cta-light" href="/business" data-rise="0.1">Issue an invoice</Link>
-          </div>
-          <GlobeScene section={globeRef} events={events.data ?? []} />
-        </div>
-      </section>
-
-      <section className="m-field" ref={fieldRef}>
-        <div className="sticky">
-          <FieldScene section={fieldRef} invoices={invoices.data ?? []}>
-            <div className="m-field-end">
-              <h2 className="h2">The invoice is<br />the address</h2>
-              <Link className="cta cta-light" href="/business">See the invoices</Link>
-            </div>
-          </FieldScene>
-        </div>
-      </section>
-
-      <section className="m-numbers" ref={numbersRef}>
-        <div className="sticky">
-          <NumbersScene section={numbersRef} amounts={amounts} />
-          <div className="m-numbers-copy">
-            <h2 className="h2" data-lines>Repaid before<br />release</h2>
-            <ul className="m-numbers-list">
-              <li data-rise="0">Swept by the keeper</li>
-              <li data-rise="0.08">Financier first</li>
-              <li data-rise="0.16">Then the business</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section className="m-vault" ref={vaultRef}>
-        <div className="sticky">
-          <VaultScene section={vaultRef} locked={!!d?.locked} />
-          <div className="m-vault-top">
-            <h2 className="h1" data-lines>Locked until<br />the lender<br />is repaid</h2>
-            <ul className="m-vault-small">
-              <li data-rise="0">A request locks withdrawals</li>
-              <li data-rise="0.06">Anyone can trigger the sweep</li>
-              <li data-rise="0.12">Only the financier can release</li>
-            </ul>
-          </div>
-          <ul className="m-vault-right">
-            {["Financier first", "Permissionless sweep", "Six-point checklist", "No admin key", CONFIG.mainnet ? "Unaudited: small amounts" : "Testnet only"].map((t, i) => (
-              <li key={t} data-rise={String(i * 0.08)}>{t}</li>
-            ))}
-          </ul>
-          <div className="m-ticker">
-            <span><i className={health.error ? "off" : ""} />{ledger ? `Ledger ${ledger.toLocaleString("en-US")}` : "Ledger"}</span>
-            <span>Lockbox {d ? d.word.toLowerCase() : "…"}</span>
-            <span>Next payment to the {d?.locked ? "financier" : "business"}</span>
-            <span>Holding {state.data ? usdc(state.data.balance) : "…"} USDC</span>
-            <span>{state.data ? `${state.data.invoices} invoices` : "…"}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="m-steps light" id="how">
-        <div className="wrap">
-          <h2 className="h2" data-lines>How an advance<br />works</h2>
-          <ol>
-            <Step n="01" title="Invoice">The business issues an invoice. The client gets a pay link with its own Stellar address and a QR code.</Step>
-            <Step n="02" title="Acknowledge">The client confirms on-chain that the invoice is owed. Only acknowledged invoices can be financed.</Step>
-            <Step n="03" title="Request">The business names a financier, an advance and a fee. From that moment withdrawals are locked.</Step>
-            <Step n="04" title="Advance">The financier runs six checks against the chain and the indexer, then pays the business.</Step>
-            <Step n="05" title="Repaid by sweep">The client pays as usual. Every payment is swept to the financier until the advance and fee are covered.</Step>
-          </ol>
-        </div>
-      </section>
-
-      <section className="m-desks">
-        <div className="m-desks-light" aria-hidden />
-        <div className="m-center">
-          <span className="eyebrow" data-rise>Two desks, one contract</span>
-          <h2 className="h1" data-lines>Open<br />a desk</h2>
-          <p className="body grey" data-rise="0.1">The business issues invoices and asks for advances. The financier checks and pays. Clients only ever see a pay link.</p>
-          <div className="row" data-rise="0.2">
-            <Link className="cta cta-light" href="/business">Business desk</Link>
-            <Link className="cta cta-dark" href="/financier">Financier desk</Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="m-faq light" id="faq">
-        <div className="wrap">
-          <h2 className="h2" data-lines>Frequently<br />asked questions</h2>
-          <div className="m-faq-groups">
-            <Faq group="About Lockbox" items={[
-              ["What is Lockbox?", "Invoice collection on Stellar. A business gets one contract, its lockbox, and every invoice gets its own payment address. When a financier advances money against an invoice, the lockbox repays the financier from incoming payments before the business can withdraw."],
-              ["Why does every invoice have its own address?", "Each address is a muxed contract address (W…) made from the lockbox and the invoice number. Payments land in the lockbox and the transfer carries the invoice number, so the client pays an ordinary address and every payment is attributed."],
-              ["Do clients need anything new?", "No. Any wallet or exchange that sends USDC on Stellar can pay. The client signs one transaction to acknowledge the invoice, which is what makes it financeable."],
-            ]} />
-            <Faq group="Financing" items={[
-              ["Can the business withdraw while an advance is open?", "No. The contract refuses with error #5, FinancingOpen, until the advance and its fee are repaid or the financier releases the financing. Requesting an advance already locks withdrawals."],
-              ["Who moves the money to the financier?", "Anyone. sweep() is permissionless and balance-based; a keeper calls it after each payment. The business can also repay from its own wallet."],
-              ["What does the financier check before advancing?", "Six things: the lockbox came from the factory, it uses the known USDC, the request matches the terms, the invoice is acknowledged, open, never financed and not past due, and nothing was paid to it before. Advance stays disabled until all six pass."],
-            ]} />
-            <Faq group="Safety" items={[
-              CONFIG.mainnet
-                ? ["Is this real money?", "Yes. This deployment runs on Stellar mainnet with Circle's USDC. The contracts have not had an outside security audit, so use small amounts. The same app also runs on testnet with free test money."]
-                : ["Is this real money?", "No. This deployment runs on Stellar testnet, with Circle's testnet USDC. A separate mainnet deployment uses real USDC."],
-              ["Can anyone change the rules after deployment?", "No. The contracts are not upgradeable and there is no admin key over funds. The indexer and keeper can read and sweep, but sweeping only ever pays the financier what is owed."],
-            ]} />
-          </div>
-        </div>
-      </section>
-
-      <footer className="m-foot">
-        <div className="m-foot-top">
+      <section className="l-hero">
+        <div className="l-wrap l-hero-in">
           <div>
-            <h2 className="h2" data-lines>A safer way<br />to get paid early</h2>
-            <Link className="cta cta-light" href="/business" data-rise>Open the app</Link>
-          </div>
-          <div className="m-foot-cols">
-            <div><span>App</span><Link href="/overview">Overview</Link><Link href="/business">Business desk</Link><Link href="/financier">Financier desk</Link><Link href="/activity">Activity</Link></div>
-            <div><span>Trust</span><Link href="/verify">Verify a link</Link><Link href="/protocol">Protocol</Link><Link href="/status">Status</Link><a href="#how">How it works</a></div>
-            <div><span>Contracts</span>
-              <a href={explorerContract(L)} target="_blank" rel="noreferrer">Lockbox</a>
-              <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
-              <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">USDC</a>
+            <h1>Get paid today for an invoice your client pays next month.</h1>
+            <p className="lead">
+              Every invoice gets its own Stellar address. A lender advances you the money now, and when your client pays,
+              the lender is repaid from that payment before you can touch it. The rest is yours.
+            </p>
+            <div className="row">
+              <Link className="cta cta-light btn-lg" href="/business">Open the business desk</Link>
+              <a className="cta cta-dark btn-lg" href="#how">See a real invoice</a>
             </div>
-            <div><span>Network</span><span className="v">{CONFIG.networkLabel}</span><span className="v">{health.error ? "Indexer offline" : "Indexer online"}</span></div>
+            <p className="note">
+              {CONFIG.mainnet
+                ? "You're on Stellar mainnet with real USDC. The contracts have had no outside security audit: use small amounts."
+                : "You're on Stellar testnet with test money. The same app runs on mainnet: switch at the top."}
+            </p>
+          </div>
+          <PaymentFlow story={story} loading={loading} />
+        </div>
+      </section>
+
+      <section className="l-sec" id="how">
+        <div className="l-wrap l-split">
+          <div>
+            <h2>{story ? `Invoice ${story.invoice}, start to finish` : "One invoice, start to finish"}</h2>
+            <p className="intro">
+              {story
+                ? `These are the transactions that moved invoice ${story.invoice} on Stellar ${net}, oldest first. Each one opens in the public explorer.`
+                : loading
+                  ? "Reading this network's history…"
+                  : `No financing on Stellar ${net} has been repaid by a client's payment yet. The steps are the same for every invoice.`}
+            </p>
+          </div>
+          <Trail story={story} />
+        </div>
+      </section>
+
+      <section className="l-sec">
+        <div className="l-wrap">
+          <h2>Three people, one address</h2>
+          <p className="intro">Your client never sees the financing. They pay an invoice like any other; the contract decides where the money goes.</p>
+          <div className="people">
+            <div className="person">
+              <h3><i aria-hidden />Your client</h3>
+              <p>Gets a pay link with a QR code and pays from any Stellar wallet or exchange. Nothing to install, one signature to confirm the invoice is owed.</p>
+              <Link href="/verify">Check a pay link</Link>
+            </div>
+            <div className="person lender">
+              <h3><i aria-hidden />The lender</h3>
+              <p>Sees your request, runs six checks against the chain, and advances the money. Repaid automatically from your client&apos;s payment, fee included.</p>
+              <Link href="/financier">Lender desk</Link>
+            </div>
+            <div className="person business">
+              <h3><i aria-hidden />You, the business</h3>
+              <p>Issue invoices, ask for an advance on one, and withdraw whatever the lockbox holds once no lender is owed.</p>
+              <Link href="/business">Business desk</Link>
+            </div>
           </div>
         </div>
-        <div className="m-foot-mark" aria-hidden><Mark size={520} /></div>
-        <div className="m-foot-bottom">
-          <Logo size={18} />
-          <span>{CONFIG.mainnet ? "Stellar mainnet, real USDC. Unaudited contracts: use small amounts." : "Stellar testnet. Test money only."}</span>
-          <span>Built for Stellar Hacks: Full Orbit</span>
+      </section>
+
+      <section className="l-sec" id="rules">
+        <div className="l-wrap l-split">
+          <div>
+            <h2>What the contract guarantees</h2>
+            <p className="intro">These rules are enforced by the lockbox contract itself, not by this website. Each refusal has a fixed error name.</p>
+          </div>
+          <dl className="rules">
+            <div><dt>Asking locks withdrawals</dt><dd>From the advance request until the lender is repaid, your withdrawals are refused. <code>RequestPending, FinancingOpen</code></dd></div>
+            <div><dt>The lender is repaid first</dt><dd>Every payment into the lockbox, for any invoice, goes to the lender until the advance and fee are covered. <code>sweep()</code></dd></div>
+            <div><dt>Checked before money moves</dt><dd>The lender&apos;s desk checks the lockbox is genuine, uses real USDC, and the invoice is acknowledged, unpaid and not past due.</dd></div>
+            <div><dt>Anyone can move the money</dt><dd>Sweeping needs no signature. If the keeper stops, the lender or anyone else can call it.</dd></div>
+            <div><dt>Only the lender can let go</dt><dd>A financing ends early only if the lender releases it. <code>release()</code></dd></div>
+            <div><dt>No one can change the rules</dt><dd>The contracts can&apos;t be upgraded and have no admin key over the money.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section className="l-sec">
+        <div className="l-wrap">
+          <h2>This lockbox right now</h2>
+          <p className="intro">Read live from Stellar {net} as you look at it.</p>
+          <div className="now">
+            <div><span>State</span><b className={d ? (d.locked ? "locked" : "unlocked") : ""}>{d ? d.word : "…"}</b></div>
+            <div><span>In the lockbox</span><b>{state.data ? `${usdc(state.data.balance)} USDC` : "…"}</b></div>
+            <div><span>Invoices issued</span><b>{state.data ? state.data.invoices : "…"}</b></div>
+            <div><span>Latest ledger</span><b>{ledger ? ledger.toLocaleString("en-US") : health.error ? "offline" : "…"}</b></div>
+          </div>
+          <div className="mini-links"><Link href="/status">System status</Link><Link href="/proof">Proof: every mainnet transaction</Link><Link href="/activity">All activity</Link></div>
+        </div>
+      </section>
+
+      <section className="l-sec">
+        <div className="l-wrap l-split">
+          <h2>Questions</h2>
+          <div className="faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}><summary>{q}</summary><p>{a}</p></details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <footer className="l-foot">
+        <div className="l-wrap">
+          <div className="l-foot-top">
+            <div>
+              <Logo size={22} />
+              <p>Invoice financing where the lender is repaid by the contract, from the client&apos;s payment.</p>
+            </div>
+            <div className="l-foot-cols">
+              <div><span>App</span><Link href="/overview">Overview</Link><Link href="/business">Business desk</Link><Link href="/financier">Lender desk</Link><Link href="/activity">Activity</Link></div>
+              <div><span>Check</span><Link href="/verify">Verify a link</Link><Link href="/protocol">Protocol</Link><Link href="/proof">Proof</Link><Link href="/status">Status</Link></div>
+              <div><span>Contracts</span>
+                <a href={explorerContract(L)} target="_blank" rel="noreferrer">Lockbox</a>
+                <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
+                <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">USDC</a>
+              </div>
+              <div><span>Network</span><span>{CONFIG.networkLabel}</span><span>{health.error ? "Indexer offline" : "Indexer online"}</span></div>
+            </div>
+          </div>
+          <div className="l-foot-bottom">
+            <span>{CONFIG.mainnet ? "Stellar mainnet, real USDC. Unaudited contracts: use small amounts." : "Stellar testnet. Test money only."}</span>
+            <span>Built for Stellar Hacks: Full Orbit</span>
+          </div>
         </div>
       </footer>
     </div>
   );
 }
 
-function Step({ n, title, children }: { n: string; title: string; children: ReactNode }) {
-  return (
-    <li data-rise>
-      <span className="n">{n}</span>
-      <span className="t">{title}</span>
-      <span className="d">{children}</span>
-    </li>
-  );
-}
+const WHEN = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
 
-function Faq({ group, items }: { group: string; items: [string, string][] }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const toggle = (i: number, el: HTMLElement | null) => {
-    const next = open === i ? null : i;
-    setOpen(next);
-    if (el && next === i && !reducedMotion()) {
-      requestAnimationFrame(() => gsap.from(el.querySelector(".a p"), { y: 14, autoAlpha: 0, duration: 0.6, ease: "power3.out" }));
-    }
-  };
-  return (
-    <div className="m-faq-group">
-      <span className="g">{group}</span>
-      <div>
-        {items.map(([q, a], i) => (
-          <div className={`q${open === i ? " open" : ""}`} key={q}>
-            <button type="button" aria-expanded={open === i} onClick={(e) => toggle(i, e.currentTarget.parentElement)}>
-              {q}<span className="plus" aria-hidden />
-            </button>
-            <div className="a"><p>{a}</p></div>
-          </div>
+function Trail({ story }: { story: Story | null }) {
+  if (!story) {
+    return (
+      <ol className="trail">
+        {GENERIC.map(([t, d], i) => (
+          <li key={t}><span className="n">{i + 1}</span><div><div className="t">{t}</div><div className="d">{d}</div></div><span /></li>
         ))}
+      </ol>
+    );
+  }
+  return (
+    <div>
+      <ol className="trail">
+        {story.steps.map((st, i) => {
+          const [t, d, tone] = describeStep(st, story);
+          return (
+            <li key={`${st.key}-${st.tx}-${i}`}>
+              <span className="n">{i + 1}</span>
+              <div><div className="t">{t}</div><div className="d">{d}</div></div>
+              <div className="v">
+                {st.amount !== null ? <b className={tone}>{usdc(st.amount)} USDC</b> : null}
+                <span className="muted small" suppressHydrationWarning>{WHEN(st.at)}</span>
+                <TxLink hash={st.tx} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="trail-foot">
+        <span>Advance {usdc(story.principal)} + fee {usdc(story.fee)} = {usdc(story.repaid)} USDC repaid to the lender.</span>
+        <Link className="link" href={`/invoices/${story.invoice}`}>Invoice {story.invoice}&apos;s full history</Link>
       </div>
     </div>
   );
 }
+
+function describeStep(st: StoryStep, s: Story): [string, string, string] {
+  switch (st.key) {
+    case "created": return ["Invoice issued", `The business issues invoice ${s.invoice}. It gets its own payment address.`, ""];
+    case "acknowledged": return ["Client confirms it's owed", "One signature from the client. Only an acknowledged invoice can be financed.", ""];
+    case "requested": return ["Business asks for an advance", `${usdc(s.principal)} USDC now for a ${usdc(s.fee)} USDC fee. Withdrawals lock from here.`, ""];
+    case "advanced": return ["Lender pays the business", "After six checks against the chain, the lender sends the advance.", "lender"];
+    case "paid": return ["Client pays the invoice", "From an ordinary Stellar wallet, to the invoice's address.", ""];
+    case "swept": return ["Lender repaid first", "The keeper moves the payment to the lender until advance and fee are covered.", "lender"];
+    case "settled": return ["Financing settled", "Nothing is owed any more. The lockbox unlocks.", ""];
+    case "withdrawn": return ["Business takes the rest", "What was left after the lender, withdrawn to the business's wallet.", "business"];
+  }
+}
+
+const GENERIC: [string, string][] = [
+  ["Invoice issued", "The business issues an invoice. It gets its own payment address and a pay link with a QR code."],
+  ["Client confirms it's owed", "One signature from the client. Only an acknowledged invoice can be financed."],
+  ["Business asks for an advance", "An amount now and a fee. Withdrawals lock from here."],
+  ["Lender pays the business", "After six checks against the chain, the lender sends the advance."],
+  ["Client pays the invoice", "From an ordinary Stellar wallet, to the invoice's address."],
+  ["Lender repaid first", "Every payment goes to the lender until advance and fee are covered."],
+  ["The rest is the business's", "The lockbox unlocks and the business withdraws what is left."],
+];
+
+const FAQ: [string, string][] = [
+  ["What is Lockbox?", "Invoice financing on Stellar. A business gets one contract, its lockbox, and every invoice gets its own payment address. When a lender advances money against an invoice, the lockbox repays the lender from incoming payments before the business can withdraw."],
+  ["Why does every invoice have its own address?", "Each address is a muxed contract address (W…) made from the lockbox and the invoice number. Payments land in the lockbox and the transfer carries the invoice number, so the client pays an ordinary address and every payment is attributed."],
+  ["Does my client need anything new?", "No. Any wallet or exchange that sends USDC on Stellar can pay. The client signs one transaction to acknowledge the invoice, which is what makes it financeable."],
+  ["Can I withdraw while an advance is open?", "No. The contract refuses with error #5, FinancingOpen, until the advance and its fee are repaid or the lender releases the financing. Asking for an advance already locks withdrawals."],
+  ["Who moves the money to the lender?", "Anyone. sweep() is permissionless and balance-based; a keeper calls it after each payment. The business can also repay from its own wallet."],
+  CONFIG.mainnet
+    ? ["Is this real money?", "Yes. This network is Stellar mainnet with Circle's USDC. The contracts have not had an outside security audit, so use small amounts. Switch to testnet at the top to try it with free test money."]
+    : ["Is this real money?", "No. This network is Stellar testnet with Circle's testnet USDC. Switch to mainnet at the top for the deployment that uses real USDC."],
+];

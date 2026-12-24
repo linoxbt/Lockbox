@@ -1,5 +1,5 @@
 // The lockbox's on-chain state, read by simulation. Shared by the business
-// and financier desks.
+// and lender desks.
 import { StrKey } from "@stellar/stellar-sdk";
 import { CONFIG, onNetworkChange } from "./config.ts";
 import { lastSentAt, read, sc, server, usdcBalance, type ChainInvoice, type Financing, type Request } from "./chain.ts";

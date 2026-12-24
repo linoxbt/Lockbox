@@ -230,13 +230,13 @@ export function assessHistory(a: {
       reasons.add("a cancelled invoice");
     } else if (other.debtor !== a.debtor) {
       unexplained += p.amount;
-      reasons.add("another debtor's invoice");
+      reasons.add("another client's invoice");
     } else if (!happenedBefore({ ledger: other.createdLedger, eventId: other.createdEventId }, p)) {
       unexplained += p.amount;
       reasons.add("an invoice created after the payment");
     } else if (!other.acknowledged && !(a.acknowledgedAt && happenedBefore(p, a.acknowledgedAt))) {
       unexplained += p.amount;
-      reasons.add(`invoice ${p.toMuxedId}, which the debtor never acknowledged, paid after acknowledging this one (ask them to acknowledge it)`);
+      reasons.add(`invoice ${p.toMuxedId}, which the client never acknowledged, paid after acknowledging this one (ask them to acknowledge it)`);
     } else {
       // Count toward the other invoice; only what exceeds it is unexplained.
       const before = paidToOther.get(p.toMuxedId) ?? 0n;
@@ -258,12 +258,12 @@ export function assessHistory(a: {
   const ok = needed <= stillExpected;
   const parts: string[] = [];
   if (paidToInvoice > 0n) parts.push(`${fromStroops(paidToInvoice)} USDC already paid to this invoice`);
-  if (unexplained > 0n) parts.push(`${fromStroops(unexplained)} USDC from the debtor via ${[...reasons].join(", ")}`);
-  const head = parts.length ? parts.join("; ") : "no earlier payment to this invoice or unexplained debtor payment";
+  if (unexplained > 0n) parts.push(`${fromStroops(unexplained)} USDC from the client via ${[...reasons].join(", ")}`);
+  const head = parts.length ? parts.join("; ") : "no earlier payment to this invoice or unexplained client payment";
   const tail = ok
     ? `${fromStroops(stillExpected)} USDC still expected covers principal + fee ${fromStroops(needed)}`
     : `only ${fromStroops(stillExpected)} USDC still expected, less than principal + fee ${fromStroops(needed)}`;
-  const other = explainedPayments ? `; ${explainedPayments} debtor payment(s) to their other invoices` : "";
+  const other = explainedPayments ? `; ${explainedPayments} client payment(s) to their other invoices` : "";
   return { ok, paidToInvoice, unexplained, stillExpected, explainedPayments, detail: `${head}; ${tail}${other}` };
 }
 
@@ -428,7 +428,7 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     // After an issuer clawback, held funds are short and the next inflows refill
     // them before this financier sees any (final review L2): don't advance into that.
     const short = BigInt(await v<bigint | string | number>(i.lockbox, "shortfall"));
-    if (short > 0n) return [false, `the lockbox is ${fromStroops(short)} USDC short of what it holds for an earlier financier (an issuer clawback); new payments would refill that first`];
+    if (short > 0n) return [false, `the lockbox is ${fromStroops(short)} USDC short of what it holds for an earlier lender (an issuer clawback); new payments would refill that first`];
     return [true, `usdc() = ${usdc}; nothing held for others is missing`];
   });
 
@@ -437,11 +437,11 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     if (!r) return [false, "no open request"];
     const diffs: string[] = [];
     if (BigInt(r.invoice_id) !== i.invoiceId) diffs.push(`invoice ${r.invoice_id}`);
-    if (r.financier !== i.financier) diffs.push(`financier ${r.financier}`);
+    if (r.financier !== i.financier) diffs.push(`lender ${r.financier}`);
     if (BigInt(r.principal) !== i.principal) diffs.push(`principal ${r.principal}`);
     if (BigInt(r.fee) !== i.fee) diffs.push(`fee ${r.fee}`);
     if (BigInt(r.seq) !== i.seq) diffs.push(`request #${r.seq}, not #${i.seq}`);
-    return [diffs.length === 0, diffs.length ? `request differs: ${diffs.join(", ")}` : `request #${r.seq}: invoice, financier, principal and fee match`];
+    return [diffs.length === 0, diffs.length ? `request differs: ${diffs.join(", ")}` : `request #${r.seq}: invoice, lender, principal and fee match`];
   });
 
   let inv: ChainInvoice | null = null;
@@ -449,7 +449,7 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     inv = await v<ChainInvoice>(i.lockbox, "get_invoice", [u64(i.invoiceId)]);
     const now = BigInt(i.nowSeconds ?? Math.floor(Date.now() / 1000));
     const problems: string[] = [];
-    if (!inv.acknowledged) problems.push("not acknowledged by the debtor");
+    if (!inv.acknowledged) problems.push("not acknowledged by the client");
     if (INVOICE_STATUS[inv.status] !== "Open") problems.push(`status ${INVOICE_STATUS[inv.status] ?? inv.status}`);
     if (inv.ever_financed) problems.push("already financed once");
     if (BigInt(inv.due) <= now) problems.push("past due");

@@ -44,7 +44,7 @@ export default function OverviewPage() {
 
   const byState = ["Open", "Financed", "Settled", "Released", "Cancelled"].map((s) => ({
     label: s, value: invoices.filter((i) => i.status === s).length,
-    note: s === "Open" ? "Issued, not financed" : s === "Financed" ? "An advance is being repaid" : s === "Settled" ? "Financier repaid in full" : s === "Released" ? "Closed by the financier" : "Withdrawn by the business",
+    note: s === "Open" ? "Issued, not financed" : s === "Financed" ? "An advance is being repaid" : s === "Settled" ? "Lender repaid in full" : s === "Released" ? "Closed by the lender" : "Withdrawn by the business",
   }));
   const byPayment = ["Unpaid", "Partial", "Paid", "Overpaid"].map((s) => ({
     label: s, value: live.filter((i) => i.paymentStatus === s).length,
@@ -60,7 +60,7 @@ export default function OverviewPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Overview</h1>
+          <h1>Overview</h1>
           <p>Everything this lockbox has invoiced, collected and financed, rebuilt from its on-chain history.</p>
         </div>
         <div className="ph-actions">
@@ -87,7 +87,7 @@ export default function OverviewPage() {
           <div className="sub">{fin.length} advances to the business</div>
         </div>
         <div className="stat">
-          <div className="label"><Icon.Check size={14} /> Repaid to financiers</div>
+          <div className="label"><Icon.Check size={14} /> Repaid to lenders</div>
           <div className="value">{loading ? "…" : usdc(repaid)} <small>USDC</small></div>
           <div className="sub">{settled} settled, {usdc(fees)} USDC in fees</div>
         </div>
@@ -173,11 +173,11 @@ export default function OverviewPage() {
           <dl className="kv">
             <dt>In the lockbox</dt><dd>{st.data ? `${usdc(st.data.balance)} USDC` : "…"}</dd>
             <dt>Owed</dt><dd>{st.data ? `${usdc(st.data.owed)} USDC` : "…"}</dd>
-            <dt>Financier</dt><dd>{st.data?.active ? <Addr value={st.data.active.financier} /> : st.data?.request ? <Addr value={st.data.request.financier} /> : <span className="muted">none</span>}</dd>
+            <dt>Lender</dt><dd>{st.data?.active ? <Addr value={st.data.active.financier} /> : st.data?.request ? <Addr value={st.data.request.financier} /> : <span className="muted">none</span>}</dd>
             <dt>Invoice</dt><dd>{st.data?.active ? <Link href={`/invoices/${st.data.active.invoice_id}`}>#{String(st.data.active.invoice_id)}</Link> : st.data?.request ? <Link href={`/invoices/${st.data.request.invoice_id}`}>#{String(st.data.request.invoice_id)}</Link> : <span className="muted">none</span>}</dd>
           </dl>
           <div className="mini-links">
-            <Link href="/financier">Financier desk</Link>
+            <Link href="/financier">Lender desk</Link>
             <Link href="/status">System status</Link>
           </div>
         </section>
@@ -187,7 +187,7 @@ export default function OverviewPage() {
         <div className="card-h"><h2>Financing history</h2><span className="eyebrow">Rebuilt from advanced, swept, repaid, settled and released events</span></div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Invoice</th><th>Financier</th><th className="num">Principal</th><th className="num">Fee</th><th className="num">Repaid</th><th>Outcome</th><th>Advanced</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Lender</th><th className="num">Principal</th><th className="num">Fee</th><th className="num">Repaid</th><th>Outcome</th><th>Advanced</th></tr></thead>
             <tbody>
               {[...fin].reverse().map((f, i) => (
                 <tr key={i}>

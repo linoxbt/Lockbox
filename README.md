@@ -86,11 +86,11 @@ Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-C
 
 | Page | Path | For |
 |---|---|---|
-| Home | `/` | What Lockbox is, with live data from this deployment in each scene. |
+| Home | `/` | What Lockbox is, told through one real invoice from this network: an animated payment order of where its money went, then every transaction that moved it, with explorer links. |
 | Overview | `/overview` | Totals, charts of collections and financings, latest activity, current lock state, financing history. |
 | Business desk | `/business` | Balance and withdrawal, issuing invoices, each invoice's address, QR code and pay link, requesting or revoking an advance, repaying. |
 | Invoice | `/invoices/<id>` | One invoice: its card, a timeline of every event and payment, how to pay it, its details and its financing. |
-| Financier desk | `/financier` | The open request with the pre-advance checklist, Advance, the open financing and its repayment trail, Release, financing history. |
+| Lender desk | `/financier` | The open request with the pre-advance checklist, Advance, the open financing and its repayment trail, Release, financing history. |
 | Activity | `/activity` | The lockbox's full on-chain history, filterable by kind and searchable by invoice, address or transaction hash. |
 | Verify | `/verify` | Paste a pay link, invoice address, lockbox or business account to check it is a genuine lockbox before paying or lending. |
 | Protocol | `/protocol` | The rules both contracts enforce: lifecycle, roles, entry points, error codes, events, the checklist. |
@@ -100,10 +100,13 @@ Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-C
 Every page is listed in the menu behind the round button at the top right; on wide screens the app's top bar also
 keeps tabs for the overview and the two desks.
 
-The front page uses a motion system of smooth scrolling, scroll-driven three.js scenes and line-by-line text reveals,
-built entirely from original assets. The logo is two L-shaped halves, the business's and the financier's, closing
-into a box around a coin. Reduced-motion settings are respected. See [D-029](DECISIONS.md) and
-[D-030](DECISIONS.md).
+The interface is drawn like a remittance slip: paper and ink, one typeface (Schibsted Grotesk) with IBM Plex Mono
+only for addresses and hashes, and two inks that mean the same thing everywhere: blue for the lender's share and a
+locked lockbox, green for the business's share and an unlocked one. The only animation that runs by itself is the
+front page's payment order, which replays the newest repaid invoice from the chain. Screens say *client* and
+*lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
+error is named. The logo is two L-shaped halves, the business's and the lender's, closing into a box around a coin.
+Reduced-motion settings are respected. See [D-062](DECISIONS.md).
 
 ## How Lockbox works
 
@@ -464,7 +467,7 @@ contracts/factory/    factory contract: one lockbox per business, fixed wasm and
 contracts/spike/      day-one spike contract (MuxedAddress argument); not part of the product
 packages/core/        shared TypeScript: W addresses, event decoding, RPC helpers, error names, checklist
 indexer/              getEvents to SQLite, payment status, sweep keeper, read-only JSON API
-web/                  Next.js app: landing page, overview, business and financier desks, invoices,
+web/                  Next.js app: landing page, overview, business and lender desks, invoices,
                       activity, verify, protocol, status, pay page
 deploy/               Dockerfiles, the indexer entrypoint and the hosting settings (deploy/README.md)
 scripts/              deploy.sh, demo.sh, web-e2e.sh, spike.sh and TypeScript CLIs in scripts/tools
@@ -481,7 +484,7 @@ AGENTS.md             contributor guide: toolchain, commands, rules
 | Contracts | Rust, soroban-sdk 30.0.0, Stellar CLI 30.0.1 |
 | Chain access | @stellar/stellar-sdk 17.4.0, Stellar RPC |
 | Indexer | Node.js 22, `node:sqlite` |
-| Web | Next.js 16.5, Stellar Wallets Kit 2.8, three.js, GSAP, Lenis, Geist |
+| Web | Next.js 16.5, Stellar Wallets Kit 2.8, GSAP, Lenis, Schibsted Grotesk, IBM Plex Mono |
 | Hosting | Railway (Docker, persistent volume), Netlify (Next.js runtime) |
 
 ## License

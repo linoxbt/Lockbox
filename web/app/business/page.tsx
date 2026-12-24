@@ -55,7 +55,7 @@ export default function BusinessPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Invoices <small suppressHydrationWarning>{month ?? ""}</small></h1>
+          <h1>Business desk <small suppressHydrationWarning>{month ?? ""}</small></h1>
           <p>Each invoice has its own payment address. Clients pay it from any Stellar wallet; the money lands in this lockbox.</p>
         </div>
         <WalletBar expect={s?.business} role="business" />
@@ -66,7 +66,7 @@ export default function BusinessPage() {
         <div className="stat dark">
           <div className="label">{locked ? <Icon.Lock size={14} /> : <Icon.Unlock size={14} />} Lockbox balance</div>
           <div className="value" data-testid="balance">{s ? usdc(s.balance) : "…"} <small>USDC</small></div>
-          <div className="sub">{!s ? "…" : s.active ? "Locked: repaying the financier" : s.request ? "Locked: advance requested" : s.held > 0n ? `${usdc(s.free)} yours to withdraw; ${usdc(s.held)} held for the financier` : "Yours to withdraw"}</div>
+          <div className="sub">{!s ? "…" : s.active ? "Locked: repaying the lender" : s.request ? "Locked: advance requested" : s.held > 0n ? `${usdc(s.free)} yours to withdraw; ${usdc(s.held)} held for the lender` : "Yours to withdraw"}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Invoice size={14} /> Outstanding</div>
@@ -76,7 +76,7 @@ export default function BusinessPage() {
         <div className="stat">
           <div className="label"><Icon.Bank size={14} /> Financing</div>
           <div className="value">{!s ? "…" : s.active ? <>{usdc(s.owed)} <small>owed</small></> : s.request ? "Requested" : "None"}</div>
-          <div className="sub">{!s ? "…" : s.active ? `invoice ${s.active.invoice_id}, repaid first` : s.request ? `invoice ${s.request.invoice_id}, awaiting financier` : `advance up to ${s.maxBps / 100}% of an invoice`}</div>
+          <div className="sub">{!s ? "…" : s.active ? `invoice ${s.active.invoice_id}, repaid first` : s.request ? `invoice ${s.request.invoice_id}, awaiting the lender` : `advance up to ${s.maxBps / 100}% of an invoice`}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Trend size={14} /> Collected</div>
@@ -90,7 +90,7 @@ export default function BusinessPage() {
           <div className="card">
             <div className="card-h">
               <h2>Invoice ledger</h2>
-              <span className="eyebrow">Financing state from the chain, payments from the indexer</span>
+              <span className="eyebrow">Financing from the chain, payments from the indexer</span>
             </div>
             <div className="table-wrap">
               <table data-testid="invoices">
@@ -170,7 +170,7 @@ function Withdraw({ s, notBusiness, onDone }: { s: Snapshot | null; notBusiness:
     (!s ? "Loading…" :
       s.active ? "Locked: a financing is open (FinancingOpen)" :
       s.request ? "Locked: an advance request is pending (RequestPending)" :
-      s.free <= 0n ? (s.held > 0n ? "Nothing to withdraw: the rest is held for the financier" : "Nothing to withdraw") :
+      s.free <= 0n ? (s.held > 0n ? "Nothing to withdraw: the rest is held for the lender" : "Nothing to withdraw") :
       value === null || value <= 0n ? "Enter an amount" :
       value > s.free ? `More than the ${usdc(s.free)} USDC you can withdraw` : null);
   return (
@@ -208,7 +208,7 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
           <div className="bar"><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
         </div>
         <dl className="kv" style={{ marginTop: 12 }}>
-          <dt>Financier</dt><dd><Addr value={a.financier} /></dd>
+          <dt>Lender</dt><dd><Addr value={a.financier} /></dd>
           <dt>Advanced</dt><dd className="fig">{usdc(BigInt(a.principal))} + {usdc(BigInt(a.fee))} fee</dd>
           <dt>Still owed</dt><dd><b className="fig">{usdc(s.owed)} USDC</b></dd>
         </dl>
@@ -231,13 +231,13 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
     const r = s.request;
     return (
       <div className="card" data-testid="financing">
-        <div className="card-h"><h2>Advance requested</h2><Pill tone="warn">waiting on financier</Pill></div>
+        <div className="card-h"><h2>Advance requested</h2><Pill tone="warn">waiting on the lender</Pill></div>
         <div className="big-amount">{usdc(BigInt(r.principal))}<small>USDC now</small></div>
         <p className="muted small" style={{ margin: 0 }}>on invoice {String(r.invoice_id)}, repaid as {usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</p>
         <dl className="kv" style={{ marginTop: 12 }}>
-          <dt>Financier</dt><dd><Addr value={r.financier} /></dd>
+          <dt>Lender</dt><dd><Addr value={r.financier} /></dd>
         </dl>
-        <p className="muted small" style={{ margin: "12px 0 0" }}>Withdrawals are locked until the financier advances or you revoke.</p>
+        <p className="muted small" style={{ margin: "12px 0 0" }}>Withdrawals are locked until the lender advances or you revoke.</p>
         <TxButton label="Revoke request" testId="revoke" variant="danger" disabledReason={notBusiness}
           run={() => send(address!, L, "revoke_request")} onDone={onDone} />
       </div>
@@ -313,9 +313,9 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
       Number(inv.due) <= Date.now() / 1000 ? "Past due (PastDue)" :
       s.active ? "Another financing is open (FinancingOpen)" :
       s.request ? "A request is already pending (RequestPending)" :
-      !isAddress(financier) ? "Enter the financier's address" :
-      financier === s.business || financier === L ? "The financier can't be the business or the lockbox (InvalidFinancier)" :
-      financier === inv.debtor ? "The financier can't be the invoice's client (InvalidFinancier)" :
+      !isAddress(financier) ? "Enter the lender's address" :
+      financier === s.business || financier === L ? "The lender can't be the business or the lockbox (InvalidFinancier)" :
+      financier === inv.debtor ? "The lender can't be the invoice's client (InvalidFinancier)" :
       p === null || p <= 0n || f === null || f < 0n ? "Enter the terms" :
       p > cap ? `Above the ${s.maxBps / 100}% cap of ${usdc(cap)} USDC (AdvanceTooLarge)` :
       p + f > inv.amount ? `Advance plus fee can't exceed the invoice's ${usdc(inv.amount)} USDC (AdvanceTooLarge)` : null);
@@ -346,23 +346,23 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
       <div style={{ borderTop: "1px solid var(--line)", margin: "18px -18px 0", padding: "16px 18px 0" }}>
         <div className="card-h"><h2>Request an advance</h2><span className="eyebrow">Up to {s.maxBps / 100}% of the invoice: {usdc(cap)} USDC</span></div>
         <div className="rule">
-          From the moment you request until the financing closes, <b>every inflow to this lockbox repays the financier
+          From the moment you request until the financing closes, <b>every inflow to this lockbox repays the lender
           first</b>, whichever invoice it was for, and withdrawals are locked.
         </div>
         {s.free > 0n && !s.active && !s.request ? (
           <div className="warnbox" data-testid="balance-warning">
-            The lockbox holds <b>{usdc(s.free)} USDC</b> of yours right now. Withdraw it first, or it goes to the financier.
+            The lockbox holds <b>{usdc(s.free)} USDC</b> of yours right now. Withdraw it first, or it goes to the lender.
           </div>
         ) : null}
         <form className="form" onSubmit={(e) => e.preventDefault()}>
-          <label>Financier&apos;s Stellar account<input className="mono" value={financier} onChange={(e) => setFinancier(e.target.value.trim())} /></label>
+          <label>Lender&apos;s Stellar account<input className="mono" value={financier} onChange={(e) => setFinancier(e.target.value.trim())} /></label>
           <div className="row">
             <label>Advance (USDC)<input value={principal} onChange={(e) => setPrincipal(e.target.value)} data-testid="principal" /></label>
             <label>Fee (USDC)<input value={fee} onChange={(e) => setFee(e.target.value)} data-testid="fee" /></label>
           </div>
         </form>
         <p className="muted small" style={{ margin: "10px 0 0" }}>
-          You receive <b className="fig">{p !== null ? usdc(p) : "…"} USDC</b> now; the financier is repaid <b className="fig">{p !== null && f !== null ? usdc(p + f) : "…"} USDC</b>.
+          You receive <b className="fig">{p !== null ? usdc(p) : "…"} USDC</b> now; the lender is repaid <b className="fig">{p !== null && f !== null ? usdc(p + f) : "…"} USDC</b>.
         </p>
         <TxButton
           label="Request advance"

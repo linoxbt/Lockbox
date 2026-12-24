@@ -60,7 +60,7 @@ export default function ProofPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Proof</h1>
+          <h1>Proof</h1>
           <p>Every claim Lockbox makes, the record behind it, and a way to check it yourself. The runs, steps and transactions on this page are generated from the repository&apos;s evidence folder, and every transaction can be checked against Stellar mainnet from here.</p>
         </div>
       </header>
@@ -164,7 +164,7 @@ export default function ProofPage() {
         <div className="card-h"><h2>What the runs found</h2><span className="eyebrow">DECISIONS.md D-053</span></div>
         <ol className="numbered">
           <li><b>The pay page offered Pay to a wallet with no USDC.</b><p className="small muted">The USDC contract refuses a balance read for an account without a USDC trustline, so the balance check was skipped. That read now counts as zero, and the page says the wallet holds no USDC. The stranger run checks it on the hosted app.</p></li>
-          <li><b>The mainnet app prefilled closed accounts.</b><p className="small muted">The default financier and client were demo accounts closed on Dec 22. The financier&apos;s checklist refused the request naming the closed financier, and Advance stayed off. The hosted app no longer prefills either address.</p></li>
+          <li><b>The mainnet app prefilled closed accounts.</b><p className="small muted">The default financier and client were demo accounts closed on Dec 22. The lender&apos;s checklist refused the request naming the closed financier, and Advance stayed off. The hosted app no longer prefills either address.</p></li>
           <li><b>The wallet calls every Lockbox domain &ldquo;flagged as malicious&rdquo;.</b><p className="small muted">Varial asks Blockaid about each site. Blockaid answers malicious, with no reason listed, for all three Lockbox domains, and not for a known dapp. Every connect and signature needed &ldquo;Connect anyway&rdquo; or &ldquo;Confirm anyway&rdquo;.</p>
             <div className="table-wrap flat"><table><thead><tr><th>Site</th><th>Verdict</th><th>First scanned</th></tr></thead><tbody>
               {Object.entries(data.live.siteScan).map(([site, r]) => <tr key={site}><td className="mono small">{site.replace("https://", "")}</td><td>{r.is_malicious ? <Pill tone="bad">malicious</Pill> : <Pill tone="good">not flagged</Pill>}</td><td className="small">{r.scan_start_time?.slice(0, 10)}</td></tr>)}

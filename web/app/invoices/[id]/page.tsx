@@ -1,13 +1,13 @@
 "use client";
 // One invoice on its own page: the card, where to pay it, every event and
 // payment in order, and how its financing went. Read-only; actions live on
-// the business and financier desks.
+// the business and lender desks.
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toW, U64_MAX } from "@lockbox/core";
 import { refHex, shortRef } from "@/components/reference.tsx";
 import { Icon } from "@/components/icons.tsx";
-import { TiltCard } from "@/components/invoice-card.tsx";
+import { InvoiceSlip } from "@/components/invoice-card.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxLink } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG, withNetwork } from "@/lib/config.ts";
@@ -76,7 +76,7 @@ export default function InvoicePage() {
       <header className="ph">
         <div>
           <p className="crumbs"><Link href="/business">Invoices</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
-          <h1 data-lines>Invoice {String(id)}</h1>
+          <h1>Invoice {String(id)}</h1>
           <p>{c ? <>Billed to <Addr value={c.inv.debtor} />, due {day(c.inv.due)}.</> : "Reading the chain…"}</p>
         </div>
         <div className="ph-actions">
@@ -88,7 +88,7 @@ export default function InvoicePage() {
 
       <div className="cols">
         <div className="stack">
-          <TiltCard>
+          <InvoiceSlip>
             <div className="top">
               <div>
                 <div className="label">Invoice</div>
@@ -104,7 +104,7 @@ export default function InvoicePage() {
               <div className="due">{c ? (status === "Open" || status === "Financed" ? (daysLeft > 0 ? `Due ${day(c.inv.due)}, in ${daysLeft} days` : `Was due ${day(c.inv.due)}`) : `Due ${day(c.inv.due)}`) : ""}</div>
               <div className="bar" style={{ marginTop: 18 }} aria-label={`${progress}% paid`}><span style={{ width: `${progress}%` }} /></div>
             </div>
-          </TiltCard>
+          </InvoiceSlip>
 
           <section className="card">
             <div className="card-h"><h2>Timeline</h2><span className="eyebrow">{timeline.length} entries, oldest first</span></div>
@@ -153,7 +153,7 @@ export default function InvoicePage() {
             {fin ? (
               <>
                 <dl className="kv">
-                  <dt>Financier</dt><dd><Addr value={fin.financier} /></dd>
+                  <dt>Lender</dt><dd><Addr value={fin.financier} /></dd>
                   <dt>Advanced</dt><dd>{usdc(fin.principal)} USDC</dd>
                   <dt>Fee</dt><dd>{usdc(fin.fee)} USDC</dd>
                   <dt>Repaid</dt><dd>{usdc(fin.repaid)} of {usdc(fin.principal + fin.fee)} USDC</dd>

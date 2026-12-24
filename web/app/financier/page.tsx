@@ -1,5 +1,5 @@
 "use client";
-// The financier's desk. Advance stays disabled until every check in the
+// The lender's desk. Advance stays disabled until every check in the
 // pre-advance checklist passes (packages/core/src/checklist.ts), the request
 // names the connected wallet, and that wallet holds the principal.
 import { useEffect, useState } from "react";
@@ -42,10 +42,10 @@ export default function FinancierPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Financier desk</h1>
+          <h1>Lender desk</h1>
           <p>Advance against an acknowledged invoice. From then on every payment into the lockbox repays you first.</p>
         </div>
-        <WalletBar role="financier" />
+        <WalletBar role="lender" />
       </header>
       {chain.error ? <p className="err">Chain read failed: {chain.error}</p> : null}
 
@@ -54,7 +54,7 @@ export default function FinancierPage() {
           <div className="label"><Icon.Clock size={14} /> Waiting on you</div>
           <div className="value">{!s ? "…" : s.request && (!address || s.request.financier === address) ? 1 : 0}</div>
           <div className="sub">{!s ? "…" : !s.request ? "no open request" :
-            address && s.request.financier !== address ? "the open request names another financier" :
+            address && s.request.financier !== address ? "the open request names another lender" :
             `${usdc(BigInt(s.request.principal))} USDC requested${address ? "" : " (connect to check it names you)"}`}</div>
         </div>
         <div className="stat">
@@ -155,8 +155,8 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
   const allPass = !!current && current.every((c) => c.ok);
   const forMe = address === r.financier;
   const reason =
-    !address ? "Connect the financier wallet first" :
-    !forMe ? "This request names another financier" :
+    !address ? "Connect the lender wallet first" :
+    !forMe ? "This request names another lender" :
     running || !current ? "Running the checklist…" :
     !allPass ? "Every check must pass" :
     balance.data != null && balance.data < BigInt(r.principal) ? `Your wallet holds ${usdc(balance.data)} USDC; the advance is ${usdc(BigInt(r.principal))}` :
@@ -181,8 +181,8 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
           <div className="muted small">repaid as <b className="fig" style={{ color: "var(--ink)" }}>{usdc(BigInt(r.principal) + BigInt(r.fee))} USDC</b> ({usdc(BigInt(r.fee))} fee)</div>
           <dl className="kv" style={{ marginTop: 16 }}>
             <dt>Invoice</dt><dd className="fig">{inv ? `${usdc(inv.amount)} USDC, due ${date(inv.due)}` : "…"}</dd>
-            <dt>Debtor</dt><dd>{inv ? <Addr value={inv.debtor} /> : "…"}</dd>
-            <dt>Financier</dt><dd><Addr value={r.financier} /> {address && !forMe ? <Pill tone="warn">not you</Pill> : null}</dd>
+            <dt>Client</dt><dd>{inv ? <Addr value={inv.debtor} /> : "…"}</dd>
+            <dt>Lender</dt><dd><Addr value={r.financier} /> {address && !forMe ? <Pill tone="warn">not you</Pill> : null}</dd>
           </dl>
         </div>
         <div className="req-checks">
@@ -253,7 +253,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
             <div className="bar"><span style={{ width: `${Math.min(100, pct)}%` }} /></div>
           </div>
           <dl className="kv" style={{ marginTop: 14 }}>
-            <dt>Financier</dt><dd><Addr value={a.financier} /></dd>
+            <dt>Lender</dt><dd><Addr value={a.financier} /></dd>
             <dt>Advanced</dt><dd className="fig">{usdc(BigInt(a.principal))} USDC + {usdc(BigInt(a.fee))} fee</dd>
             <dt>Still owed</dt><dd><b className="fig" data-testid="owed">{usdc(s.owed)} USDC</b></dd>
             <dt>In the lockbox</dt><dd className="fig">{usdc(s.balance)} USDC {s.balance > 0n ? <span className="muted small">(the keeper sweeps it to you)</span> : null}</dd>
@@ -291,7 +291,7 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           label="Release the financing"
           testId="release"
           variant="danger"
-          disabledReason={!address ? "Connect the financier wallet first" : !forMe ? "Only the financier of this financing can release it" :
+          disabledReason={!address ? "Connect the lender wallet first" : !forMe ? "Only the lender of this financing can release it" :
             !confirmRelease ? "Tick the box above to confirm" : null}
           run={() => send(address!, L, "release")}
           onDone={onDone}
@@ -324,7 +324,7 @@ function Book({ s, idx, idxError, more }: {
       {idxError ? <p className="err">Payment history unavailable: {idxError}</p> : null}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Debtor</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Debtor record</th><th>Payment</th></tr></thead>
+          <thead><tr><th>#</th><th>Client</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Client record</th><th>Payment</th></tr></thead>
           <tbody>
             {rows.map(([id, inv]) => {
               const p = pay(id);
@@ -362,7 +362,7 @@ function Book({ s, idx, idxError, more }: {
 const HISTORY = new Set(["advance_requested", "request_revoked", "advanced", "settled", "released"]);
 const LABEL: Record<string, string> = {
   advance_requested: "advance requested", request_revoked: "request revoked", advanced: "advanced",
-  settled: "settled (repaid in full)", released: "released by financier",
+  settled: "settled (repaid in full)", released: "released by lender",
 };
 
 function History({ events }: { events: IndexedEvent[] }) {

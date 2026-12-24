@@ -1,6 +1,6 @@
 // The Lockbox mark: two L-shaped halves that close into a box around a coin.
 // L for Lockbox; two halves for the two parties who share the box (the
-// business and the financier); the coin is the money it holds. Closed, it also
+// business and the lender); the coin is the money it holds. Closed, it also
 // reads as a vault door with its dial. The 3D object on the front page is this
 // exact geometry, extruded.
 

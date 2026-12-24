@@ -61,7 +61,7 @@ export default function StatusPage() {
     <>
       <header className="ph">
         <div>
-          <h1 data-lines>Status</h1>
+          <h1>Status</h1>
           <p>Live health of every service this app depends on. Checked every five seconds from your browser.</p>
         </div>
       </header>
@@ -98,7 +98,7 @@ export default function StatusPage() {
           idx.data.keeperLowBalance ? "The keeper account is low on XLM for fees. Top it up, or it will stop sweeping." : undefined}>
           <dt>State</dt><dd>{idx.data ? (idx.data.keeper === "on" ? "running beside the indexer" : idx.data.keeper) : "…"}</dd>
           <dt>Fee balance</dt><dd>{idx.data?.keeperXlm != null ? `${Number(idx.data.keeperXlm).toFixed(2)} XLM` : "…"}</dd>
-          <dt>Sweeps</dt><dd>{ev.data ? `${sweeps.length}, ${usdc(swept)} USDC to financiers` : "…"}</dd>
+          <dt>Sweeps</dt><dd>{ev.data ? `${sweeps.length}, ${usdc(swept)} USDC to lenders` : "…"}</dd>
           <dt>Last sweep</dt><dd>{lastSweep ? <>{when(lastSweep.closedAt)} <TxLink hash={lastSweep.txHash} /></> : ev.data ? "none yet" : "…"}</dd>
         </Service>
 
