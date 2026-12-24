@@ -643,6 +643,7 @@ html[data-net-pending]::before {
 .faq details p { margin: -4px 0 18px; color: var(--ink-2); max-width: 68ch; font-size: 15px; }
 
 .l-foot { padding: 56px 0 28px; }
+.l-foot.in-app { margin-top: 24px; border-top: 1px solid var(--rule); }
 .l-foot-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 40px; align-items: start; }
 .l-foot-top p { color: var(--ink-2); margin: 14px 0 0; max-width: 40ch; }
 .l-foot-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }

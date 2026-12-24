@@ -117,8 +117,16 @@ export function Replay({ txs, explorer, receipts, repoBlob, checks }: {
     return () => timers.forEach(clearTimeout);
   }, [i, speed, reduced]);
 
+  // Keep the current row in view inside the list only. scrollIntoView would also scroll the page, pulling the reader
+  // back to the replay on every step while it plays, so they could never scroll past it.
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(`[data-i="${i}"]`);
+    if (!list || !row) return;
+    const l = list.getBoundingClientRect(), r = row.getBoundingClientRect();
+    const head = list.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    if (r.top < l.top + head) list.scrollTop -= l.top + head - r.top;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
   }, [i]);
 
   const signer = group(t.signedBy);
@@ -224,7 +232,7 @@ export function Replay({ txs, explorer, receipts, repoBlob, checks }: {
           </select>
         </label>
       </div>
-      <div className="table-wrap flat replay-list" ref={listRef}>
+      <div className="table-wrap flat replay-list" ref={listRef} data-lenis-prevent>
         <table>
           <thead><tr><th>#</th><th>Time (UTC)</th><th>Signed by</th><th>What happened</th><th>Moved</th><th>Transaction</th></tr></thead>
           <tbody>

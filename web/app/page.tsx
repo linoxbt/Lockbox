@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { CHECK_LABELS } from "@lockbox/core";
 import { PaymentFlow } from "@/components/flow.tsx";
+import { SiteFooter } from "@/components/footer.tsx";
 import { Logo } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
 import { NetworkSwitch } from "@/components/network.tsx";
@@ -236,29 +237,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="l-foot">
-        <div className="l-wrap">
-          <div className="l-foot-top">
-            <div>
-              <Logo size={22} />
-            </div>
-            <div className="l-foot-cols">
-              <div><span>App</span><Link href="/overview">Overview</Link><Link href="/business">Business desk</Link><Link href="/financier">Lender desk</Link><Link href="/activity">Activity</Link></div>
-              <div><span>Check</span><Link href="/verify">Verify a link</Link><Link href="/protocol">Protocol</Link><Link href="/proof">Proof</Link><Link href="/status">Status</Link></div>
-              <div><span>Contracts</span>
-                <a href={explorerContract(L)} target="_blank" rel="noreferrer">Lockbox</a>
-                <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
-                <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">USDC</a>
-              </div>
-              <div><span>Network</span><span>{CONFIG.networkLabel}</span><span>{health.error ? "Indexer offline" : "Indexer online"}</span></div>
-            </div>
-          </div>
-          <div className="l-foot-bottom">
-            <span>{CONFIG.mainnet ? "Stellar mainnet, real USDC" : "Stellar testnet"}</span>
-            <span>Built for Stellar Hacks: Full Orbit</span>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

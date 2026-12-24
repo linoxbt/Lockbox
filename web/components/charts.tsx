@@ -47,7 +47,7 @@ export function ChartCard({ title, sub, table, children, testId }: { title: stri
           <button type="button" role="tab" aria-selected={view === "table"} className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Table</button>
         </div>
       </div>
-      {view === "chart" ? children : <div className="table-wrap chart-table">{table}</div>}
+      {view === "chart" ? children : <div className="table-wrap chart-table" data-lenis-prevent>{table}</div>}
     </section>
   );
 }

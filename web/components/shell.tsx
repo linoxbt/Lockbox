@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Activity } from "./activity.tsx";
+import { SiteFooter } from "./footer.tsx";
 import { Icon } from "./icons.tsx";
 import { Logo } from "./logo.tsx";
 import { SiteMenu } from "./menu.tsx";
@@ -118,6 +119,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
         {children}
         <Activity />
       </main>
+      <SiteFooter inApp />
     </>
   );
 }

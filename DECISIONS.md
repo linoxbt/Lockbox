@@ -1499,3 +1499,14 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   contract links, the live state, seven collapsed questions and a closing call to action.
 - **The comparison column** describes a typical invoice advance in general terms (the client pays the business, which
   passes the repayment on); it names no provider and quotes no figures.
+
+## D-066 The proof page let go of the reader, and every app page got the footer (Dec 24)
+
+- **Bug:** while the replay played, each step called `scrollIntoView` on the current row so the list kept it in view.
+  That also scrolls the window, so the page was pulled back to the replay every step and a reader could not scroll to
+  the end of /proof. The replay now scrolls only its own list (bounding boxes, allowing for the sticky table head).
+- **Inner lists:** Lenis took the wheel even over the replay list and the chart tables, so they did not scroll on their
+  own. Both now carry `data-lenis-prevent`.
+- **Footer:** only the front page had one; the app pages ended at their last card. The footer is now one component
+  (`web/components/footer.tsx`) under the front page and every app page. The pay page keeps its checkout frame
+  without it, since a client paying an invoice has no use for the back-office links.
