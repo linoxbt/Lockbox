@@ -714,3 +714,16 @@ details.proof-attempt > summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .rp-ring, .rp-call path { animation: none; }
 }
+
+/* Network switch (D-056) */
+.netswitch { display: inline-flex; padding: 2px; border: 1px solid var(--line-2); border-radius: 999px; gap: 2px; }
+.netswitch button { font: inherit; font-size: 12.5px; line-height: 1; color: var(--text-2); background: none; border: 0; border-radius: 999px; padding: 5px 11px; cursor: pointer; white-space: nowrap; transition: color 0.2s, background 0.2s; }
+.netswitch button:hover { color: var(--text); }
+.netswitch button:focus-visible { outline: 2px solid var(--text-2); outline-offset: 1px; }
+.netswitch button.on { color: var(--text); background: var(--bg-3); cursor: default; }
+.netswitch button.mainnet.on { color: var(--warn, #e0b35a); background: color-mix(in srgb, var(--warn, #e0b35a) 14%, transparent); }
+.netswitch.compact button { font-size: 12px; padding: 4px 9px; }
+.menu-foot .netswitch { margin-left: auto; }
+/* While the page waits to switch networks it stays hidden; if scripts never run it shows after 4 s anyway. */
+html[data-net-pending] body { visibility: hidden; animation: net-reveal 0s 4s forwards; }
+@keyframes net-reveal { to { visibility: visible; } }

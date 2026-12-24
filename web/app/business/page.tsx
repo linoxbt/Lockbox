@@ -6,7 +6,7 @@ import { ReferenceFields, refHex, shortRef, useReference } from "@/components/re
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, WalletBar } from "@/components/ui.tsx";
 import { sc, send, STATUS, usdc, usdcTransfer } from "@/lib/chain.ts";
-import { CONFIG } from "@/lib/config.ts";
+import { CONFIG, withNetwork } from "@/lib/config.ts";
 import { useClientValue, usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedInvoice } from "@/lib/indexer.ts";
 import { isAccount, isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
@@ -295,7 +295,7 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
   const [fee, setFee] = useState(inv ? usdc(inv.amount / 50n) : "0");
   if (!inv) return null;
   const w = toW(L, id);
-  const payLink = typeof window === "undefined" ? "" : `${window.location.origin}/pay/${L}/${id}`;
+  const payLink = typeof window === "undefined" ? "" : `${window.location.origin}${withNetwork(`/pay/${L}/${id}`)}`;
   const p = parse(principal);
   const f = parse(fee);
   const status = STATUS[inv.status];

@@ -6,10 +6,12 @@ import {
   ContractError, errorName, errorText, FACTORY_ERRORS, fromStroops, LOCKBOX_ERRORS, prepareCall, SAC_ERRORS, submitXdr,
   TxExpiredError, TxFailedError, TxPendingError, view, type ExpectedCall, type Sent,
 } from "@lockbox/core";
-import { CONFIG } from "./config.ts";
+import { CONFIG, onNetworkChange } from "./config.ts";
 import { signXdr } from "./wallet.tsx";
 
-export const server = new rpc.Server(CONFIG.rpcUrl);
+// `let`: importers see the new client when the network changes (ES modules export live bindings).
+export let server = new rpc.Server(CONFIG.rpcUrl);
+onNetworkChange(() => { server = new rpc.Server(CONFIG.rpcUrl); });
 
 export const sc = {
   u64: (v: bigint | number) => nativeToScVal(BigInt(v), { type: "u64" }),

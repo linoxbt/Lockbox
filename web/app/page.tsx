@@ -4,6 +4,7 @@
 // deployment's real chain and indexer data throughout.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { NetworkSwitch } from "@/components/network.tsx";
 import { Logo, Mark } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
 import { Preloader } from "@/components/landing/preloader.tsx";
@@ -12,11 +13,11 @@ import { describe, loadLockState } from "@/components/shell.tsx";
 import type { Hero } from "@/components/three/hero.ts";
 import { usdc } from "@/lib/chain.ts";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
+import { L } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
 import { gsap, reducedMotion, ScrollTrigger, useReveal } from "@/lib/motion.tsx";
 
-const L = CONFIG.lockbox;
 const HERO_WAIT_MS = 3000;
 
 export default function Home() {
@@ -104,6 +105,7 @@ export default function Home() {
           <Link href="/financier">Financier</Link>
         </nav>
         <div className="m-nav-right">
+          <NetworkSwitch compact />
           <Link className="cta cta-dark" href="/business">Open the app</Link>
           <SiteMenu />
         </div>

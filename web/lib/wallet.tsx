@@ -13,7 +13,7 @@
 // a secret otherwise.
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { CONFIG } from "./config.ts";
+import { CONFIG, onNetworkChange } from "./config.ts";
 
 declare global {
   interface Window {
@@ -23,10 +23,12 @@ declare global {
 
 type Kit = typeof import("@creit.tech/stellar-wallets-kit/sdk").StellarWalletsKit;
 let kitPromise: Promise<Kit> | null = null;
+// The kit is set up for one network: build it again after a switch.
+onNetworkChange(() => { kitPromise = null; });
 const TEST_MODULE_ID = "lockbox-test-keypair";
 // Never on mainnet: the injected key signs whatever it is handed.
-const TEST_HOOK = !CONFIG.mainnet && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_TEST_WALLET === "1");
-const testSecret = () => (TEST_HOOK && typeof window !== "undefined" ? window.__lockboxTestSecret : undefined);
+const testHook = () => !CONFIG.mainnet && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_TEST_WALLET === "1");
+const testSecret = () => (testHook() && typeof window !== "undefined" ? window.__lockboxTestSecret : undefined);
 
 async function kit(): Promise<Kit> {
   kitPromise ??= (async () => {

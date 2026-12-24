@@ -10,12 +10,12 @@ import { Icon } from "@/components/icons.tsx";
 import { TiltCard } from "@/components/invoice-card.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxLink } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG } from "@/lib/config.ts";
+import { CONFIG, withNetwork } from "@/lib/config.ts";
+import { L } from "@/lib/lockbox.ts";
 import { day, eventEntry, financings, paymentEntry, when, type Entry } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
 
-const L = CONFIG.lockbox;
 
 export default function InvoicePage() {
   const params = useParams<{ id: string }>();
@@ -61,7 +61,7 @@ export default function InvoicePage() {
   const x = idx.data;
   const status = c ? STATUS[c.inv.status] ?? "" : "";
   const w = toW(L, id);
-  const payPath = `/pay/${L}/${id}`;
+  const payPath = withNetwork(`/pay/${L}/${id}`);
   const paid = x ? BigInt(x.paid) : 0n;
   const amount = c?.inv.amount ?? 0n;
   const progress = amount > 0n ? Math.min(100, Number((paid * 1000n) / amount) / 10) : 0;

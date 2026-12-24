@@ -41,7 +41,7 @@ Explorer: [factory](https://stellar.expert/explorer/public/contract/CCLY6WEIJJCN
 
 | Service | URL |
 |---|---|
-| Web app | https://lockbox-mainnet.netlify.app (Netlify site `lockbox-mainnet`, from [`deploy/netlify.mainnet.toml`](deploy/netlify.mainnet.toml); on Railway until Dec 24) |
+| Web app | https://lockbox-stellar.netlify.app/?network=mainnet: the one Lockbox app with **Mainnet** picked in its network switch (D-056). It was a separate site before Dec 24, first on Railway, then on `lockbox-mainnet.netlify.app`, which now redirects here |
 | Indexer, keeper and API | https://lockbox-api-mainnet-production.up.railway.app/health |
 
 Railway service `lockbox-api-mainnet` (volume `lockbox-mainnet-history` at `/data`), built from

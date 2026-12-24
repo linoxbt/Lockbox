@@ -7,7 +7,7 @@ import { fromW, isW, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG, explorerContract } from "@/lib/config.ts";
+import { CONFIG, explorerContract, withNetwork } from "@/lib/config.ts";
 import { day } from "@/lib/describe.ts";
 
 const FORGED = "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z";
@@ -113,7 +113,7 @@ export default function VerifyPage() {
   const passed = result ? result.checks.every((c) => c.ok) : false;
   const examples = [
     { label: "The demo lockbox", value: CONFIG.lockbox },
-    { label: "A demo pay link", value: `${typeof window === "undefined" ? "" : window.location.origin}/pay/${CONFIG.lockbox}/1` },
+    { label: "A demo pay link", value: `${typeof window === "undefined" ? "" : window.location.origin}${withNetwork(`/pay/${CONFIG.lockbox}/1`)}` },
     { label: "A forged lockbox", value: FORGED },
   ];
 
@@ -184,7 +184,7 @@ export default function VerifyPage() {
             </dl>
             {passed && result.target.lockbox === CONFIG.lockbox && result.target.invoice !== null ? (
               <div className="row-actions">
-                <Link className="btn btn-primary" href={`/pay/${result.target.lockbox}/${result.target.invoice}`}>Go to the pay page</Link>
+                <Link className="btn btn-primary" href={withNetwork(`/pay/${result.target.lockbox}/${result.target.invoice}`)}>Go to the pay page</Link>
                 <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}`}>Invoice details</Link>
               </div>
             ) : null}

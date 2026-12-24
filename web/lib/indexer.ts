@@ -1,5 +1,5 @@
 // Client for the indexer's read-only API (payment status lives only there).
-import { CONFIG } from "./config.ts";
+import { CONFIG, onNetworkChange } from "./config.ts";
 
 export interface Payment {
   eventId: string;
@@ -107,6 +107,14 @@ function getAllShared<T>(path: string): Promise<T[]> {
   p.catch(() => { if (recentLists.get(path)?.p === p) recentLists.delete(path); });
   return p;
 }
+
+// Another network's answers must not be served from these caches.
+onNetworkChange(() => {
+  recent.clear();
+  recentLists.clear();
+  eventCache = [];
+  eventLoad = null;
+});
 
 /** The indexer's /health payload (indexer/src/main.ts). */
 export interface Health {

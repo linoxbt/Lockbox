@@ -24,7 +24,7 @@ import { approveNext, importPhrase, launch, type Wallet } from "./live/varial.ts
 const { values: a } = parseArgs({
   options: {
     ext: { type: "string" },
-    web: { type: "string", default: "https://lockbox-mainnet.netlify.app" },
+    web: { type: "string", default: "https://lockbox-stellar.netlify.app" },
     api: { type: "string", default: "https://lockbox-api-mainnet-production.up.railway.app" },
     keys: { type: "string", default: ".local/stellar-mainnet" },
     runs: { type: "string", default: "advance,release,refused,stranger" },
@@ -37,6 +37,8 @@ const { values: a } = parseArgs({
 if (!a.ext) { console.error("--ext <unpacked Varial extension> is required"); process.exit(2); }
 if (process.env.CONFIRM_MAINNET !== "yes") { console.error("mainnet: set CONFIRM_MAINNET=yes"); process.exit(2); }
 const WEB = a.web!;
+// The app serves both networks (D-056): every page these runs open asks for mainnet.
+const onMainnet = (path: string) => `${WEB}${path}${path.includes("?") ? "&" : "?"}network=mainnet`;
 const DAY = new Date().toISOString().slice(0, 10);
 const SHOTS = join(a.evidence!, "mainnet", `browser-${DAY}`, "screens");
 mkdirSync(SHOTS, { recursive: true });
@@ -79,7 +81,7 @@ class Run {
       p.on("pageerror", (e) => console.error(`  ${actor} pageerror: ${e.message}`));
       this.pages.set(actor, p);
     }
-    await p.goto(WEB + path, { waitUntil: "domcontentloaded" });
+    await p.goto(onMainnet(path), { waitUntil: "domcontentloaded" });
     await p.waitForLoadState("networkidle").catch(() => {});
     await p.getByTestId("connect").first().waitFor({ timeout: 30_000 });
     await p.waitForTimeout(1_500); // hydration: a click before React attaches does nothing
@@ -455,7 +457,7 @@ const RUNS: Record<string, { summary: string; go: (r: Run) => Promise<Record<str
       });
       await r.step("stranger", "open a pay link for a contract the factory didn't create: Don't pay", async () => {
         const p = r.pages.get("stranger")!;
-        await p.goto(`${WEB}/pay/CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z/1`);
+        await p.goto(onMainnet("/pay/CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z/1"));
         const banner = p.getByTestId("untrusted").or(p.getByText("Could not load this invoice"));
         await banner.first().waitFor({ timeout: 60_000 });
         return { note: ((await banner.first().textContent()) ?? "").trim() };

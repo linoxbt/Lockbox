@@ -1283,3 +1283,24 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   transactions. Links in the README and deployment records now point at Netlify. Older evidence records keep the
   Railway URLs they were made against, since they record what happened then.
 
+## D-056 One web app for both networks, with a switch (Dec 24)
+
+- **Request.** The owner wanted one app with a Testnet / Mainnet switch, not a separate site per network.
+- **Change.** One build carries both networks' public values (`NEXT_PUBLIC_NETWORKS`, built by `web/next.config.ts`
+  from `.env` and `.env.mainnet`, or unprefixed and `MAINNET_` variables on a host; each network is checked on its
+  own). The header, the menu and the front page have a Testnet / Mainnet switch. The choice is kept in the browser,
+  and a `?network=` in an address sets it. Pay links carry their network, and a pay link names its lockbox, so it opens
+  on the right network even without one. Testnet stays the default for a new visitor. Switching loads the page
+  again, so clients, caches and the wallet start clean. An invoice or pay page goes to the invoice list or the front
+  page, since its number means another invoice on the other network.
+- **How a load picks the network.** Pages are prerendered on the default network. When a visitor wants the other one,
+  a script in `<head>` hides the page before it paints. A layout effect at the root then switches the configuration
+  before any other effect runs, and mounts the app again, all before the first paint. So there is no hydration
+  mismatch, no flash of the other network, and no request to the other network's backend; checked in a browser on
+  both networks. If scripts never run, the page shows after 4 s.
+- **Safety.** A build with the injected test wallet (`NEXT_PUBLIC_TEST_WALLET=1`) leaves mainnet out entirely; the hook
+  is also off whenever mainnet is active. `LOCKBOX_NETWORK=mainnet` still makes mainnet the default and needs the
+  mainnet values.
+- **Hosting.** `lockbox-stellar.netlify.app` is the one app. `lockbox-mainnet.netlify.app` (D-055) now redirects every
+  address to it with `?network=mainnet`. `deploy/netlify.mainnet.toml` is gone.
+

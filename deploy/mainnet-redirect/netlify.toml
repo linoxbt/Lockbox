@@ -1,0 +1,10 @@
+# The old mainnet-only site, lockbox-mainnet.netlify.app (D-055), now forwards every address to the one app with
+# mainnet selected (D-056), so links made while it served mainnet keep working. Deploy this folder on its own.
+[build]
+  publish = "."
+
+[[redirects]]
+  from = "/*"
+  to = "https://lockbox-stellar.netlify.app/:splat?network=mainnet"
+  status = 301
+  force = true

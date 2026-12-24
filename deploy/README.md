@@ -30,14 +30,14 @@ for running the app in a container elsewhere; no hosted service uses it now.
 
 ## Netlify sites
 
-| Site | Network | URL | Built from |
+| Site | What | URL | Deployed from |
 |---|---|---|---|
-| `lockbox-stellar` | testnet | https://lockbox-stellar.netlify.app | [`netlify.toml`](../netlify.toml) |
-| `lockbox-mainnet` | mainnet | https://lockbox-mainnet.netlify.app | [`netlify.mainnet.toml`](netlify.mainnet.toml), copied over `netlify.toml` |
+| `lockbox-stellar` | the web app, both networks, with a Testnet / Mainnet switch (D-056) | https://lockbox-stellar.netlify.app | a fresh `git clone` of `main`, built from [`netlify.toml`](../netlify.toml) |
+| `lockbox-mainnet` | a redirect to the app with mainnet picked, for older links | https://lockbox-mainnet.netlify.app | the folder [`mainnet-redirect/`](mainnet-redirect/) on its own |
 
-Every build value is public. Neither site is linked to GitHub: deploy by uploading a fresh `git clone` of `main`,
-never a working copy, which holds gitignored files such as `.local/`. For mainnet, run
-`cp deploy/netlify.mainnet.toml netlify.toml` in that clone first; Netlify reads only a root `netlify.toml`.
+Every build value is public: the unprefixed ones are testnet's, the `MAINNET_` ones mainnet's. Neither site is
+linked to GitHub: deploy the app by uploading a fresh `git clone` of `main`, never a working copy, which holds
+gitignored files such as `.local/`.
 
 ## After a fresh testnet deploy
 

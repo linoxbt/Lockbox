@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/geist-mono/wght.css";
 import { ActivityProvider } from "@/components/activity.tsx";
+import { NetworkGate } from "@/components/network.tsx";
 import { Shell } from "@/components/shell.tsx";
+import { BOOT_NETWORK } from "@/lib/config.ts";
 import { SmoothScroll } from "@/lib/motion.tsx";
 import { WalletProvider } from "@/lib/wallet.tsx";
 import "./globals.css";
@@ -28,8 +30,11 @@ export const viewport: Viewport = { themeColor: "#080808", colorScheme: "dark" }
 //    keeps as text nodes. React would report them as hydration error #418 and
 //    recover by re-rendering the page (D-043). React never renders a comment or
 //    bare text directly in <head>, so nothing of its is removed.
+// 3. Hides the page while the visitor wants the network the page wasn't rendered
+//    on, until NetworkGate has switched (D-056).
 const BOOT = `document.documentElement.classList.add(matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "motion");
-for (const n of [...document.head.childNodes]) if (n.nodeType === 8 || n.nodeType === 3) n.remove();`;
+for (const n of [...document.head.childNodes]) if (n.nodeType === 8 || n.nodeType === 3) n.remove();
+${BOOT_NETWORK}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -38,13 +43,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: BOOT }} />
       </head>
       <body>
-        <SmoothScroll>
-          <WalletProvider>
-            <ActivityProvider>
-              <Shell>{children}</Shell>
-            </ActivityProvider>
-          </WalletProvider>
-        </SmoothScroll>
+        <NetworkGate>
+          <SmoothScroll>
+            <WalletProvider>
+              <ActivityProvider>
+                <Shell>{children}</Shell>
+              </ActivityProvider>
+            </WalletProvider>
+          </SmoothScroll>
+        </NetworkGate>
       </body>
     </html>
   );

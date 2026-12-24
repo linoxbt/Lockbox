@@ -1,10 +1,12 @@
 // The lockbox's on-chain state, read by simulation. Shared by the business
 // and financier desks.
 import { StrKey } from "@stellar/stellar-sdk";
-import { CONFIG } from "./config.ts";
+import { CONFIG, onNetworkChange } from "./config.ts";
 import { read, sc, usdcBalance, type ChainInvoice, type Financing, type Request } from "./chain.ts";
 
-export const L = CONFIG.lockbox;
+/** The active network's lockbox (a live binding: it follows a network change). */
+export let L = CONFIG.lockbox;
+onNetworkChange(() => { L = CONFIG.lockbox; });
 /** Invoices read per page: each is one simulation. */
 export const PAGE = 25;
 

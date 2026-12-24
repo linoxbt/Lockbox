@@ -11,14 +11,15 @@ import { Activity } from "./activity.tsx";
 import { Icon } from "./icons.tsx";
 import { Logo } from "./logo.tsx";
 import { SiteMenu } from "./menu.tsx";
+import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
 import { read, usdc, usdcBalance, type Financing, type Request } from "@/lib/chain.ts";
-import { CONFIG } from "@/lib/config.ts";
+import { CONFIG, onNetworkChange } from "@/lib/config.ts";
+import { L } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
 import { gsap, reducedMotion, useReveal } from "@/lib/motion.tsx";
 
-const L = CONFIG.lockbox;
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "/";
@@ -56,6 +57,7 @@ export interface LockState {
 }
 
 let lockCache: { at: number; p: Promise<LockState> } | null = null;
+onNetworkChange(() => { lockCache = null; });
 
 /**
  * The lockbox's state, shared: the header, the overview and the front page
@@ -116,13 +118,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           </nav>
           <div className="topbar-right">
             <SyncChip />
-            {CONFIG.mainnet ? <>
-              <span className="netchip netchip-live" title="Real USDC. The contracts have not had an outside security audit: use small amounts.">Mainnet · real USDC</span>
-              <span className="netchip netchip-live netchip-short" title="Stellar mainnet: real USDC, unaudited contracts">Mainnet</span>
-            </> : <>
-              <span className="netchip">Stellar testnet</span>
-              <span className="netchip netchip-short" title="Stellar testnet: no real money">Testnet</span>
-            </>}
+            <NetworkSwitch />
             <SiteMenu />
           </div>
         </div>

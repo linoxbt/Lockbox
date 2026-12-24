@@ -1,7 +1,9 @@
-# Netlify build for the web app (D-042). Netlify's Next.js runtime serves it.
-# Every value here is public (DEPLOYMENTS.md); the web build bakes them into
-# the bundle and refuses a non-testnet config (web/next.config.ts). No secret
-# belongs in this file: the web app never needs one.
+# Netlify build for the web app (D-042), site lockbox-stellar. One app serves
+# both networks with a switch in its header (D-056): the unprefixed values are
+# testnet's, the MAINNET_ ones mainnet's, and testnet is the default. Every value
+# here is public (DEPLOYMENTS.md, DEPLOYMENTS.mainnet.md); web/next.config.ts
+# checks each network's ids, passphrase, RPC and USDC contract at build time.
+# No secret belongs in this file: the web app never needs one.
 # The repo is a pnpm workspace: Netlify installs at the root (pnpm-lock.yaml)
 # and builds the web package from there.
 [build]
@@ -26,3 +28,11 @@
   FINANCIER = "GDLQKOV7E7IG2E34CQFZGWNLHI7PCPDGFSYNBCHFASJBOCHRQDKF7SFL"
   CLIENT = "GCTD42M3ZHLYPT3C73HTODYBHHIMUKP7HFF2KAJMC5FOAC2Z52CCD2AH"
   NEXT_PUBLIC_TEST_WALLET = "0"
+  MAINNET_RPC_URL = "https://mainnet.sorobanrpc.com"
+  MAINNET_NETWORK_PASSPHRASE = "Public Global Stellar Network ; September 2015"
+  MAINNET_USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75"
+  MAINNET_FACTORY_ID = "CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ"
+  MAINNET_LOCKBOX_ID = "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V"
+  MAINNET_DEPLOY_LEDGER = "66129484"
+  MAINNET_INDEXER_URL = "https://lockbox-api-mainnet-production.up.railway.app"
+  MAINNET_BUSINESS = "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK"
