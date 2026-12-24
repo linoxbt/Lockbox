@@ -1220,8 +1220,9 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   is injected (the app's test-key hook is off in mainnet builds). Each run writes `evidence/runs/<time>-mainnet-browser-
   <run>-PASS|FAIL.json`; screenshots go to `evidence/mainnet/browser-2026-12-24/screens/`; videos of every browser go
   to `demo-out/live-runs/` (out of git). Six throwaway wallets (`live-fin-1/2`, `live-client-1/2/3`, `live-stranger`)
-  were created and funded from the owner's wallet; their keys stay in `.local/stellar-mainnet` and were given to the
-  owner.
+  were created and funded from the owner's wallet; their keys were given to the
+  owner. After the runs, at the owner's request, all six were merged into the owner's wallet and the owner's spare
+  XLM was sent to an address the owner gave (`DEPLOYMENTS.mainnet.md`).
 - **Runs.** `stranger` (read-only screens, no-USDC wallet, forged pay link), `advance` (advance, payment, keeper
   repayment, withdrawal), `release`, `refused` (a request larger than what is still due fails both history checks).
   All pass; `advance` and `refused` finished on resumed attempts on the same invoice, and every attempt is kept.
@@ -1230,8 +1231,8 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   1. The pay page offered Pay to a wallet with no USDC trustline: the USDC contract refuses that balance read
      (`Error(Contract, #13)`), so the check was skipped. That read now counts as zero (`web/lib/chain.ts`).
   2. The mainnet app's prefilled financier and client were the demo accounts closed on Dec 22 (D-051). The checklist
-     refused the request naming the closed financier. The hosted app's `FINANCIER` and `CLIENT` now name
-     `live-fin-1` and `live-client-1`.
+     refused the request naming the closed financier. The hosted app's `FINANCIER` and `CLIENT` then named
+     `live-fin-1` and `live-client-1`; once those wallets were closed they were cleared (below).
   3. Varial shows "This site was flagged as malicious" on every connect and signature, on all three Lockbox domains.
      Its backend's Blockaid scan answers `is_malicious: true`, attack type `other`, with no feature listed; for a
      known dapp it answers false (`site-scan.json`). **Unverified:** the cause. The likely remedies are a false-positive

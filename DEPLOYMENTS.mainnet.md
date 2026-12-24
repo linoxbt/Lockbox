@@ -106,3 +106,23 @@ mainnet demo run needs new helper accounts (`deploy.sh` recreates missing ones).
 | Client | [`5ff642b71be5…`](https://stellar.expert/explorer/public/tx/5ff642b71be59a894a97ec4fc71bd84272ee929a62f97fc590a2ee5f2dd5c19d) | [`cf17fe93a36f…`](https://stellar.expert/explorer/public/tx/cf17fe93a36fefdc7430e9d0d4d3138fa891f15ab0220f1b2bcef6c6876ee766) | [`9cfd1caf352b…`](https://stellar.expert/explorer/public/tx/9cfd1caf352b23f713800076bb73d4c36ee7f4f86b47f37c0cc90c8287c1acfe) |
 
 Business afterwards: 54.36 XLM, 1.20 USDC.
+
+
+### Live-run wallets closed (Dec 24)
+
+At the owner's request, after the live browser runs (D-053), the six run wallets sent their USDC to the business, removed
+their trustlines and merged into the business. They no longer exist; their runs stay on chain. The owner then had the
+business send 52.2932318 XLM to an address of the owner's choosing, keeping the 1.5 XLM reserve its USDC
+trustline needs plus 0.1 XLM for fees. The hosted mainnet app's `FINANCIER` and `CLIENT` defaults were cleared, so the
+business types both addresses.
+
+| Account | USDC to business | Trustline removed | Merged into business |
+|---|---|---|---|
+| live-fin-1 | [`0efab9b312d9…`](https://stellar.expert/explorer/public/tx/0efab9b312d93e782d652f4718a44ce6e1c2578233b846480ab71c0103007e9d) | [`a14d52d97a5b…`](https://stellar.expert/explorer/public/tx/a14d52d97a5bde51362a3b14da210e104146558ef0a9b3a4efdc929b63c1ab6b) | [`147c5516a180…`](https://stellar.expert/explorer/public/tx/147c5516a180b65f5215cacf950e42e293b05eb2f55a2eafe04bfb53c0c557a1) |
+| live-fin-2 | [`97e3da863d9a…`](https://stellar.expert/explorer/public/tx/97e3da863d9a9c9e463289fbf36cc049da48b1c79dbfdb4b9eca80bed142f557) | [`1abf159006bb…`](https://stellar.expert/explorer/public/tx/1abf159006bb4559380c0944da9656f82b4c36c4a8608c7123622bbbd246f33a) | [`3431dbac5d13…`](https://stellar.expert/explorer/public/tx/3431dbac5d13c5e42059752fcb7507a4ec3e7f177c0db8c535ef931c0bfefa86) |
+| live-client-1 | none held | [`843574c44bb1…`](https://stellar.expert/explorer/public/tx/843574c44bb1ac5dd47e875d408918c8e6d77dd4051240173b6ff09eadfcc03e) | [`a1c4f03d5da2…`](https://stellar.expert/explorer/public/tx/a1c4f03d5da2d500de37dc978bb96a22f0acb3d689421536cb528879736489eb) |
+| live-client-2 | none held | [`31f374f9e94d…`](https://stellar.expert/explorer/public/tx/31f374f9e94d8608a5ea5ab0981b565889df2636223c315706041340b6be6986) | [`3ddbf5cf0d74…`](https://stellar.expert/explorer/public/tx/3ddbf5cf0d7433f1d587754787ef9a21b30eaf5c64760cfd29aabd9e6ec82cc4) |
+| live-client-3 | none held | [`b2c485a4792e…`](https://stellar.expert/explorer/public/tx/b2c485a4792e5ea08559356dcc00c7fbc811247b10154babeca27bf45b6158d7) | [`328d69a114a5…`](https://stellar.expert/explorer/public/tx/328d69a114a569a939a524d12fc0b756e64d19c028b7e9cb8bd84642451b7c9f) |
+| live-stranger | none held | no trustline | [`e1a36b324c75…`](https://stellar.expert/explorer/public/tx/e1a36b324c75791c68caf4e4a7fbbe6fd057051f632a5e0fe872dd07f945802a) |
+
+Business afterwards: 1.60 XLM, 1.20 USDC.

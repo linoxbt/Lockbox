@@ -6,7 +6,8 @@ Four runs on Stellar mainnet with real USDC, through the hosted mainnet app (htt
 
 ## Wallets
 
-Throwaway wallets created and funded from the owner's wallet for these runs (setup transactions in [`transactions.json`](transactions.json)). Their keys are not in this repository.
+Throwaway wallets created and funded from the owner's wallet for these runs (setup transactions in [`transactions.json`](transactions.json)). Their keys are not in this repository. After the runs all six (not the business or keeper) were merged into the owner's
+wallet ([`DEPLOYMENTS.mainnet.md`](../../../DEPLOYMENTS.mainnet.md)); the accounts no longer exist, and their runs stay on chain.
 
 | Wallet | Role | Address |
 |---|---|---|
@@ -154,8 +155,8 @@ sent a transaction that failed on chain.
    without a USDC trustline (`Error(Contract, #13)`), so the balance check was skipped. Fixed in `d6ea774`: that read
    counts as zero and the page says "This wallet holds no USDC". The stranger run checks it on the hosted app.
 2. **The mainnet app prefilled closed accounts.** The financier and client defaults were the demo accounts closed on
-   Dec 22. The checklist caught the wrong financier (above); the hosted app's defaults now point to the live
-   financier and client wallets.
+   Dec 22. The checklist caught the wrong financier (above); the hosted app's defaults then pointed to the live
+   financier and client wallets, and were cleared when those wallets were closed.
 3. **Varial calls every Lockbox domain "flagged as malicious".** Varial asks Blockaid, through its own backend
    (`scan-dapp`), about each site. Blockaid answers `is_malicious: true` with attack type `other` and no listed
    feature for all three Lockbox domains, mainnet, testnet and Netlify; for a known dapp it answers false
