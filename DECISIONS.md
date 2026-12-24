@@ -1534,9 +1534,9 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   `web/lib/describe.ts`), so the two pages never disagree about what was advanced or repaid.
 - **Chart colours:** the two series moved to #3d8ef0 and #2fb86c, validated on the dark panel (lightness band, chroma,
   colour-blind separation and contrast all pass).
-- **Mark:** the owner asked for Swiper's logo. Copying the template's mark would put another brand's artwork on
-  Lockbox, so the new mark uses its manner instead: two planes leaning the same way with an even seam, the upper one
-  the invoice in white, the lower one the lender's share in blue, ending in a half circle, the coin set aside for the
-  lender. It replaces D-063's coin-in-an-L everywhere: header, sidebar, invoice card, favicon (on a dark tile so it
+- **Mark:** the owner asked for Swiper's logo, without blue. The mark is Swiper's own, measured from the template's
+  header and redrawn on a 48 x 48 grid: two equal parallelograms leaning right, the grey one (#8f8f94) offset down
+  and to the right of the white one (#f2f2f2), with a dark seam cut out of the grey so the mark works on any
+  background. An earlier draft in this round, a white plane over a blue one ending in a coin, was replaced the same
+  day. It replaces D-063's coin-in-an-L everywhere: header, sidebar, invoice card, favicon (on a dark tile so it
   shows on light tab bars), phone icon, share image and `brand/`.
-

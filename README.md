@@ -106,10 +106,9 @@ locked lockbox, green for the business's share and an unlocked one; amber marks 
 live miniature of the app, tilted back in 3D, that stands up as the page loads and flattens as you scroll, over a
 faint drifting star field; its payment order replays the newest repaid invoice from the chain. Screens say *client*
 and *lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
-error is named. The logo is two planes leaning the same way: the upper one is the invoice, the lower one the lender's
-share of its payment, ending in the coin the lockbox sets aside for the lender, who is repaid first. It is drawn in
-Swiper's flat, slanted manner for Lockbox, not copied from the template. The mark's files and brand sheet are in
-[`brand/`](brand). Reduced-motion settings are respected. See [D-067](DECISIONS.md).
+error is named. The logo is the Swiper template's own mark: two equal planes leaning right, white in front of grey, with
+a dark seam between them, set beside the Lockbox wordmark in Inter. It carries no colour, so blue and green keep
+meaning money and state. The mark's files and brand sheet are in [`brand/`](brand). Reduced-motion settings are respected. See [D-067](DECISIONS.md).
 
 ## How Lockbox works
 
