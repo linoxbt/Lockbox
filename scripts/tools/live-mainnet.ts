@@ -226,7 +226,7 @@ async function requestAdvance(r: Run, id: string, principal: string, fee: string
   if (!(await detail.isVisible())) await biz.getByTestId(`invoice-${id}`).getByRole("button", { name: "details" }).click();
   await detail.waitFor();
   await biz.getByTestId("request-reason").waitFor({ state: "hidden", timeout: 60_000 }).catch(() => {});
-  await biz.getByLabel("Financier's Stellar account").fill(financier);
+  await biz.getByLabel("Lender's Stellar account").fill(financier);
   await biz.getByTestId("principal").fill(principal);
   await biz.getByTestId("fee").fill(fee);
   return r.tx("business", "request");
