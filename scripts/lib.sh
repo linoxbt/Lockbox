@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck checks this file on its own and cannot see that the scripts sourcing it use its variables.
+# The scripts that source this file use its variables; a linter checking it alone cannot see that.
 # shellcheck disable=SC2034
 # Shared helpers for deploy.sh and demo.sh. Source it; don't run it.
 # Testnet by default. LOCKBOX_NETWORK=mainnet switches to Stellar mainnet,
