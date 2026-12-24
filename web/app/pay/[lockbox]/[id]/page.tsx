@@ -224,6 +224,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
     value === null || value <= 0n ? "Enter an amount" :
     value > inv.amount ? `More than the invoice amount (${usdc(inv.amount)} USDC)` :
     value > due ? `More than the ${usdc(due)} USDC still due` :
+    balance.data === 0n ? "This wallet holds no USDC. Pay from a wallet that has USDC on Stellar" :
     balance.data !== null && balance.data !== undefined && value > balance.data ? "Not enough USDC in this wallet" : null;
 
   return (

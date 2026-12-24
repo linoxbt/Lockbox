@@ -49,7 +49,14 @@ export interface Request {
 export const STATUS = ["Open", "Financed", "Settled", "Released", "Cancelled"] as const;
 
 export async function usdcBalance(who: string): Promise<bigint> {
-  return BigInt(await read<bigint>(CONFIG.usdcSac, "balance", [sc.addr(who)]));
+  try {
+    return BigInt(await read<bigint>(CONFIG.usdcSac, "balance", [sc.addr(who)]));
+  } catch (e) {
+    // The USDC contract refuses a balance read for an account with no USDC trustline
+    // (Error(Contract, #13)): that account holds no USDC.
+    if (who.startsWith("G") && /Error\(Contract, #13\)/.test(e instanceof Error ? e.message : String(e))) return 0n;
+    throw e;
+  }
 }
 
 /**
