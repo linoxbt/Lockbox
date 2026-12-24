@@ -21,6 +21,8 @@ const LIVE = "evidence/mainnet/browser-2026-12-24";
 const ACCOUNTS: Record<string, string> = {
   GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK: "business",
   GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY: "keeper",
+  // The second keeper, funded after the first was closed (D-057).
+  GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L: "keeper-2",
   GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7: "demo-financier",
   GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD: "demo-client",
 };
@@ -30,7 +32,9 @@ const CONTRACTS: Record<string, string> = {
   CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75: "USDC",
 };
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const PHASES = ["deploy", "demo", "demo-closing", "live-setup", "live-run", "live-closing"] as const;
+const PHASES = ["deploy", "demo", "demo-closing", "live-setup", "live-run", "live-closing", "running"] as const;
+// Everything after the first keeper was closed (its merge, at 01:50:3x UTC on Dec 24) is the deployment running.
+const RUNNING_FROM = "2026-12-24T01:51:00Z";
 
 const json = (p: string): any => JSON.parse(readFileSync(resolve(ROOT, p), "utf8"));
 async function get(url: string): Promise<any> {
@@ -153,6 +157,7 @@ export async function buildLedger() {
       : deployFees.has(t.hash) && !(contract && name(contract) === "lockbox") ? "deploy"
       : deployFees.has(t.hash) ? "demo"
       : t.created_at < "2026-12-23" ? "demo-closing"
+      : t.created_at >= RUNNING_FROM ? "running"
       : "live-closing";
     out.push({
       hash: t.hash,
@@ -163,7 +168,7 @@ export async function buildLedger() {
       label: l?.what ?? label.get(t.hash) ?? (phase === "demo" ? `first demo attempt: ${did.join("; ")}` : did.join("; ")),
       did,
       signedBy: name(t.source_account),
-      signedWith: l?.signedWith ?? (t.source_account === "GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY" ? "keeper" : "Stellar CLI"),
+      signedWith: l?.signedWith ?? (name(t.source_account).startsWith("keeper") ? "keeper" : "Stellar CLI"),
       contract: contract ? name(contract) : null,
       function: fn,
       moves: moves.map((m) => ({ ...m, fromName: m.from === "DEX" ? "Stellar DEX" : name(m.from), toName: m.to === "DEX" ? "Stellar DEX" : name(m.to) })),

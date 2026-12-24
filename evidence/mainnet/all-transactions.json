@@ -4,6 +4,7 @@
   "accounts": {
     "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
     "keeper": "GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY",
+    "keeper-2": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L",
     "demo-financier": "GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7",
     "demo-client": "GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD",
     "live-fin-1": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
@@ -24,10 +25,11 @@
     "demo-closing": 6,
     "live-setup": 16,
     "live-run": 26,
-    "live-closing": 14
+    "live-closing": 14,
+    "running": 1
   },
-  "total": 90,
-  "totalFeeStroops": 312472849,
+  "total": 91,
+  "totalFeeStroops": 312472949,
   "leftOut": {
     "ownerPayouts": 1
   },
@@ -2094,6 +2096,33 @@
           "merge": true,
           "fromName": "keeper",
           "toName": "business"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "e4f9d2654f1ac1865e328b7deb705c9905884ebb20f8f179c95b4ad1f2d262fa",
+      "ledger": 66161755,
+      "at": "2026-12-24T08:16:38Z",
+      "phase": "running",
+      "run": null,
+      "label": "create keeper-2 with 2.5 XLM",
+      "did": [
+        "create keeper-2 with 2.5 XLM"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "2.5000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L",
+          "fromName": "business",
+          "toName": "keeper-2"
         }
       ],
       "feeStroops": 100,

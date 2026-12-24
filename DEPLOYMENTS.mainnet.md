@@ -23,7 +23,7 @@ Secrets are never written here; they stay in `.local/stellar-mainnet` and `.env.
 | Business | `GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK` |
 | Financier (closed) | `GA236BSQOS6QEP3GNWZVRV6AV6Z7Y7NJLXJFEZXVD7K22SSPIPW5COG7` |
 | Client (payer, closed) | `GBC5DUSDBFPFPOBWU5EA3UHPW2PI5ECSRVBNBK4CV7Q5XBKTIJ2INRRD` |
-| Keeper (pays sweep fees, XLM only) | `GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY` |
+| Keeper (pays sweep fees, XLM only) | `GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L`, since Dec 24 (D-057); the first, `GDTXPYVPW3MIO64NVSN2YRRNFMMDYA4NGO7OZ5VKO2VXOJ2XIKAMGJFY`, is closed |
 
 
 ## Deploy transactions
@@ -127,7 +127,16 @@ business types both addresses.
 | live-stranger | none held | no trustline | [`e1a36b324c75…`](https://stellar.expert/explorer/public/tx/e1a36b324c75791c68caf4e4a7fbbe6fd057051f632a5e0fe872dd07f945802a) |
 
 Later the same day, also at the owner's request, the keeper merged into the business, returning 3.998 XLM
-([`5a89c1d71b89…`](https://stellar.expert/explorer/public/tx/5a89c1d71b895e21784366651242036bd755edfecc37dfa965777aaa97d61145)). Mainnet has no keeper now: after a client pays a
-financed invoice, someone has to call `sweep()` (anyone may) unless a new keeper is set up.
+([`5a89c1d71b89…`](https://stellar.expert/explorer/public/tx/5a89c1d71b895e21784366651242036bd755edfecc37dfa965777aaa97d61145)). Mainnet had no keeper for a few
+minutes, until the owner chose a new one.
 
-Business afterwards: 5.60 XLM, 1.20 USDC.
+## New keeper (Dec 24)
+
+At the owner's request a second keeper was created and funded from the business (D-057). Its key is set only on the
+Railway service `lockbox-api-mainnet` and in the gitignored `.env.mainnet`.
+
+| Step | Transaction |
+|---|---|
+| fund the new keeper with 2.5 XLM from the business | [`e4f9d2654f1a…`](https://stellar.expert/explorer/public/tx/e4f9d2654f1ac1865e328b7deb705c9905884ebb20f8f179c95b4ad1f2d262fa) |
+
+Business afterwards: 5.60 XLM, 1.20 USDC; after funding the new keeper, 3.10 XLM and 1.20 USDC.

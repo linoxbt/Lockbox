@@ -3,15 +3,16 @@
   "repo": "https://github.com/linoxbt/Lockbox",
   "ledger": {
     "file": "evidence/mainnet/all-transactions.json",
-    "total": 90,
-    "totalFeeStroops": 312472849,
+    "total": 91,
+    "totalFeeStroops": 312472949,
     "count": {
       "deploy": 12,
       "demo": 16,
       "demo-closing": 6,
       "live-setup": 16,
       "live-run": 26,
-      "live-closing": 14
+      "live-closing": 14,
+      "running": 1
     },
     "transactions": [
       {
@@ -1990,6 +1991,32 @@
             "merge": true
           }
         ]
+      },
+      {
+        "hash": "e4f9d2654f1ac1865e328b7deb705c9905884ebb20f8f179c95b4ad1f2d262fa",
+        "ledger": 66161755,
+        "at": "2026-12-24T08:16:38Z",
+        "phase": "running",
+        "run": null,
+        "label": "create keeper-2 with 2.5 XLM",
+        "did": [
+          "create keeper-2 with 2.5 XLM"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "2.5000000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L",
+            "fromName": "business",
+            "toName": "keeper-2"
+          }
+        ]
       }
     ]
   },
@@ -2026,7 +2053,7 @@
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 90 in all from the deploy to closing the last test wallet, succeeded; the proof page replays each one",
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 91 in all from the deploy to funding the second keeper, succeeded; the proof page replays each one",
       "evidence": "evidence/mainnet/all-transactions.json"
     },
     {

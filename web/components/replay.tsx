@@ -12,7 +12,7 @@ export type LedgerTx = {
 };
 
 const SHORT: Record<string, string> = {
-  deploy: "Deploy", demo: "Demo", "demo-closing": "Demo closed", "live-setup": "Runs funded", "live-run": "Live runs", "live-closing": "Runs closed",
+  deploy: "Deploy", demo: "Demo", "demo-closing": "Demo closed", "live-setup": "Runs funded", "live-run": "Live runs", "live-closing": "Runs closed", running: "Running",
 };
 const HOW: Record<string, string> = {
   Varial: "approved in the Varial wallet",
@@ -27,6 +27,7 @@ const PHASE: Record<string, string> = {
   "live-setup": "Live-run wallets funded, Dec 24",
   "live-run": "Live browser runs, Dec 24",
   "live-closing": "Live-run wallets closed, Dec 24",
+  running: "Running, from Dec 24",
 };
 
 type Node = { id: string; label: string; x: number; y: number };
@@ -50,7 +51,7 @@ function group(name: string): string {
   if (name === "factory") return "factory";
   if (name === "lockbox" || name.startsWith("invoice ")) return "lockbox";
   if (name === "USDC" || name.startsWith("Circle")) return "usdc";
-  if (name === "keeper") return "keeper";
+  if (name.startsWith("keeper")) return "keeper";
   if (name.includes("client")) return "client";
   if (name.includes("fin")) return "lender";
   if (name.includes("stranger")) return "stranger";

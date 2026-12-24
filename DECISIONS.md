@@ -1304,3 +1304,17 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
 - **Hosting.** `lockbox-stellar.netlify.app` is the one app. `lockbox-mainnet.netlify.app` (D-055) now redirects every
   address to it with `?network=mainnet`. `deploy/netlify.mainnet.toml` is gone.
 
+## D-057 A new mainnet keeper (Dec 24)
+
+- **Request.** After the first keeper was closed into the business, the owner chose a new keeper wallet over running
+  without one, so repayments to lenders stay automatic.
+- **Done.** A new key, `GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L`, generated into
+  `.local/stellar-mainnet` (the closed one is kept there as `keeper-closed-2026-12-24`), funded with 2.5 XLM by the
+  business (`e4f9d2654f1a…`). Its secret was set as `KEEPER_SECRET` on `lockbox-api-mainnet` and in the gitignored
+  `.env.mainnet`, nowhere else. The backend's `/health` reports the keeper on, holding 2.5 XLM, with no error.
+- **Low-balance line.** The warning on `/health` and the status page was 5 XLM for every network. On mainnet it is
+  now 1.5 XLM: a sweep costs about 0.001 XLM and the account must keep 1 XLM, so 2.5 XLM pays for well over a
+  thousand sweeps. Testnet keeps 5 XLM.
+- **Records.** The transaction list now has a "running" phase for everything after the first keeper's closing, and
+  holds 91 transactions; the replay shows both keepers in its keeper box.
+

@@ -131,8 +131,12 @@ const keeper = opt["no-keeper"]
   });
 
 const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
-/** Below this the keeper can't pay many more fees: shown on /health and logged. */
-const KEEPER_LOW_XLM = 50_000_000n; // 5 XLM
+/**
+ * Below this the keeper can't pay many more fees: shown on /health and logged. A sweep costs about 0.001 XLM and an
+ * account must keep 1 XLM, so on mainnet 1.5 XLM still pays for hundreds of sweeps (D-057); a testnet keeper is
+ * funded with thousands by Friendbot, so 5 XLM there means something has drained it.
+ */
+const KEEPER_LOW_XLM = net.name === "mainnet" ? 15_000_000n : 50_000_000n;
 
 /**
  * Ids seen in payments or lockbox events with no invoice row: either created
