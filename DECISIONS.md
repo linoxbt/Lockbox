@@ -1444,3 +1444,23 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
 - **Checked:** typecheck, the TypeScript tests, a production build, every page at desktop and phone size with no
   console errors and no sideways scrolling, and the testnet browser test (36 steps) on the new build.
 
+## D-063 A new mark: the coin in the corner of an L (Dec 24)
+
+- **Why:** the old mark (two L-shaped halves around a coin) was drawn for the 3D scenes removed in D-062.
+- **Chosen:** four concepts were drawn and rendered from 96 down to 16 pixels: a square with the lender's share set
+  apart, a coin held in the corner of an L, a padlock with an L keyway, and a drop box. The owner chose the coin
+  in the corner of an L. The coin is the payment set aside for the lender, who is repaid first; the L that holds it
+  is the business's share and the L of Lockbox. Together they close into one square.
+- **Geometry** (48 grid, `web/components/logo.tsx`): coin centre (34, 14), radius 14, touching the square's top and
+  right edges; the L's cut is that circle widened by a 4 seam (radius 18), so both arms are 22.686 at the edge;
+  only the L's outer corners are rounded (radius 7). Colours: coin lender blue `#3b62b3`, L business green
+  `#1b8d5c`; single-colour versions in ink and white.
+- **Files:** the favicon (`web/app/icon.svg`), a home-screen icon (`web/app/apple-icon.png`, 180 px), a link-preview
+  image (`web/app/opengraph-image.png`, 1200 x 630, with its alt text), and `brand/` (the mark as colour, ink and
+  white SVG, and a brand sheet). Shared links resolve against the site's address (`metadataBase`, from Netlify's
+  `URL` at build time, else the hosted app).
+
+- **Front page trimmed (owner's request):** the explanatory sections (the three people, the guarantees, the
+  questions) and the hero's paragraphs are gone, and the menu's notes under each page name are removed. What stays
+  is the product: the headline, one line, the live payment order of a real invoice, its transactions (one line
+  each: when, the transaction, the amount) and the lockbox's live numbers. The rules live on the protocol page.

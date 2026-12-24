@@ -109,10 +109,10 @@ export function PaymentFlow({ story, loading }: { story: Story | null; loading: 
         </g>
       </svg>
       <ol className="flow-steps">
-        <li className={`lender${phase === 1 ? " on" : ""}`}><b>Lender advances</b>{s ? `${n(s.principal)} USDC to the business, today` : "money to the business, today"}</li>
-        <li className={phase === 2 ? "on" : ""}><b>Client pays</b>{s ? `${n(s.paid)} USDC to the invoice's address` : "the invoice's own address"}</li>
-        <li className={`lender${phase === 3 ? " on" : ""}`}><b>Lender repaid first</b>{s ? `${n(s.repaid)} USDC, advance plus fee` : "advance plus fee"}</li>
-        <li className={`business${phase === 4 ? " on" : ""}`}><b>Business gets the rest</b>{s ? `${n(s.rest)} USDC, and the lockbox unlocks` : "and the lockbox unlocks"}</li>
+        <li className={`lender${phase === 1 ? " on" : ""}`}><b>Lender advances</b>{s ? `${n(s.principal)} USDC` : null}</li>
+        <li className={phase === 2 ? "on" : ""}><b>Client pays</b>{s ? `${n(s.paid)} USDC` : null}</li>
+        <li className={`lender${phase === 3 ? " on" : ""}`}><b>Lender repaid first</b>{s ? `${n(s.repaid)} USDC` : null}</li>
+        <li className={`business${phase === 4 ? " on" : ""}`}><b>Business keeps the rest</b>{s ? `${n(s.rest)} USDC` : null}</li>
       </ol>
     </figure>
   );

@@ -72,8 +72,10 @@ code { font: 0.88em var(--mono); }
 
 /* ------------------------------------------------------------ logo */
 .logo { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; }
-.logo .mark-coin { fill: var(--green-mark); }
-.logo-word { font-size: 18px; font-weight: 800; letter-spacing: -0.035em; }
+.mark-color .mark-l { fill: var(--green-mark); }
+.mark-color .mark-share { fill: var(--blue-mark); }
+.mark-mono path, .mark-mono circle { fill: currentColor; }
+.logo-word { font-size: 19px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
 .brand { text-decoration: none; display: inline-flex; }
 
 /* ------------------------------------------------------------ buttons */
@@ -301,7 +303,6 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { width: auto; 
 .amount small { font-size: 20px; color: var(--slate); margin-left: 10px; letter-spacing: 0; font-weight: 500; }
 .invoice-card .due { position: relative; color: var(--ink-2); font-size: 14px; }
 .invoice-card .card-mark { position: absolute; right: 30px; top: 50%; translate: 0 -50%; color: var(--ink); opacity: 0.9; }
-.invoice-card .card-mark .mark-coin { fill: var(--green-mark); }
 .cheque-details { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); padding: 22px 24px; }
 .cheque hr { border: 0; border-top: 1px dashed var(--rule-2); margin: 20px 0; }
 .stub-qr { display: flex; justify-content: center; padding: 14px 0 18px; }
@@ -497,7 +498,6 @@ details.proof-attempt > summary::-webkit-details-marker { display: none; }
 .menu-group h3 { margin: 0 0 6px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--slate); }
 .menu-item { display: grid; gap: 1px; padding: 10px 12px; border-radius: 4px; text-decoration: none; color: var(--ink); transition: background 0.2s; }
 .menu-item b { font-weight: 600; font-size: 15.5px; }
-.menu-item span { font-size: 13px; color: var(--slate); }
 .menu-item:hover, .menu-item:focus-visible { background: var(--sheet-2); outline: none; }
 .menu-item.active { background: var(--blue-bg); }
 .menu-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 12px 12px 0; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--slate); }
@@ -593,12 +593,15 @@ html[data-net-pending]::before {
 
 /* the real trail of one invoice, as a ledger */
 .trail { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
-.trail li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 16px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.trail li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto 112px; column-gap: 22px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--rule); }
 .trail .n { font-weight: 700; font-size: 14px; color: var(--slate); font-variant-numeric: tabular-nums; }
 .trail .t { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
 .trail .d { color: var(--ink-2); font-size: 14.5px; margin-top: 2px; max-width: 54ch; }
-.trail .v { text-align: right; display: grid; justify-items: end; gap: 3px; }
-.trail .v b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* One line per transaction: when, the transaction, then the amount in its own column. */
+.trail .v { display: contents; }
+.trail .v .small { grid-column: 3; grid-row: 1; white-space: nowrap; }
+.trail .v .tx { grid-column: 4; grid-row: 1; white-space: nowrap; }
+.trail .v b { grid-column: 5; grid-row: 1; text-align: right; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trail .v b.lender { color: var(--blue); }
 .trail .v b.business { color: var(--green); }
 .trail-foot { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 16px; font-size: 13.5px; color: var(--slate); }
@@ -707,8 +710,10 @@ html[data-net-pending]::before {
   .l-hero-in { padding-top: 40px; padding-bottom: 48px; }
   .l-hero .lead { font-size: 17px; }
   .l-sec { padding: 60px 0; }
-  .trail li { grid-template-columns: 26px minmax(0, 1fr); }
-  .trail .v { grid-column: 2; justify-items: start; text-align: left; }
+  .trail li { grid-template-columns: 26px minmax(0, 1fr) auto; row-gap: 4px; column-gap: 12px; }
+  .trail .v b { grid-column: 3; grid-row: 1; }
+  .trail .v .small { grid-column: 2; grid-row: 2; }
+  .trail .v .tx { grid-column: 2 / 4; grid-row: 3; }
   .flow { padding: 14px 12px 16px; }
   .l-foot-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .l-nav-right .netswitch button { padding: 6px 9px; font-size: 12.5px; }

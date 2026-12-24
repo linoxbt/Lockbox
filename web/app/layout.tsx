@@ -11,7 +11,12 @@ import { SmoothScroll } from "@/lib/motion.tsx";
 import { WalletProvider } from "@/lib/wallet.tsx";
 import "./globals.css";
 
+// Shared links (the preview image above all) need an absolute address. Netlify sets URL to the site's main address
+// during its build; elsewhere the hosted app's address stands in.
+const SITE = process.env.URL && /^https:\/\//.test(process.env.URL) ? process.env.URL : "https://lockbox-stellar.netlify.app";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   title: "Lockbox: get paid today for an invoice your client pays next month",
   description: "Every invoice gets its own Stellar address. A lender advances the money now, and is repaid from the client's payment before the business can touch it.",
 };

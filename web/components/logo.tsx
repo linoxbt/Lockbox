@@ -1,65 +1,25 @@
-// The Lockbox mark: two L-shaped halves that close into a box around a coin.
-// L for Lockbox; two halves for the two parties who share the box (the
-// business and the lender); the coin is the money it holds. Closed, it also
-// reads as a vault door with its dial. The 3D object on the front page is this
-// exact geometry, extruded.
+// The Lockbox mark: a coin held in the corner of an L. The coin is the payment set aside for the lender, who is
+// repaid first; the L that holds it is the box, the business's share and the L of Lockbox. Together they close into
+// one square. The two pieces wear the app's two inks, lender blue and business green; in one colour the seam still
+// draws them apart.
+//
+// Design grid 48 x 48: the coin is centred at (34, 14) with radius 14, so it touches the square's top and right
+// edges; the L's cut is the same circle widened by a seam of 4 (radius 18), which leaves both of the L's arms
+// 22.686 wide at the edge. Only the L's outer corners are rounded (radius 7).
 
-/** Design grid 48 x 48: bar 8, seam 2.5, outer corner radius 5, coin radius 7.5. */
-export const MARK = { size: 48, bar: 8, seam: 2.5, corner: 5, coin: 7.5 } as const;
+export const MARK_SIZE = 48;
+/** The business's L: the square with a round bite out of its top-right corner. */
+export const PATH_L = "M7 0H22.686A18 18 0 1 0 48 25.314V41A7 7 0 0 1 41 48H7A7 7 0 0 1 0 41V7A7 7 0 0 1 7 0Z";
+/** The lender's coin, held in the bite. */
+export const COIN = { cx: 34, cy: 14, r: 14 } as const;
 
-/** Anything that can draw a path: an SVG string builder or a THREE.Shape. */
-export interface Pen {
-  moveTo(x: number, y: number): unknown;
-  lineTo(x: number, y: number): unknown;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): unknown;
-}
-
-/** The lower-left half. */
-export function drawA(p: Pen) {
-  const { size: s, bar: t, seam: g, corner: R } = MARK;
-  const e = s - t - g;
-  p.moveTo(t, 0);
-  p.lineTo(R, 0);
-  p.quadraticCurveTo(0, 0, 0, R);
-  p.lineTo(0, s - R);
-  p.quadraticCurveTo(0, s, R, s);
-  p.lineTo(e, s);
-  p.lineTo(e, s - t);
-  p.lineTo(t, s - t);
-  p.lineTo(t, 0);
-}
-
-/** The upper-right half: the same piece turned half a circle about the centre. */
-export function drawB(p: Pen) {
-  const { size: s } = MARK;
-  const flip: Pen = {
-    moveTo: (x, y) => p.moveTo(s - x, s - y),
-    lineTo: (x, y) => p.lineTo(s - x, s - y),
-    quadraticCurveTo: (cx, cy, x, y) => p.quadraticCurveTo(s - cx, s - cy, s - x, s - y),
-  };
-  drawA(flip);
-}
-
-function svgPath(draw: (p: Pen) => void): string {
-  let d = "";
-  draw({
-    moveTo: (x, y) => (d += `M${x} ${y}`),
-    lineTo: (x, y) => (d += `L${x} ${y}`),
-    quadraticCurveTo: (cx, cy, x, y) => (d += `Q${cx} ${cy} ${x} ${y}`),
-  });
-  return d + "Z";
-}
-
-export const PATH_A = svgPath(drawA);
-export const PATH_B = svgPath(drawB);
-
-export function Mark({ size = 28, className, title }: { size?: number; className?: string; title?: string }) {
+/** `tone="mono"` draws both pieces in the current text colour. */
+export function Mark({ size = 28, className, title, tone = "color" }: { size?: number; className?: string; title?: string; tone?: "color" | "mono" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" className={className} role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
+    <svg width={size} height={size} viewBox="0 0 48 48" className={`mark mark-${tone}${className ? ` ${className}` : ""}`} role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
       {title ? <title>{title}</title> : null}
-      <path className="mark-a" d={PATH_A} fill="currentColor" />
-      <path className="mark-b" d={PATH_B} fill="currentColor" />
-      <circle className="mark-coin" cx={24} cy={24} r={MARK.coin} fill="currentColor" />
+      <path className="mark-l" d={PATH_L} />
+      <circle className="mark-share" cx={COIN.cx} cy={COIN.cy} r={COIN.r} />
     </svg>
   );
 }

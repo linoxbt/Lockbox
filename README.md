@@ -105,7 +105,7 @@ only for addresses and hashes, and two inks that mean the same thing everywhere:
 locked lockbox, green for the business's share and an unlocked one. The only animation that runs by itself is the
 front page's payment order, which replays the newest repaid invoice from the chain. Screens say *client* and
 *lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
-error is named. The logo is two L-shaped halves, the business's and the lender's, closing into a box around a coin.
+error is named. The logo is a coin held in the corner of an L: the coin is the payment set aside for the lender, who is repaid first, and the L that holds it is the business's share; together they close into one square. The mark's files and brand sheet are in [`brand/`](brand).
 Reduced-motion settings are respected. See [D-062](DECISIONS.md).
 
 ## How Lockbox works
