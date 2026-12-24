@@ -1587,3 +1587,28 @@ layers on hover. Lockbox now does the same things with the same numbers (`web/co
   0.6 s and 4.77 deg settled, ticker 25.9 px a second, steps cycling in order, all 25 headings shown after a scroll);
   and the testnet browser end-to-end, 36 of 36 steps, on the rebuilt app.
 
+## D-070 A lighter landing page: fewer words, photographs, motion you can see (Dec 24)
+
+The owner found the landing page wordy, without images, and with motion too quiet to notice. Set side by side with
+Swiper, the cause was clear: D-065 made the page detailed with sentences, while Swiper carries the same information in
+short titles, pictures and product graphics, and D-069's motion is Swiper's own, which is subtle on a page of text.
+
+- **Fewer words:** 1,166 words down to 754. The platform cards keep a title and their live graphic, without a
+  paragraph. The guarantees became Swiper's icon grid: six one-line rules, without error codes (all 19 stay on
+  `/protocol`). The real invoice keeps its animated flow and four numbers; its transaction list moved to the invoice
+  page behind one button. Section subtitles, the people's bullet lists, the parts list and two FAQ answers are gone.
+- **Photographs:** the three people are now Swiper's case-study cards: a photograph, a coloured tag, a title, one line
+  and a link. The photographs (`web/public/people/`) were generated with Canva's image tool for this page; they are
+  illustrations of a business, a lender and a client, not real customers, and no copy claims otherwise. Each is
+  1360x850 JPEG, about 100 KB, lazy-loaded.
+- **Motion you can see:** cards, tiles and photographs rise 28 px into place one after another along each row as
+  they are reached; photographs settle from a slight zoom and zoom slowly on hover; the guarantee icons spring in;
+  the repayment bar fills and the six checks tick in; the proof figures and the invoice's numbers count up from zero.
+  Reduced motion shows everything at once and still.
+- **Fixed on the way:** a step's state is now a `data-state` attribute, because changing its class removed the
+  "risen" mark and hid step 1; the tile label rule no longer shrank the counted numbers.
+- **Checked:** typecheck; production build; the 10-page sweep on both networks at desktop and phone width; the landing
+  scroll test (desktop 7,404 px, phone 10,387 px, nothing left hidden, no errors); every one of the 24 rising items
+  shown after a scroll on desktop, phone and reduced motion; all three photographs loaded; the counts end on 130, 37
+  and 36.
+

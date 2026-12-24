@@ -107,12 +107,14 @@ too, measured from the template: the front page opens on a live miniature of the
 springs up as the page loads and lies flat after the first 300 px of scroll, over a faint drifting star field; headings
 rise into place as they are reached; the infrastructure row runs as a ticker; the four steps mark themselves done one
 after another, a running timer and then a check, and start again; live dots breathe; and buttons light their ring on
-hover. The payment order replays the newest repaid invoice from the chain. Screens say *client*
+hover. Cards and photographs rise into place row by row, and the proof figures count up. The three people (business,
+lender, client) are shown as Swiper-style photo cards; the photographs are generated illustrations, not customers. The
+payment order replays the newest repaid invoice from the chain. Screens say *client*
 and *lender*; the contract's own names for them, `debtor` and `financier`, appear only where an entry point, event or
 error is named. The logo is the Swiper template's own mark: two equal planes leaning right, white in front of grey, with
 a dark seam between them, set beside the Lockbox wordmark in Inter. It carries no colour, so blue and green keep
-meaning money and state. The mark's files and brand sheet are in [`brand/`](brand). With reduced motion on, nothing moves and everything is shown at once. See [D-067](DECISIONS.md) and
-[D-069](DECISIONS.md).
+meaning money and state. The mark's files and brand sheet are in [`brand/`](brand). With reduced motion on, nothing moves and everything is shown at once. See [D-067](DECISIONS.md),
+[D-069](DECISIONS.md) and [D-070](DECISIONS.md).
 
 ## How Lockbox works
 

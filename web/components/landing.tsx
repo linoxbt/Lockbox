@@ -98,9 +98,10 @@ export function TiltFrame({ children }: { children: ReactNode }) {
  */
 export function useAppear(dep: unknown) {
   useEffect(() => {
-    const els = [...document.querySelectorAll<HTMLElement>(".sec-h .kicker, .sec-h h2, .sec-h > p, .sec-h > div > p, .sec-h > .btn, .sec-h > a, .ticker-h, .sec-more")]
-      .filter((e) => !e.classList.contains("in"));
-    for (const e of els) e.dataset.appear = e.classList.contains("kicker") || e.classList.contains("ticker-h") ? "14" : "16";
+    const heads = [...document.querySelectorAll<HTMLElement>(".sec-h .kicker, .sec-h h2, .sec-h > p, .sec-h > div > p, .sec-h > .btn, .sec-h > a, .ticker-h, .sec-more")];
+    for (const e of heads) e.dataset.appear = e.classList.contains("kicker") || e.classList.contains("ticker-h") ? "14" : "16";
+    // Cards, photos and tiles rise 28 px, one after another along their row (--i), as each row is reached.
+    const els = [...heads, ...document.querySelectorAll<HTMLElement>("[data-rise]")].filter((e) => !e.classList.contains("in"));
     if (reducedMotion() || !("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
     const io = new IntersectionObserver((list) => {
       for (const e of list) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
@@ -108,6 +109,33 @@ export function useAppear(dep: unknown) {
     els.forEach((e) => io.observe(e));
     return () => io.disconnect();
   }, [dep]);
+}
+
+/** A number that counts up from zero, with an ease-out, the first time it is on screen. */
+export function CountUp({ value, decimals = 0, ms = 1400 }: { value: number; decimals?: number; ms?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const fmt = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reducedMotion() || !("IntersectionObserver" in window)) { if (el) el.textContent = fmt(value); return; }
+    let raf = 0;
+    el.textContent = fmt(0);
+    const io = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now();
+      const tick = (t: number) => {
+        const k = Math.min(1, (t - t0) / ms);
+        el.textContent = fmt(value * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }, { threshold: 0.4 });
+    io.observe(el);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, decimals, ms]);
+  return <span ref={ref} className="tnum">{fmt(value)}</span>;
 }
 
 /** Swiper's logo ticker: the row runs left at 25 px a second without end, faded at both edges, once it is in view. */

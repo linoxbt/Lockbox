@@ -5,17 +5,17 @@
 // lockbox and indexer, the refusals are the contract's own error codes, the checks are the lender desk's own list,
 // and the proof figures come from evidence/ (web/lib/proof-data.json, which `pnpm verify` keeps in step).
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { CHECK_LABELS } from "@lockbox/core";
 import { PaymentFlow } from "@/components/flow.tsx";
 import { SiteFooter } from "@/components/footer.tsx";
 import { Icon } from "@/components/icons.tsx";
-import { DashChrome, Stars, StepStatus, Ticker, TiltFrame, useAppear, useStepper } from "@/components/landing.tsx";
+import { CountUp, DashChrome, Stars, StepStatus, Ticker, TiltFrame, useAppear, useStepper } from "@/components/landing.tsx";
 import { Logo } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
 import { NetworkSwitch } from "@/components/network.tsx";
 import { describe, loadLockState } from "@/components/shell.tsx";
-import { Pill, TxLink } from "@/components/ui.tsx";
+import { Pill } from "@/components/ui.tsx";
 import { usdc } from "@/lib/chain.ts";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
 import { financings } from "@/lib/describe.ts";
@@ -23,7 +23,7 @@ import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { L, loadCore } from "@/lib/lockbox.ts";
 import proof from "@/lib/proof-data.json";
-import { pickStory, type Story, type StoryStep } from "@/lib/story.ts";
+import { pickStory, type Story } from "@/lib/story.ts";
 import "./landing.css";
 
 const n = (v: bigint) => Number(v) / 1e7;
@@ -128,10 +128,9 @@ export default function Home() {
             <Link className="btn btn-secondary" href="/protocol"><span className="chev">Read the protocol</span></Link>
           </div>
           <div className="feat2">
-            <article className="fcard">
+            <article className="fcard" data-rise>
               <FHead icon={<Icon.Invoice size={18} />} chip="Business" />
               <h3>Every invoice has its own address</h3>
-              <p>Clients pay it from any Stellar wallet. The money lands in your lockbox, tagged with the invoice.</p>
               <div className="fvis">
                 {t?.latest ? (
                   <div className="frow">
@@ -143,10 +142,9 @@ export default function Home() {
                 ) : <div className="frow muted">Reading the latest invoice…</div>}
               </div>
             </article>
-            <article className="fcard">
+            <article className="fcard" data-rise>
               <FHead icon={<Icon.Lock size={18} />} chip="Contract" />
-              <h3>The lender is repaid first, automatically</h3>
-              <p>While an advance is open, every payment into the lockbox goes to the lender until principal and fee are covered.</p>
+              <h3>The lender is repaid first</h3>
               <div className="fvis">
                 {story ? (
                   <div className="frepay">
@@ -156,10 +154,9 @@ export default function Home() {
                 ) : <div className="frow muted">{loading ? "Reading the chain…" : "No repaid advance on this network yet."}</div>}
               </div>
             </article>
-            <article className="fcard">
+            <article className="fcard" data-rise>
               <FHead icon={<Icon.Shield size={18} />} chip="Lender" />
               <h3>Six checks before any advance</h3>
-              <p>The lender desk runs them against the chain. Advance stays disabled until every one passes.</p>
               <div className="fvis">
                 <ul className="fchecks">
                   {Object.values(CHECK_LABELS).slice(0, 3).map((c) => <li key={c}><span><Icon.Check size={12} /></span>{c}</li>)}
@@ -167,10 +164,9 @@ export default function Home() {
                 </ul>
               </div>
             </article>
-            <article className="fcard">
+            <article className="fcard" data-rise>
               <FHead icon={<Icon.Qr size={18} />} chip="Client" />
-              <h3>Anyone can check a pay link</h3>
-              <p>The pay page confirms the factory made the lockbox and that it pays in the known USDC, before anyone pays.</p>
+              <h3>Every pay link can be checked</h3>
               <div className="fvis">
                 <div className="fverify">
                   <span className="mono">/pay/{L.slice(0, 6)}…{L.slice(-4)}/1</span>
@@ -194,21 +190,19 @@ export default function Home() {
           <div className="sec-h center">
             <span className="kicker">Guarantees</span>
             <h2>What the contract refuses</h2>
-            <p>Rules in the code, not policies. Each one fails the transaction with its own error.</p>
           </div>
           <div className="feat3">
-            {RULES.map(([title, code, num], i) => {
+            {RULES.map(([title, code], i) => {
               const I = RULE_ICONS[i % RULE_ICONS.length]!;
               return (
-                <div key={code} className="rcard">
-                  <span className="ricon"><I size={18} /></span>
+                <div key={code} className="rcard" data-rise style={rise(i % 3)}>
+                  <span className="ricon"><I size={20} /></span>
                   <h3>{title}</h3>
-                  <code>Error #{num} {code}</code>
                 </div>
               );
             })}
           </div>
-          <div className="sec-more"><Link className="link" href="/protocol">All 19 errors and the order they are checked</Link></div>
+          <div className="sec-more"><Link className="link" href="/protocol">All 19 rules</Link></div>
         </div>
       </section>
 
@@ -217,18 +211,17 @@ export default function Home() {
           <div className="sec-h center">
             <span className="kicker">One real invoice</span>
             <h2>{story ? `Invoice ${story.invoice}, from advance to repayment` : "One invoice, from advance to repayment"}</h2>
-            <p>Every step below is a Stellar {net} transaction you can open.</p>
           </div>
           <div className="story">
             <div className="story-flow"><PaymentFlow story={story} loading={loading} /></div>
             <div className="story-side">
               <div className="stiles">
-                <div><span>Advance</span><b>{story ? usdc(story.principal) : "…"}</b><em>USDC to the business</em></div>
-                <div><span>Fee</span><b>{story ? usdc(story.fee) : "…"}</b><em>agreed up front</em></div>
-                <div><span>Repaid first</span><b className="lender">{story ? usdc(story.repaid) : "…"}</b><em>USDC to the lender</em></div>
-                <div><span>Kept</span><b className="business">{story ? usdc(story.rest) : "…"}</b><em>USDC for the business</em></div>
+                <div data-rise><span>Advance</span><b>{story ? <CountUp value={n(story.principal)} decimals={2} /> : "…"}</b><em>USDC to the business</em></div>
+                <div data-rise style={rise(1)}><span>Fee</span><b>{story ? <CountUp value={n(story.fee)} decimals={2} /> : "…"}</b><em>agreed up front</em></div>
+                <div data-rise style={rise(2)}><span>Repaid first</span><b className="lender">{story ? <CountUp value={n(story.repaid)} decimals={2} /> : "…"}</b><em>USDC to the lender</em></div>
+                <div data-rise style={rise(3)}><span>Kept</span><b className="business">{story ? <CountUp value={n(story.rest)} decimals={2} /> : "…"}</b><em>USDC for the business</em></div>
               </div>
-              <Trail story={story} loading={loading} />
+              {story ? <Link className="btn btn-secondary story-go" href={`/invoices/${story.invoice}`}><span className="chev">Every transaction of invoice {story.invoice}</span></Link> : null}
             </div>
           </div>
         </div>
@@ -245,7 +238,7 @@ export default function Home() {
           </div>
           <ol className="steps" ref={stepper.ref}>
             {STEPS.map(([who, title, line], i) => (
-              <li key={title} className={stepper.states[i]}>
+              <li key={title} data-state={stepper.states[i]} data-rise style={rise(i)}>
                 <StepStatus n={i + 1} state={stepper.states[i] ?? "done"} />
                 <span className="step-n">Step {i + 1}</span>
                 <b>{title}</b>
@@ -262,21 +255,18 @@ export default function Home() {
           <div className="sec-h center">
             <span className="kicker">Three parties</span>
             <h2>One contract, three people</h2>
-            <p>Each signs only what is theirs to sign. Nobody has to trust anybody to pass money on.</p>
           </div>
-          <div className="plans">
+          <div className="people">
             {PEOPLE.map((p, i) => (
-              <article key={p.name} className={`plan ${p.tone}${p.tone === "lender" ? " hot" : ""}`}>
-                <div className="plan-h"><h3>{p.name}</h3>{p.tone === "lender" ? <span className="hot-chip">Repaid first</span> : null}</div>
-                <p className="plan-does">{p.does}</p>
-                <div className="plan-gets"><span>Gets</span><b>{p.gets}</b></div>
-                <ul>
-                  <li className="yes"><Icon.Check size={14} />{p.yes1}</li>
-                  <li className="yes"><Icon.Check size={14} />{p.yes2}</li>
-                  <li className="no"><Icon.X size={14} />Never has to {p.never}</li>
-                </ul>
-                <Link className={`btn ${p.tone === "lender" ? "btn-primary" : "btn-secondary"}`} href={p.href}><span className="chev">{p.link}</span></Link>
-              </article>
+              <Link key={p.name} href={p.href} className={`person ${p.tone}`} data-rise style={rise(i)}>
+                <span className="person-img"><img src={p.img} alt={p.alt} width={1360} height={850} loading="lazy" decoding="async" /></span>
+                <span className="person-b">
+                  <span className={`person-tag ${p.tone}`}>{p.name}</span>
+                  <b>{p.title}</b>
+                  <span className="person-l">{p.line}</span>
+                  <span className="person-go chev">{p.link}</span>
+                </span>
+              </Link>
             ))}
           </div>
         </div>
@@ -287,7 +277,6 @@ export default function Home() {
           <div className="sec-h center">
             <span className="kicker">Work it out</span>
             <h2>What an advance looks like</h2>
-            <p>The cap comes from this lockbox. The fee is whatever the business and lender agree.</p>
           </div>
           <Calculator capBps={capBps} />
         </div>
@@ -304,20 +293,13 @@ export default function Home() {
           </div>
           <div className="cases">
             {CASES.map(([num, tag, title, href], i) => (
-              <Link key={title} href={href} className="case">
+              <Link key={title} href={href} className="case" data-rise style={rise(i)}>
                 <span className="case-tag">{tag}</span>
-                <b>{num}</b>
+                <b><CountUp value={Number(String(num).replace(/,/g, "")) || 0} /></b>
                 <span className="case-t">{title}</span>
                 <span className="case-go chev">Open</span>
               </Link>
             ))}
-          </div>
-          <p className="sec-note">Every figure is re-checked against the chain by one command, <code>pnpm verify</code>.</p>
-          <div className="parts">
-            <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer"><b>Factory</b><span>One lockbox per business</span></a>
-            <a href={explorerContract(L)} target="_blank" rel="noreferrer"><b>Lockbox</b><span>Payments, invoices, the open advance</span></a>
-            <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer"><b>USDC</b><span>Circle&apos;s Stellar asset contract</span></a>
-            <Link href="/status"><b>Indexer and keeper</b><span>History from events, repayments on time</span></Link>
           </div>
           <div className="live">
             <span className="live-h"><i className={d ? (d.locked ? "locked" : "unlocked") : ""} />Live on Stellar {net}</span>
@@ -347,6 +329,8 @@ export default function Home() {
     </div>
   );
 }
+
+const rise = (i: number) => ({ "--i": i }) as CSSProperties;
 
 function FHead({ icon, chip }: { icon: ReactNode; chip: string }) {
   return <div className="fhead"><span className="ficon">{icon}</span><span className="fchip">{chip}</span></div>;
@@ -440,7 +424,7 @@ function Calculator({ capBps }: { capBps: number }) {
   );
 }
 
-const RULE_ICONS = [Icon.Lock, Icon.Return, Icon.Check, Icon.Trend, Icon.Clock, Icon.Shield, Icon.Invoice, Icon.Qr, Icon.X];
+const RULE_ICONS = [Icon.Lock, Icon.Return, Icon.Check, Icon.Trend, Icon.Clock, Icon.Shield];
 
 const WHO = { business: "Business", client: "Client", lender: "Lender", contract: "Contract" } as const;
 
@@ -451,22 +435,19 @@ const STEPS: [keyof typeof WHO, string, string][] = [
   ["contract", "Payment repays the lender", "When the client pays, the lender is paid first. The rest is the business's."],
 ];
 
-const PEOPLE: { name: string; tone: string; does: string; gets: string; yes1: string; yes2: string; never: string; href: string; link: string }[] = [
-  { name: "Business", tone: "business", does: "Issues invoices, asks for an advance, withdraws when nothing is owed.", gets: "Cash today, and what the client pays beyond the advance and fee.", yes1: "One lockbox for every invoice", yes2: "Withdraw any time nothing is owed", never: "chase repayments", href: "/business", link: "Business desk" },
-  { name: "Lender", tone: "lender", does: "Checks one acknowledged invoice and advances against it for a fixed fee.", gets: "Repaid from the client's payment, before the business.", yes1: "Six on-chain checks first", yes2: "Release an advance at any time", never: "trust the business to pass money on", href: "/financier", link: "Lender desk" },
-  { name: "Client", tone: "client", does: "Acknowledges the invoice once, then pays its address.", gets: "A normal invoice, paid from any Stellar wallet or exchange.", yes1: "One confirmation, by invoice number", yes2: "Check any pay link first", never: "know there is an advance", href: "/verify", link: "Verify a pay link" },
+const PEOPLE: { name: string; tone: string; title: string; line: string; img: string; alt: string; href: string; link: string }[] = [
+  { name: "Business", tone: "business", title: "Cash today for next month's invoice", line: "Issue the invoice, take the advance, keep the rest when it is paid.", img: "/people/business.jpg", alt: "A workshop owner taping up a box of finished chairs for shipping", href: "/business", link: "Business desk" },
+  { name: "Lender", tone: "lender", title: "Repaid before anyone else", line: "Six checks on chain, then the client's payment comes to you first.", img: "/people/lender.jpg", alt: "A credit analyst reviewing figures on a laptop at night", href: "/financier", link: "Lender desk" },
+  { name: "Client", tone: "client", title: "Pays an invoice like any other", line: "One confirmation, then a normal payment from any Stellar wallet.", img: "/people/client.jpg", alt: "A restaurant manager approving a supplier payment on her phone", href: "/verify", link: "Check a pay link" },
 ];
 
-const RULES: [string, string, number][] = [
-  ["The business can't withdraw while an advance is being repaid", "FinancingOpen", 5],
-  ["An invoice is never financed twice", "AlreadyFinanced", 4],
-  ["No advance before the client confirms the invoice", "NotAcknowledged", 3],
-  ["No advance above the cap, or above the invoice with its fee", "AdvanceTooLarge", 6],
-  ["No advance on an invoice that is past due", "PastDue", 11],
-  ["The lender can only pay the exact terms asked for", "RequestMismatch", 10],
-  ["One invoice number, one live invoice", "DuplicateReference", 17],
-  ["The client confirms the invoice by its number", "ReferenceMismatch", 18],
-  ["The lender can't be the business, the client or the lockbox", "InvalidFinancier", 13],
+const RULES: [string, string][] = [
+  ["No withdrawal while a lender is owed", "FinancingOpen"],
+  ["Never financed twice", "AlreadyFinanced"],
+  ["No advance before the client confirms", "NotAcknowledged"],
+  ["No advance above the cap", "AdvanceTooLarge"],
+  ["No advance on a past-due invoice", "PastDue"],
+  ["Only the exact terms asked for", "RequestMismatch"],
 ];
 
 const lead = (id: string) => proof.claims.find((c) => c.id === id)?.claim.match(/\d[\d,]*/)?.[0] ?? "…";
@@ -481,49 +462,8 @@ const FAQ: [string, string][] = [
   ["What if the client pays only part of the invoice?", "Every payment goes to the lender until the advance and fee are covered. Anything after that is the business's."],
   ["What if the client pays late, or never?", "A late payment still repays the lender first. The business can also repay from its own wallet, and the lender can release the advance."],
   ["Can the business take the money out first?", "No. Withdrawals are locked while an advance is requested or being repaid (FinancingOpen)."],
-  ["Who triggers the repayment?", "Anyone can. The hosted keeper does it right after each payment, but no permission is needed."],
   ["How does a client know a pay link is real?", "The pay page checks that the factory created the lockbox and that it pays in the known USDC. Any link can be checked on the Verify page."],
-  ["What does it cost?", "Stellar network fees, paid in XLM, plus the fee the business and lender agree for each advance."],
   ["Is it audited?", "Not yet. The contracts are tested and proven live, but unaudited. Start with small amounts."],
 ];
 
-const WHEN = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
 
-/** The real invoice's transactions, one per line. */
-function Trail({ story, loading }: { story: Story | null; loading: boolean }) {
-  if (!story) {
-    return <p className="trail-empty muted">{loading ? "Reading the chain…" : "No advance on this network has been repaid by its client yet."}</p>;
-  }
-  return (
-    <div className="trail-box">
-      <ol className="trail">
-        {story.steps.map((st, i) => {
-          const [label, tone] = describeStep(st);
-          return (
-            <li key={`${st.key}-${st.tx}-${i}`}>
-              <span className={`trail-dot ${tone}`} />
-              <span className="trail-t">{label}</span>
-              <span className="trail-a">{st.amount !== null ? `${usdc(st.amount)} USDC` : ""}</span>
-              <span className="trail-w muted" suppressHydrationWarning>{WHEN(st.at)}</span>
-              <TxLink hash={st.tx} />
-            </li>
-          );
-        })}
-      </ol>
-      <Link className="link" href={`/invoices/${story.invoice}`}>Full history of invoice {story.invoice}</Link>
-    </div>
-  );
-}
-
-function describeStep(st: StoryStep): [string, string] {
-  switch (st.key) {
-    case "created": return ["Invoice issued", ""];
-    case "acknowledged": return ["Client confirms it", ""];
-    case "requested": return ["Advance requested", ""];
-    case "advanced": return ["Lender advances", "lender"];
-    case "paid": return ["Client pays", ""];
-    case "swept": return ["Lender repaid first", "lender"];
-    case "settled": return ["Settled", "good"];
-    case "withdrawn": return ["Business keeps the rest", "business"];
-  }
-}
