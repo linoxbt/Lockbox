@@ -91,10 +91,11 @@ test("the indexer must be the right one, ready, gap-free, current and cover the 
   assert.match(indexerCoverageProblem({ ...healthy, lockbox: "COTHER" }, "CLOCK", 150, 510, 24)!, /follows COTHER/);
   assert.match(indexerCoverageProblem({ ...healthy, ready: false }, "CLOCK", 150, 510, 24)!, /catching up/);
   assert.match(indexerCoverageProblem({ ...healthy, historyGap: "cursor expired" }, "CLOCK", 150, 510, 24)!, /gap/);
-  // Second audit H2: a gap spoils only invoices that existed before history resumed.
+  // A gap spoils every invoice, also one created after history resumed: its address may have been paid in the gap,
+  // before the invoice existed (final review of the S2 fix).
   const gap = { ...healthy, historyGap: "cursor expired", historyGapUntil: 300 };
-  assert.match(indexerCoverageProblem(gap, "CLOCK", 299, 510, 24)!, /gap that covers this invoice/);
-  assert.equal(indexerCoverageProblem(gap, "CLOCK", 300, 510, 24), null);
+  assert.match(indexerCoverageProblem(gap, "CLOCK", 299, 510, 24)!, /gap/);
+  assert.match(indexerCoverageProblem(gap, "CLOCK", 300, 510, 24)!, /before it existed/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", 150, 600, 24)!, /100 ledgers behind/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", null, 510, 24)!, /not in the indexed history/);
   assert.match(indexerCoverageProblem(healthy, "CLOCK", 50, 510, 24)!, /before the indexed history/);

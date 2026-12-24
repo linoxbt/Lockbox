@@ -219,7 +219,8 @@ umask 022
 # closures): the old file is kept in deployments-archive/ rather than lost (audit).
 if [ -f "$DEPLOYMENTS_FILE" ] && ! grep -q "$LOCKBOX_ID" "$DEPLOYMENTS_FILE"; then
   mkdir -p deployments-archive
-  ARCHIVED="deployments-archive/$(basename "$DEPLOYMENTS_FILE" .md)-until-$(date -u +%Y-%m-%d).md"
+  ARCHIVED="deployments-archive/$(basename "$DEPLOYMENTS_FILE" .md)-until-$(date -u +%Y-%m-%dT%H%M%SZ).md"
+  [ -e "$ARCHIVED" ] && die "$ARCHIVED already exists: not overwriting an archived deployment record"
   cp "$DEPLOYMENTS_FILE" "$ARCHIVED"
   info "previous $(basename "$DEPLOYMENTS_FILE") kept as $ARCHIVED (commit it)"
 fi

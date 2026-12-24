@@ -1395,3 +1395,25 @@ What changed outside the contracts, and what was left as a known limit.
 - **Owner actions, outside the code:** report the Blockaid verdict, rotate the mainnet keeper key to one entered by
   hand, protect `main` and turn on Railway's "wait for CI" (S4), back up the Railway volumes, delete the stray
   pre-rewrite branch.
+
+## D-061 Final review of the Dec 24 fixes (Dec 24)
+
+An independent review of the round's changes (`1efbd1f..b47beea`) found six problems; all are fixed.
+- **A history gap could still hide a pre-creation payment (Medium).** The gap rule (second audit H2) only failed
+  invoices created before the history resumed. Since D-060 counts payments made to an invoice's address before it
+  existed, a payment inside the gap can belong to an invoice created after it. Now any recorded gap fails the indexer
+  check for every invoice until it is cleared. This supersedes H2's narrower rule; neither hosted backend has a gap.
+- **An older backend passed the early-payment check silently (Low).** A response without `beforeCreation` was read
+  as "no early payments". The checklist now fails the indexer check when the field is missing.
+- **Upkeep missed idle lockboxes and settled invoices (Medium).** It renewed only open and financed invoices, and the
+  instance only through the first of them. A lockbox with only closed invoices was never renewed, and an archived
+  settled invoice made the desks fail as a whole. The upkeep now covers every issued invoice, renews the instance
+  through one that is still live, and reads TTLs in batches of 200. The desks list an archived invoice as archived
+  instead of failing; only the invoice behind an open request or financing is still required.
+- **The desks could show stale state for up to 5 s after a transaction (Low).** The 3 s shared read is no longer
+  reused across a transaction the page sent.
+- **Two fresh deploys on one day overwrote the archived record (Low).** The archive name now has the time, and an
+  existing file is never overwritten.
+- **The 2,000-case claim could not be reproduced (Low).** The property tests' case counts were literals, which
+  override `PROPTEST_CASES`. They now read it, with the old counts as defaults.
+

@@ -2,7 +2,7 @@
 // and financier desks.
 import { StrKey } from "@stellar/stellar-sdk";
 import { CONFIG, onNetworkChange } from "./config.ts";
-import { read, sc, server, usdcBalance, type ChainInvoice, type Financing, type Request } from "./chain.ts";
+import { lastSentAt, read, sc, server, usdcBalance, type ChainInvoice, type Financing, type Request } from "./chain.ts";
 import { readInvoices, readLockboxStorage } from "./state.ts";
 
 /** The active network's lockbox (a live binding: it follows a network change). */
@@ -26,6 +26,8 @@ export interface Snapshot {
   total: number;
   /** The newest `limit` invoices, newest first. */
   invoices: Array<{ id: bigint } & ChainInvoice>;
+  /** Issued invoices in that range whose entry is archived on chain (not shown until restored). */
+  archived: bigint[];
 }
 
 /** The lockbox's own state (no invoices). */
@@ -49,7 +51,8 @@ onNetworkChange(() => { coreCache = null; });
  * 3 seconds of each other get the same read. Falls back to one simulation per view if storage can't be read.
  */
 export function loadCore(): Promise<Core> {
-  if (coreCache && coreCache.lockbox === L && Date.now() - coreCache.at < 3000) return coreCache.p;
+  // Shared for 3 s, but never across a transaction this page sent: the read after it must see the change.
+  if (coreCache && coreCache.lockbox === L && Date.now() - coreCache.at < 3000 && coreCache.at > lastSentAt()) return coreCache.p;
   const p = readCore();
   coreCache = { at: Date.now(), lockbox: L, p };
   p.catch(() => { if (coreCache?.p === p) coreCache = null; });
@@ -91,11 +94,14 @@ export async function loadLockbox(limit: number): Promise<Snapshot> {
     console.warn("storage read failed, simulating each invoice instead:", e);
     found = new Map(await Promise.all(ids.map(async (id) => [id, await read<ChainInvoice>(L, "get_invoice", [sc.u64(id)])] as const)));
   }
-  // An issued invoice whose entry is missing has been archived (D-034): say so rather than skip it silently.
+  // An issued invoice whose entry is missing has been archived (D-034). The desks list it as archived rather than
+  // fail as a whole (final review); only the invoice behind an open request or financing is required.
   const missing = ids.filter((id) => !found.has(id));
-  if (missing.length) throw new Error(`invoice ${missing.join(", ")} is not readable on chain (archived?): restore it before using this page`);
-  const invoices = ids.map((id) => ({ id, ...found.get(id)! }));
-  return { ...core, free: core.balance > core.held ? core.balance - core.held : 0n, invoices };
+  const needed = [core.active?.invoice_id, core.request?.invoice_id].filter((x) => x !== undefined).map((x) => BigInt(x!));
+  const lost = missing.filter((id) => needed.includes(id));
+  if (lost.length) throw new Error(`invoice ${lost.join(", ")} is not readable on chain (archived?): restore it before using this page`);
+  const invoices = ids.filter((id) => found.has(id)).map((id) => ({ id, ...found.get(id)! }));
+  return { ...core, free: core.balance > core.held ? core.balance - core.held : 0n, invoices, archived: missing };
 }
 
 /** A valid account (G…) address, checksum included. */

@@ -389,8 +389,9 @@ The runs behind the [results table](#results), with every step, signer and trans
   invoice's address before the invoice existed is not counted as paid; the indexer lists it under `/flags`.
 - **Limited event retention.** Stellar RPC keeps about seven days of events. The indexer keeps its own record from
   the deploy ledger; if it is down for longer than that window its history has a gap, which `/health` and `/status`
-  report. Invoices created after the gap are still vouched for; older ones fail the indexer check until an operator
-  restores the range from a backup and runs `node indexer/src/main.ts --clear-gap`. Funds are unaffected.
+  report. While a gap is recorded the indexer check fails for every invoice, since a payment in the gap may belong to
+  any of them, even to an invoice's address before it existed, until an operator restores the range from a backup
+  and runs `node indexer/src/main.ts --clear-gap` (D-061). Funds are unaffected.
 - **Who the parties are.** The factory proves a lockbox runs Lockbox code with real USDC, not who deployed it, and an
   acknowledgment proves the debtor's account signed, not who owns it. Identities are checked off-chain; the pay
   page and `/verify` say so and show the accounts to check (D-040).

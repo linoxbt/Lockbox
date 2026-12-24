@@ -126,7 +126,13 @@ export default function BusinessPage() {
                       </tr>
                     );
                   })}
-                  {s && s.invoices.length === 0 ? <tr><td colSpan={7} className="muted">No invoices yet. Create one on the right.</td></tr> : null}
+                  {s && s.invoices.length === 0 && s.archived.length === 0 ? <tr><td colSpan={7} className="muted">No invoices yet. Create one on the right.</td></tr> : null}
+                  {s && s.archived.length > 0 ? (
+                    <tr data-testid="archived-invoices"><td colSpan={7} className="muted">
+                      Invoice {s.archived.join(", ")} {s.archived.length === 1 ? "is" : "are"} archived on chain after a long idle time
+                      and not shown. Its record is kept; restoring the entry brings it back.
+                    </td></tr>
+                  ) : null}
                   {!s ? <tr><td colSpan={7} className="muted">Loading from the chain…</td></tr> : null}
                 </tbody>
               </table>

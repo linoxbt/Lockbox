@@ -105,6 +105,10 @@ function rejection(contract: string, code: number): string {
  * every failure; its `outcome` says whether the transaction may have landed.
  * `onSigned` gets the signed transaction's hash just before it is submitted.
  */
+let sentAt = 0;
+/** When this page last sent a transaction (ms): cached reads older than this are stale. */
+export const lastSentAt = () => sentAt;
+
 export async function send(
   signer: string, contract: string, method: string, args: xdr.ScVal[] = [], allowed: ExpectedCall[] = [],
   hooks: { onSigned?: (hash: string) => void } = {},
@@ -120,8 +124,11 @@ export async function send(
   const hash = Array.from(TransactionBuilder.fromXDR(signed, CONFIG.passphrase).hash(), (b) => b.toString(16).padStart(2, "0")).join("");
   hooks.onSigned?.(hash);
   try {
-    return await submitXdr(server, CONFIG.passphrase, signed);
+    const done = await submitXdr(server, CONFIG.passphrase, signed);
+    sentAt = Date.now();
+    return done;
   } catch (e) {
+    sentAt = Date.now(); // a failed or pending submit may still have changed state
     if (e instanceof TxFailedError) {
       throw new SendError(e.code !== null ? `${rejection(contract, e.code)} (tx ${e.hash.slice(0, 10)}…)` : e.message, "failed");
     }

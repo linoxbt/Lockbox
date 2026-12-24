@@ -368,9 +368,11 @@ export function indexerCoverageProblem(
   if (h.startLedger === undefined || createdLedger < h.startLedger) {
     return `invoice created at ledger ${createdLedger}, before the indexed history (from ${h.startLedger ?? "?"})`;
   }
-  // A gap only spoils invoices that existed before the history resumed.
-  if (h.historyGap && !(typeof h.historyGapUntil === "number" && createdLedger >= h.historyGapUntil)) {
-    return `indexer history has a gap that covers this invoice: ${h.historyGap}`;
+  // Any recorded gap spoils every invoice: one created before the history resumed may have been paid in it, and one
+  // created after may have been paid in it too, to its address before it existed (audit S2, final review). Nothing is
+  // vouched for until an operator restores the range and clears the gap.
+  if (h.historyGap) {
+    return `indexer history has a gap (${h.historyGap}): payments to this invoice, or to its address before it existed, may be missing`;
   }
   return null;
 }
@@ -496,6 +498,10 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
       | { events?: Array<{ name: string; ledger: number; eventId?: string }> }
       | null;
     if (!one) return [false, "the indexer has not seen this invoice"];
+    // A backend older than the S2 fix sends no beforeCreation list: treat that as unknown, not as "none".
+    if (!Array.isArray((one as { beforeCreation?: unknown }).beforeCreation)) {
+      return [false, "the indexer does not report payments made before the invoice existed: update it"];
+    }
     const created = one.events?.find((e) => e.name === "invoice_created")?.ledger ?? null;
     const latest = (await i.server.getLatestLedger()).sequence;
     const problem = indexerCoverageProblem(health, i.lockbox, created, latest, i.maxIndexerLag ?? 24);

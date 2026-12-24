@@ -60,3 +60,17 @@ test("ledger keys name the contract and the storage key of each entry", () => {
   assert.deepEqual(of.contract_data.key.vec, [{ symbol: "LockboxOf" }, { address: ids.business }]);
   assert.equal(ledgerKey({ kind: "factory-instance" }, { ...ids, factory: null }), null);
 });
+
+test("a due instance is renewed through a live invoice, never an archived one (final review)", async () => {
+  const { c, calls } = chain((t) => (t.kind === "instance" ? 10 : t.kind === "invoice" && t.id === 1n ? -3 : 100));
+  const r = await runUpkeep(c, { lockbox: LOCKBOX, invoiceIds: [1n, 2n], factory: false });
+  assert.deepEqual(calls, ["invoice 2"]);
+  assert.deepEqual(r.archived, ["invoice 1"]);
+});
+
+test("with no live invoice the instance's renewal is reported, not attempted", async () => {
+  const { c, calls } = chain((t) => (t.kind === "instance" ? 10 : t.kind === "invoice" ? -1 : 100));
+  const r = await runUpkeep(c, { lockbox: LOCKBOX, invoiceIds: [1n], factory: false });
+  assert.deepEqual(calls, []);
+  assert.ok(r.archived.some((a) => a.startsWith("lockbox instance")));
+});

@@ -248,7 +248,9 @@ async function runUpkeepIfDue(): Promise<void> {
   try {
     businessAddr ??= String(await view<string>(server, cfg.passphrase, cfg.lockbox, "business"));
     const ids = { lockbox: cfg.lockbox, factory: cfg.factory, business: businessAddr };
-    const invoiceIds = store.invoices().filter((i) => i.status === "Open" || i.status === "Financed").map((i) => i.id);
+    // Every issued invoice, settled ones too: the desks read the newest invoices whatever their state, and the
+    // lockbox instance is renewed through any one that is still live (final review).
+    const invoiceIds = store.invoices().map((i) => i.id);
     const signer = Keypair.fromSecret(need("KEEPER_SECRET"));
     const r = await runUpkeep({
       latestLedger: async () => (await server.getLatestLedger()).sequence,

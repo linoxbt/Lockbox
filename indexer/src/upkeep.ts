@@ -55,18 +55,22 @@ export async function runUpkeep(chain: UpkeepChain, opts: { lockbox: string; inv
   const [latest, live] = await Promise.all([chain.latestLedger(), chain.liveUntil(targets)]);
   const out: UpkeepResult = { checked: targets.length, minLedgersLeft: null, extended: [], archived: [] };
   const due: Target[] = [];
+  let liveInvoice: bigint | null = null;
   targets.forEach((t, i) => {
     const until = live[i];
     if (until === null || until === undefined) return;
     const left = until - latest;
+    if (t.kind === "invoice" && left >= 0 && liveInvoice === null) liveInvoice = t.id;
     out.minLedgersLeft = out.minLedgersLeft === null ? left : Math.min(out.minLedgersLeft, left);
     if (left < 0) out.archived.push(label(t));
     else if (left < RENEW_BELOW_LEDGERS) due.push(t);
   });
   const invoices = due.filter((t): t is Extract<Target, { kind: "invoice" }> => t.kind === "invoice");
   for (const t of invoices) out.extended.push({ what: label(t), tx: await chain.extendInvoice(t.id) });
-  if (due.some((t) => t.kind === "instance") && invoices.length === 0 && opts.invoiceIds.length > 0) {
-    out.extended.push({ what: "lockbox instance", tx: await chain.extendInvoice(opts.invoiceIds[0]!) });
+  // lockbox.extend(id) renews the instance too, but only for an invoice whose entry is still live.
+  if (due.some((t) => t.kind === "instance") && invoices.length === 0) {
+    if (liveInvoice !== null) out.extended.push({ what: "lockbox instance", tx: await chain.extendInvoice(liveInvoice) });
+    else out.archived.push("lockbox instance: no live invoice to renew it through");
   }
   if (due.some((t) => t.kind === "factory-instance" || t.kind === "factory-entry")) {
     out.extended.push({ what: "factory entries", tx: await chain.extendFactory() });
@@ -98,7 +102,11 @@ export function ledgerKey(t: Target, ids: { lockbox: string; factory: string | n
 export async function liveUntilFromRpc(server: rpc.Server, targets: Target[], ids: { lockbox: string; factory: string | null; business: string }): Promise<(number | null)[]> {
   const keys = targets.map((t) => ledgerKey(t, ids));
   const real = keys.filter((k): k is xdr.LedgerKey => k !== null);
-  const res = real.length ? await server.getLedgerEntries(...real) : { entries: [] };
-  const byKey = new Map(res.entries.map((e) => [e.key.toXDR("base64"), e.liveUntilLedgerSeq ?? null]));
+  // RPC takes at most 200 keys per request.
+  const byKey = new Map<string, number | null>();
+  for (let i = 0; i < real.length; i += 200) {
+    const res = await server.getLedgerEntries(...real.slice(i, i + 200));
+    for (const e of res.entries) byKey.set(e.key.toXDR("base64"), e.liveUntilLedgerSeq ?? null);
+  }
   return keys.map((k) => (k ? byKey.get(k.toXDR("base64")) ?? null : null));
 }

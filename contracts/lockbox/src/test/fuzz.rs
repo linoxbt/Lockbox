@@ -22,6 +22,12 @@ use crate::{Error, InvoiceStatus};
 
 const INVOICE: i128 = 100 * USDC;
 
+/// Each property test's case count: its default, or PROPTEST_CASES when set (e.g. `PROPTEST_CASES=2000`), which a
+/// literal in the config would otherwise override.
+fn cases(default: u32) -> u32 {
+    std::env::var("PROPTEST_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
 #[derive(Clone, Debug)]
 enum Op {
     Inflow(i128),
@@ -49,7 +55,7 @@ fn op() -> impl Strategy<Value = Op> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(128), ..ProptestConfig::default() })]
 
     #[test]
     fn money_invariants(
@@ -227,7 +233,7 @@ fn pre() -> impl Strategy<Value = Pre> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(128), ..ProptestConfig::default() })]
 
     /// 5. A financier's signed advance only ever opens the exact request it
     ///    checked: never one created after a revoke.
@@ -348,7 +354,7 @@ fn round() -> impl Strategy<Value = Round> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: cases(64), ..ProptestConfig::default() })]
 
     /// Several financings one after another, by two financiers, while time passes and the issuer freezes and
     /// unfreezes the financier of the round (audit G8):
