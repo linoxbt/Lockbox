@@ -65,10 +65,18 @@ const defaultNetwork = process.env.LOCKBOX_NETWORK || "testnet";
 if (defaultNetwork !== "testnet" && defaultNetwork !== "mainnet") problems.push(`LOCKBOX_NETWORK must be testnet or mainnet, got ${defaultNetwork}`);
 if (defaultNetwork === "mainnet" && !mainnet) problems.push("LOCKBOX_NETWORK=mainnet, but no mainnet values were given (MAINNET_LOCKBOX_ID, ...)");
 
-/** The commit this build is made from: Netlify's COMMIT_REF, else the checkout's HEAD. Shown on /status. */
+/**
+ * The commit this build is made from, shown on /status and used to pin the proof page's links. A Netlify upload
+ * builds in a temporary repository whose HEAD and COMMIT_REF name no real commit, so the deploy step writes the real
+ * one to .build-commit in the clean clone it uploads (AGENTS.md, Hosting). git is asked only outside Netlify. With
+ * neither, the commit is unknown and the proof links point at main: never a commit that may not exist.
+ */
 const buildCommit = (() => {
-  if (/^[0-9a-f]{7,40}$/.test(process.env.COMMIT_REF ?? "")) return process.env.COMMIT_REF!;
-  try { return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; }
+  const ok = (s: string) => (/^[0-9a-f]{40}$/.test(s) ? s : "");
+  const file = resolve(import.meta.dirname, "..", ".build-commit");
+  if (existsSync(file)) return ok(readFileSync(file, "utf8").trim());
+  if (process.env.NETLIFY) return "";
+  try { return ok(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return ""; }
 })();
 
 const values = {

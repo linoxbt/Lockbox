@@ -31,3 +31,6 @@ web/AGENTS.md
 *.mkv
 *.wav
 *.mp3
+
+# Written by the Netlify deploy step into the clean clone it uploads (web/next.config.ts).
+.build-commit
