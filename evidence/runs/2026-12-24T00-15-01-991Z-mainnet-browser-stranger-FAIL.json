@@ -1,0 +1,30 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "stranger",
+  "network": "mainnet",
+  "app": "https://lockbox-app-mainnet-production.up.railway.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T00:15:01.991Z",
+  "finishedAt": "2026-12-24T00:16:31.087Z",
+  "result": "FAIL",
+  "passed": 0,
+  "total": 1,
+  "transactions": 0,
+  "summary": "A wallet with no part in any invoice: the app keeps it read-only, and a pay link for a contract the factory didn't make shows Don't pay. No transaction is sent.",
+  "error": "connect a stranger's wallet on the business screen: read-only: browserContext.waitForEvent: Timeout 60000ms exceeded while waiting for event \"page\"",
+  "wallets": {
+    "stranger": ""
+  },
+  "walletPrompts": [],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "stranger",
+      "name": "connect a stranger's wallet on the business screen: read-only",
+      "ok": false,
+      "at": "2026-12-24T00:15:02.196Z",
+      "error": "browserContext.waitForEvent: Timeout 60000ms exceeded while waiting for event \"page\"",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-01-connect-a-stranger-s-wallet-on-the-business-screen-read-only.png"
+    }
+  ]
+}

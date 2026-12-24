@@ -1,0 +1,56 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "stranger",
+  "network": "mainnet",
+  "app": "https://lockbox-app-mainnet-production.up.railway.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T00:17:01.531Z",
+  "finishedAt": "2026-12-24T00:18:06.026Z",
+  "result": "FAIL",
+  "passed": 2,
+  "total": 3,
+  "transactions": 0,
+  "summary": "A wallet with no part in any invoice: the app keeps it read-only, and a pay link for a contract the factory didn't make shows Don't pay. No transaction is sent.",
+  "error": "open a real invoice's pay link: cannot acknowledge someone else's invoice: no refusal shown",
+  "wallets": {
+    "stranger": ""
+  },
+  "walletPrompts": [
+    {
+      "wallet": "stranger",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-01-stranger-varial-connect.png",
+      "text": "lockbox-app-mainnet-production.up.railway.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-app-mainnet-production.up.railway.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGDPB…JWNP\nNetwork\nMain Net\nCancel\nConnect anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "stranger",
+      "name": "connect a stranger's wallet on the business screen: read-only",
+      "ok": true,
+      "at": "2026-12-24T00:17:01.674Z",
+      "note": "not the business of this lockbox: read-only; withdraw: Only the business can do this",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-01-connect-a-stranger-s-wallet-on-the-business-screen-read-only.png"
+    },
+    {
+      "n": 2,
+      "actor": "stranger",
+      "name": "open the financier screen: read-only, cannot advance",
+      "ok": true,
+      "at": "2026-12-24T00:17:15.427Z",
+      "note": "Signed in as GDPBR5…ERJWNPdisconnect",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-02-open-the-financier-screen-read-only-cannot-advance.png"
+    },
+    {
+      "n": 3,
+      "actor": "stranger",
+      "name": "open a real invoice's pay link: cannot acknowledge someone else's invoice",
+      "ok": false,
+      "at": "2026-12-24T00:17:18.541Z",
+      "error": "no refusal shown",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-03-open-a-real-invoice-s-pay-link-cannot-acknowledge-someone-else-s-invoice.png"
+    }
+  ]
+}

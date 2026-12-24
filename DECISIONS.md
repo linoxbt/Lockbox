@@ -1186,7 +1186,7 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
 - **Hosting.** Railway services `lockbox-api-mainnet` (volume at `/data`) and `lockbox-app-mainnet`, beside the testnet
   ones. The API first ran with `--no-keeper` (a start-command override) until the keeper's key was set on the service
   with the owner's approval; the keeper has run since Dec 22. Its 4 XLM is under the 5 XLM low-balance warning, so
-  `/health` flags it, though at ~0.001 XLM a sweep it covers thousands of sweeps. **Unverified:** a real browser wallet paying on mainnet.
+  `/health` flags it, though at ~0.001 XLM a sweep it covers thousands of sweeps. A real browser wallet paying on mainnet was unverified here; D-053 covers it.
 - **Same code as testnet.** The mainnet deploy uses the same lockbox and factory wasm as the testnet deployment of
   D-050 (`4b74ce3a…dfc6`, `a18a6d2b…8a44`).
 
@@ -1208,3 +1208,35 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
   transaction tables were removed; the runs behind the results now live in `evidence/`.
 - **Not done here.** The GitHub description is a repository setting that this environment cannot write; the owner
   sets it. The leftover `claude/…` branch is left for the owner to delete.
+
+## D-053 Live mainnet runs in a real browser with a real wallet extension (Dec 24)
+
+- **Request.** The owner asked for live tests with a few XLM, many wallets whose recovery phrases go to the owner,
+  recorded browser runs, the results in `evidence/` and the README, and a proof page, following the owner's other
+  repositories: one append-only record per run, pass or fail, receipts per step, screenshots.
+- **How.** `scripts/live-runs.sh` fetches Varial (formerly Freighter) from the Chrome Web Store, unpacks it, and runs
+  `scripts/tools/live-mainnet.ts`: one Chromium profile per wallet, each imported from its recovery phrase through
+  Varial's own onboarding, driving the hosted mainnet app. Every transaction is approved in Varial's prompt; nothing
+  is injected (the app's test-key hook is off in mainnet builds). Each run writes `evidence/runs/<time>-mainnet-browser-
+  <run>-PASS|FAIL.json`; screenshots go to `evidence/mainnet/browser-2026-12-24/screens/`; videos of every browser go
+  to `demo-out/live-runs/` (out of git). Six throwaway wallets (`live-fin-1/2`, `live-client-1/2/3`, `live-stranger`)
+  were created and funded from the owner's wallet; their keys stay in `.local/stellar-mainnet` and were given to the
+  owner.
+- **Runs.** `stranger` (read-only screens, no-USDC wallet, forged pay link), `advance` (advance, payment, keeper
+  repayment, withdrawal), `release`, `refused` (a request larger than what is still due fails both history checks).
+  All pass; `advance` and `refused` finished on resumed attempts on the same invoice, and every attempt is kept.
+  26 run transactions plus 16 setup transactions, all successful, 0.468 XLM in fees (`transactions.json`; `pnpm verify`).
+- **Findings.**
+  1. The pay page offered Pay to a wallet with no USDC trustline: the USDC contract refuses that balance read
+     (`Error(Contract, #13)`), so the check was skipped. That read now counts as zero (`web/lib/chain.ts`).
+  2. The mainnet app's prefilled financier and client were the demo accounts closed on Dec 22 (D-051). The checklist
+     refused the request naming the closed financier. The hosted app's `FINANCIER` and `CLIENT` now name
+     `live-fin-1` and `live-client-1`.
+  3. Varial shows "This site was flagged as malicious" on every connect and signature, on all three Lockbox domains.
+     Its backend's Blockaid scan answers `is_malicious: true`, attack type `other`, with no feature listed; for a
+     known dapp it answers false (`site-scan.json`). **Unverified:** the cause. The likely remedies are a false-positive
+     report to Blockaid and a custom domain; both are the owner's to do.
+  4. Within two minutes of the wallets' creation, look-alike vanity addresses sent 0.0001 USDC to each of them and to
+     the owner's wallet (`address-poisoning.json`). Addresses must never be copied from a history view.
+- **Recorder gap.** One step of a failed `refused` attempt sent a withdrawal before its request and kept only the
+  request's hash; `transactions.json`, built from Horizon, has both, and the script now keeps every hash of a step.

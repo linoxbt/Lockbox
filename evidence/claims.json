@@ -20,63 +20,127 @@
       "claim": "111 contract tests pass (100 lockbox, 9 factory, 2 spike)",
       "value": 111,
       "evidence": "evidence/tests/contracts.txt",
-      "check": { "kind": "tests", "command": "pnpm test:contracts", "pattern": "test result: ok\\. (\\d+) passed" }
+      "check": {
+        "kind": "tests",
+        "command": "pnpm test:contracts",
+        "pattern": "test result: ok\\. (\\d+) passed"
+      }
     },
     {
       "id": "ts-tests",
       "claim": "64 TypeScript tests pass (36 core, 28 indexer)",
       "value": 64,
       "evidence": "evidence/tests/js.txt",
-      "check": { "kind": "tests", "command": "pnpm test:js", "pattern": "# pass (\\d+)" }
+      "check": {
+        "kind": "tests",
+        "command": "pnpm test:js",
+        "pattern": "# pass (\\d+)"
+      }
     },
     {
       "id": "browser-e2e",
       "claim": "36 browser steps pass on live testnet, and its 17 transactions succeeded",
       "value": 36,
       "evidence": "evidence/testnet/browser-e2e-2026-12-22.log",
-      "check": { "kind": "log", "network": "testnet", "passLine": "web e2e: PASS", "steps": 36, "transactions": 17 }
+      "check": {
+        "kind": "log",
+        "network": "testnet",
+        "passLine": "web e2e: PASS",
+        "steps": 36,
+        "transactions": 17
+      }
     },
     {
       "id": "testnet-demo",
       "claim": "Testnet demo: 12 transactions succeeded and 8 wrong moves were refused",
       "value": 12,
       "evidence": "evidence/testnet/demo-2026-12-22.md",
-      "check": { "kind": "walkthrough", "network": "testnet", "transactions": 12, "refusals": 8 }
+      "check": {
+        "kind": "walkthrough",
+        "network": "testnet",
+        "transactions": 12,
+        "refusals": 8
+      }
     },
     {
       "id": "mainnet-demo",
       "claim": "Mainnet demo with real USDC: 13 transactions succeeded and 8 wrong moves were refused",
       "value": 13,
       "evidence": "evidence/mainnet/demo-2026-12-22.md",
-      "check": { "kind": "walkthrough", "network": "mainnet", "transactions": 13, "refusals": 8 }
+      "check": {
+        "kind": "walkthrough",
+        "network": "mainnet",
+        "transactions": 13,
+        "refusals": 8
+      }
+    },
+    {
+      "id": "mainnet-browser",
+      "claim": "4 live runs on mainnet in a real browser pass (31 steps): 26 real-USDC transactions, 25 of them signed in the Varial (Freighter) extension's own prompt, all successful",
+      "value": 4,
+      "evidence": "evidence/mainnet/browser-2026-12-24/transactions.json",
+      "check": {
+        "kind": "browser-runs",
+        "network": "mainnet",
+        "pattern": "mainnet-browser",
+        "runs": [
+          "stranger",
+          "advance",
+          "release",
+          "refused"
+        ],
+        "steps": 31,
+        "transactions": 26,
+        "signedInWallet": 25,
+        "feesStroops": 4680598
+      }
     },
     {
       "id": "mainnet-cost",
       "claim": "The whole mainnet deploy and demo cost 30.78 XLM in network fees, over 28 transactions",
       "value": 307790251,
       "evidence": "evidence/mainnet/fees.json",
-      "check": { "kind": "fees", "network": "mainnet", "transactions": 28 }
+      "check": {
+        "kind": "fees",
+        "network": "mainnet",
+        "transactions": 28
+      }
     },
     {
       "id": "factory-origin",
       "claim": "On both networks the factory vouches for the lockbox and refuses other contracts",
       "value": 2,
       "evidence": "evidence/claims.json#deployments",
-      "check": { "kind": "contracts" }
+      "check": {
+        "kind": "contracts"
+      }
     },
     {
       "id": "same-code",
       "claim": "Testnet and mainnet run byte-identical lockbox code",
       "value": 1,
       "evidence": "evidence/claims.json#deployments",
-      "check": { "kind": "wasm" }
+      "check": {
+        "kind": "wasm"
+      }
     },
     {
       "id": "hosted",
       "claim": "Both hosted backends are caught up with the chain",
       "value": 2,
       "evidence": "evidence/claims.json#deployments",
-      "check": { "kind": "hosted" }
+      "check": {
+        "kind": "hosted"
+      }
+    },
+    {
+      "id": "proof-page",
+      "claim": "The app's /proof page shows exactly what evidence/ records",
+      "value": 1,
+      "evidence": "web/lib/proof-data.json",
+      "check": {
+        "kind": "proof-page"
+      }
     }
   ]
 }

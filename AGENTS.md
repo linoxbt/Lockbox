@@ -31,6 +31,7 @@ test (`pnpm --filter @lockbox/tools exec playwright install chromium` once on a 
 | `pnpm web` | Next.js dev server on :3000 (`pnpm web:build`, `pnpm web:start`) |
 | `pnpm demo` | the scripted testnet demo |
 | `pnpm test:web` | headless browser end-to-end on testnet; needs `pnpm indexer` and either `pnpm web` or a production build made with `NEXT_PUBLIC_TEST_WALLET=1` |
+| `CONFIRM_MAINNET=yes scripts/live-runs.sh` | live mainnet runs in Chromium with the Varial wallet extension; spends real USDC from throwaway wallets, writes `evidence/runs/` (D-053) |
 | `pnpm verify` | re-checks every README results number against `evidence/` and the chain (`--tests` re-runs the suites); read-only, reads mainnet, so never in CI |
 
 CI (`.github/workflows/ci.yml`) runs on every push to `main`: secret scan, `cargo fmt`, the wasm build through a pinned

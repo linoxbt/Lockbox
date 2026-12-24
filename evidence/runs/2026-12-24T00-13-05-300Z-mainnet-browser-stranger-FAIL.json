@@ -1,0 +1,27 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "stranger",
+  "network": "mainnet",
+  "app": "https://lockbox-app-mainnet-production.up.railway.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T00:13:05.300Z",
+  "finishedAt": "2026-12-24T00:13:37.981Z",
+  "result": "FAIL",
+  "passed": 0,
+  "total": 1,
+  "transactions": 0,
+  "summary": "A wallet with no part in any invoice: the app keeps it read-only, and a pay link for a contract the factory didn't make shows Don't pay. No transaction is sent.",
+  "error": "connect a stranger's wallet on the business screen: read-only: locator.click: Timeout 30000ms exceeded.",
+  "wallets": {},
+  "walletPrompts": [],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "stranger",
+      "name": "connect a stranger's wallet on the business screen: read-only",
+      "ok": false,
+      "at": "2026-12-24T00:13:05.530Z",
+      "error": "locator.click: Timeout 30000ms exceeded."
+    }
+  ]
+}

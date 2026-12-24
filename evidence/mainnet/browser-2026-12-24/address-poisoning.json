@@ -1,0 +1,105 @@
+{
+  "what": "Payments of 0.0001 USDC sent to the run wallets by strangers, minutes after the wallets were created. Each sender is a vanity address with the same first and last characters as one of the run wallets, so it looks like that wallet in a shortened history view: copying an address from history instead of from a trusted source sends money to the impostor. None of these is a Lockbox transaction.",
+  "payments": [
+    {
+      "hash": "7f2af5bd33d3797f2a87a9143743b56bd6e7baa2dda3f62d207af39efd27400b",
+      "at": "2026-12-23T23:59:58Z",
+      "from": "GBXTGNYLYY6PYXC3DQ5FT4QSADDAB2PQKB4PZB4IZCB43UOT3JXBIW6B",
+      "looksLike": "live-fin-1",
+      "looksLikeAddress": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "14a25234103cacade0f3c47f7eda00814ed27e9c6274f904aac1ffd7a30faf70",
+      "at": "2026-12-23T23:59:58Z",
+      "from": "GBBTRJJUZZWLY3LDIPN2HN2TZMIOZ6W3UHLMHEQRI4M326KT5CDHWOHK",
+      "looksLike": "business",
+      "looksLikeAddress": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "to": "live-fin-1",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "f52f26d904376507e9b0f7b65b51ef0c1d8a0c3dca7fb67ea014a9880ebc7d55",
+      "at": "2026-12-24T00:00:13Z",
+      "from": "GDL4OWQEW22HAIKPVZRSFJKSYVFXE57SBDDIB3YWON2PU7NMUJUUS3DH",
+      "looksLike": "live-fin-2",
+      "looksLikeAddress": "GDL4USHUCHLOAEOS6NY5CITTCIRYZDB7Y5OQ2BXEM6M545L3PAMTS3DH",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "ed02bc4296dcfef3878a7c0e3b4fb39c33384265933f04b163f325e836cd6573",
+      "at": "2026-12-24T00:00:28Z",
+      "from": "GC4J7RC57ASAOUYBXLI65UW7DH6CQ3B65JAD7HF6YA4WNGJAVQM4LQMN",
+      "looksLike": "live-client-1",
+      "looksLikeAddress": "GC4JV3XMUSGD7XX57SVNH53HLO7C4EZQLAFIGGXOEZCLTNYJMNBWLQMN",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "a94e0b686487efb02d21b3c0a0ea58b585d80bc90e6fd64389a84e60162c49e3",
+      "at": "2026-12-24T00:00:28Z",
+      "from": "GBBTRJJUZZWLY3LDIPN2HN2TZMIOZ6W3UHLMHEQRI4M326KT5CDHWOHK",
+      "looksLike": "business",
+      "looksLikeAddress": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "to": "live-client-1",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "0b99b889a462fe92da66896255734006793b22de7dccc8879c6d023e5c5ade16",
+      "at": "2026-12-24T00:00:43Z",
+      "from": "GDKZNMR2SITPKBEBBHIQVQPEQXZ6ARBEZWCTLZI5CX3VXWUAY7L6HJQZ",
+      "looksLike": "live-client-2",
+      "looksLikeAddress": "GDKZJSIAFJLPXTDD7FJ4I6DPYPBWZRBME36QIF6ELGR2JH6U2BDIHJQZ",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "3e9668f77ccf2d4e2837c718e335d9f97ffe48dc21cce0685a4b9d649aed8fcc",
+      "at": "2026-12-24T00:00:43Z",
+      "from": "GBBTRJJUZZWLY3LDIPN2HN2TZMIOZ6W3UHLMHEQRI4M326KT5CDHWOHK",
+      "looksLike": "business",
+      "looksLikeAddress": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "to": "live-client-2",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "c081a6b806fab4e8bdbab65d6e97af9aa0ca857b5e57d1578ec6feb70170866c",
+      "at": "2026-12-24T00:00:58Z",
+      "from": "GDHKOUI7J3F7JGPMIO36L5HNAE2T4K3UVDN3IEX5QAUKRFIYYIR7NQIZ",
+      "looksLike": "live-client-3",
+      "looksLikeAddress": "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "21908c5d79b2783d493343ac1fdb3b6bc2123779eeee9ad906fbd8fae207f534",
+      "at": "2026-12-24T00:01:13Z",
+      "from": "GDPBWU7LJGFHNQWV2JMSBHBABL6VIHUMMO53SKZOUIOK4DBMUQ7CJWNP",
+      "looksLike": "live-stranger",
+      "looksLikeAddress": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP",
+      "to": "business",
+      "amount": "0.0001000",
+      "asset": null
+    },
+    {
+      "hash": "a7ae1499417302b98275b9cde58fe2097ecb0ff7671881ee3bca9cf3f0d5ee5c",
+      "at": "2026-12-24T00:01:13Z",
+      "from": "GBBTRJJUZZWLY3LDIPN2HN2TZMIOZ6W3UHLMHEQRI4M326KT5CDHWOHK",
+      "looksLike": "business",
+      "looksLikeAddress": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "to": "live-stranger",
+      "amount": "0.0001000",
+      "asset": null
+    }
+  ]
+}

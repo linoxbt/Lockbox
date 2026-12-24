@@ -642,3 +642,26 @@ html.menu-lock, html.menu-lock body { overflow: hidden; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 .invoice-card .card-mark { position: absolute; right: 30px; bottom: 30px; color: var(--text); opacity: 0.9; }
+
+/* Proof page */
+.proof-check .row-actions { align-items: center; }
+.proof-intro { margin-bottom: 18px; }
+.proof-run { margin-bottom: 18px; }
+.proof-attempt { margin-top: 18px; }
+.proof-attempt-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.proof-note { font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+.proof-failed td { opacity: 0.72; }
+.proof-shots { white-space: nowrap; }
+.proof-shots img { width: 88px; height: 56px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line-2); margin-right: 6px; vertical-align: middle; background: var(--bg-3); }
+.proof-shots a:hover img { border-color: var(--text-2); }
+.proof-mark { display: inline-block; width: 16px; text-align: center; font-weight: 600; }
+.proof-mark.good { color: var(--good); }
+.proof-mark.bad { color: var(--bad, #f08a8a); }
+.proof-mark.warn { color: var(--warn, #e8c26b); }
+.proof-setup { margin-top: 14px; }
+.proof-setup summary { cursor: pointer; color: var(--text-2); }
+pre.code { font: 13px/1.6 var(--mono); color: var(--text); background: var(--bg-3); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 12px 0; overflow-x: auto; }
+.numbered > li { min-width: 0; }
+details.proof-attempt > summary { cursor: pointer; list-style: none; flex-wrap: wrap; }
+details.proof-attempt > summary::-webkit-details-marker { display: none; }
+.proof-why { flex-basis: 100%; overflow-wrap: anywhere; }

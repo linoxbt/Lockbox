@@ -23,6 +23,7 @@ trust Maya to pay anyone back, so a lender can say yes.
 | Browser test on live testnet | 36 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-22.log) |
 | Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
 | Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
+| Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (31 steps); 26 real-USDC transactions succeeded, 25 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
 | Cost of the whole mainnet deploy and demo | 30.78 XLM in network fees, over 28 transactions | [mainnet/fees.json](evidence/mainnet/fees.json) |
 | Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
 | Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |
@@ -338,6 +339,10 @@ The runs behind the [results table](#results), with every step, signer and trans
   simulation, so it shows the contract's error code instead of a transaction.
 - [Browser test log](evidence/testnet/browser-e2e-2026-12-22.log) (`pnpm test:web`), signing with injected keys.
 - [Mainnet demo](evidence/mainnet/demo-2026-12-22.md) with real USDC, and [every fee it paid](evidence/mainnet/fees.json).
+- [Live mainnet runs in a real browser](evidence/mainnet/browser-2026-12-24/README.md) (`scripts/live-runs.sh`): one
+  Chromium profile per wallet with the Varial (formerly Freighter) extension from the Chrome Web Store, real USDC,
+  every wallet prompt and app screen captured. They found two app gaps, now fixed, and two things a real user meets:
+  the wallet flags every Lockbox domain as malicious, and address-poisoning payments arrive within minutes.
 
 `pnpm verify` checks each of these against the chain again.
 
@@ -412,7 +417,8 @@ with unverified points marked.
 - **Money (testnet).** Circle's testnet USDC, which has no value. The [mainnet](#mainnet) deployment uses real USDC.
 - **Parties.** On testnet the business, financier, client and keeper are throwaway accounts. On mainnet the business
   is the owner's wallet and the other three are small accounts it created for the demo.
-- **Wallets in automated tests.** The browser test signs with injected keys instead of a wallet extension.
+- **Wallets in the testnet browser test.** `pnpm test:web` signs with injected keys; the mainnet live runs sign in
+  the real Varial (Freighter) extension.
 - **The invoice document.** The app hashes the invoice number; a real deployment would hash the document itself.
 
 Everything else is real: the contracts run on testnet and mainnet, the indexer reads real events, and the keeper
@@ -427,8 +433,9 @@ signs real transactions.
   (`DEMO_INVOICE`, `DEMO_PRINCIPAL`, `DEMO_FEE`).
 - **Pricing is out of scope.** The fee is a number agreed in the request; there is no credit scoring or KYC.
 - **No legal assignment** of the receivable beyond the debtor's on-chain acknowledgment.
-- **Wallet extensions.** The browser test signs with injected keys; Freighter, xBull and Albedo have not been
-  exercised by automated tests.
+- **Wallet extensions.** Varial (formerly Freighter) is exercised on mainnet by the live runs; xBull and Albedo are
+  not. Varial shows "This site was flagged as malicious" on every Lockbox domain: its scanner, Blockaid, returns that
+  verdict with no listed reason ([site-scan.json](evidence/mainnet/browser-2026-12-24/site-scan.json)).
 
 ## Repository layout
 

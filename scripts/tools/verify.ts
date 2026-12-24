@@ -8,11 +8,12 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Address, rpc } from "@stellar/stellar-sdk";
 import { MAINNET, TESTNET, view, type Network } from "@lockbox/core";
+import { proofJson } from "./proof-data.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const runTests = process.argv.includes("--tests");
@@ -112,6 +113,54 @@ async function check(c: Claim): Promise<Result> {
         ...(await allSucceeded(net(k.network), txs)),
       ];
       return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `${txs.length}/${txs.length} successful on ${k.network}; ${refusals} refusals recorded` };
+    }
+    case "proof-page": {
+      const want = proofJson();
+      const have = read(c.evidence);
+      return have === want ? { ok: true, detail: `${c.evidence} matches evidence/ (scripts/tools/proof-data.ts)` }
+        : { ok: false, detail: `${c.evidence} is stale: run node scripts/tools/proof-data.ts` };
+    }
+    case "browser-runs": {
+      // evidence/<ledger>: every transaction of the live runs, from Horizon; evidence/runs/: one record per run.
+      const ledger = JSON.parse(read(c.evidence)) as { transactions: { hash: string; phase: string; signedWith: string; feeStroops: number; record?: string }[] };
+      const runTx = ledger.transactions.filter((t) => t.phase === "run");
+      const problems: string[] = [];
+      const passed: string[] = [];
+      const recorded = new Set<string>();
+      let steps = 0;
+      const records = readdirSync(resolve(ROOT, "evidence/runs")).filter((f) => f.includes(k.pattern)).sort();
+      for (const name of k.runs as string[]) {
+        const pass = records.filter((f) => f.includes(`-${name}-PASS.json`)).at(-1);
+        if (!pass) { problems.push(`no PASS record for the ${name} run`); continue; }
+        const r = JSON.parse(read(`evidence/runs/${pass}`)) as { result: string; passed: number; total: number };
+        if (r.result !== "PASS" || r.passed !== r.total) problems.push(`${pass}: ${r.passed}/${r.total}`);
+        passed.push(name);
+        steps += r.passed;
+      }
+      for (const f of records) {
+        const r = JSON.parse(read(`evidence/runs/${f}`)) as { steps: { tx?: string; alsoTx?: string[] }[] };
+        for (const s of r.steps) for (const h of [s.tx, ...(s.alsoTx ?? [])]) if (h && /^[0-9a-f]{64}$/.test(h)) recorded.add(h);
+      }
+      const inLedger = new Set(runTx.map((t) => t.hash));
+      for (const h of recorded) if (!inLedger.has(h)) problems.push(`${h.slice(0, 12)}… is in a run record but not in ${c.evidence}`);
+      const got = await transactions(net(k.network), ledger.transactions.map((t) => t.hash));
+      let fees = 0;
+      for (const t of ledger.transactions) {
+        const h = got.get(t.hash);
+        if (!h?.successful) problems.push(`${t.hash.slice(0, 12)}… not successful on ${k.network}`);
+        else if (Number(h.fee_charged) !== t.feeStroops) problems.push(`${t.hash.slice(0, 12)}… charged ${h.fee_charged}, recorded ${t.feeStroops}`);
+        else fees += Number(h.fee_charged);
+      }
+      const varial = runTx.filter((t) => t.signedWith === "Varial").length;
+      if (passed.length !== c.value) problems.push(`${passed.length} runs pass, not ${c.value}`);
+      if (steps !== k.steps) problems.push(`${steps} steps pass, not ${k.steps}`);
+      if (runTx.length !== k.transactions) problems.push(`${runTx.length} run transactions, not ${k.transactions}`);
+      if (varial !== k.signedInWallet) problems.push(`${varial} signed in the wallet, not ${k.signedInWallet}`);
+      if (fees !== k.feesStroops) problems.push(`Horizon total ${fees / 1e7} XLM, claimed ${k.feesStroops / 1e7}`);
+      return problems.length ? { ok: false, detail: problems.join("; ") } : {
+        ok: true,
+        detail: `${passed.join(", ")} pass (${steps} steps); ${runTx.length} run transactions (${varial} signed in Varial) and ${ledger.transactions.length - runTx.length} setup, all successful; ${(fees / 1e7).toFixed(7)} XLM`,
+      };
     }
     case "fees": {
       const rec = JSON.parse(read(c.evidence)) as { transactions: { hash: string; feeStroops: number }[]; totalFeeStroops: number };

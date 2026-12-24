@@ -1,0 +1,160 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "refused",
+  "network": "mainnet",
+  "app": "https://lockbox-app-mainnet-production.up.railway.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T00:49:47.016Z",
+  "finishedAt": "2026-12-24T00:53:05.809Z",
+  "result": "FAIL",
+  "passed": 7,
+  "total": 8,
+  "transactions": 4,
+  "summary": "A partly paid invoice: the financier's checklist fails its payment-history checks and Advance stays disabled; the business revokes the request.",
+  "error": "the checklist refuses: the invoice was already paid into: the history checks should fail: {\"factory\":true,\"usdc\":true,\"terms\":true,\"invoice\":true,\"rpc\":true,\"indexer\":true}",
+  "wallets": {
+    "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+    "client": "GDHKREPRGO7RMZBA7A4BVRAGTD5TI23CCON63MOFW2GZ2VSEFAYONQIZ",
+    "financier": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B"
+  },
+  "walletPrompts": [
+    {
+      "wallet": "business",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-01-business-varial-connect.png",
+      "text": "lockbox-app-mainnet-production.up.railway.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-app-mainnet-production.up.railway.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-02-business-varial-create.png",
+      "text": "Confirm Transaction\nlockbox-app-mainnet-production.up.railway.app\nThis site was flagged as malicious\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.099694 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-07-business-varial-withdraw.png",
+      "text": "Confirm Transaction\nlockbox-app-mainnet-production.up.railway.app\nThis site was flagged as malicious\nUSDC\n+0.04\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.0012199 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "business",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-07-business-varial-request.png",
+      "text": "Confirm Transaction\nlockbox-app-mainnet-production.up.railway.app\nThis site was flagged as malicious\nWallet\nGBBT…WOHK\nNetwork\nMain Net\nFee\n0.0448541 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-03-client-varial-connect.png",
+      "text": "lockbox-app-mainnet-production.up.railway.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-app-mainnet-production.up.railway.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGDHK…NQIZ\nNetwork\nMain Net\nCancel\nConnect anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-05-client-varial-ack.png",
+      "text": "Confirm Transaction\nlockbox-app-mainnet-production.up.railway.app\nThis site was flagged as malicious\nWallet\nGDHK…NQIZ\nNetwork\nMain Net\nFee\n0.0008996 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "client",
+      "kind": "sign-transaction",
+      "clicked": "Confirm anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-06-client-varial-pay.png",
+      "text": "Confirm Transaction\nlockbox-app-mainnet-production.up.railway.app\nThis site was flagged as malicious\nUSDC\n-0.04\nWallet\nGDHK…NQIZ\nNetwork\nMain Net\nFee\n0.0011733 XLM\nMemo\nNone\nTransaction details\nCancel\nConfirm anyway"
+    },
+    {
+      "wallet": "financier",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-08-financier-varial-connect.png",
+      "text": "lockbox-app-mainnet-production.up.railway.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-app-mainnet-production.up.railway.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGBXT…IW6B\nNetwork\nMain Net\nCancel\nConnect anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "business",
+      "name": "connect the business wallet in Varial",
+      "ok": true,
+      "at": "2026-12-24T00:49:47.064Z",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-01-connect-the-business-wallet-in-varial.png"
+    },
+    {
+      "n": 2,
+      "actor": "business",
+      "name": "create a 0.10 USDC invoice for the client",
+      "ok": true,
+      "at": "2026-12-24T00:50:00.555Z",
+      "tx": "885f9adccc7e536f586b0bb6af16d3eab954eb25064ca7bbdd7355629182f36b",
+      "note": "invoice 6, LIVE-202612240045-C",
+      "explorer": "https://stellar.expert/explorer/public/tx/885f9adccc7e536f586b0bb6af16d3eab954eb25064ca7bbdd7355629182f36b",
+      "wallet": "evidence/mainnet/browser-2026-12-24/screens/refused-02-business-varial-create.png",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-02-create-a-0-10-usdc-invoice-for-the-client.png"
+    },
+    {
+      "n": 3,
+      "actor": "client",
+      "name": "open the pay link and connect the client wallet",
+      "ok": true,
+      "at": "2026-12-24T00:50:16.250Z",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-03-open-the-pay-link-and-connect-the-client-wallet.png"
+    },
+    {
+      "n": 4,
+      "actor": "client",
+      "name": "a wrong invoice number is refused before signing",
+      "ok": true,
+      "at": "2026-12-24T00:50:31.740Z",
+      "note": "That doesn't match this invoice's reference. Check the number on your invoice (ReferenceMismatch)",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-04-a-wrong-invoice-number-is-refused-before-signing.png"
+    },
+    {
+      "n": 5,
+      "actor": "client",
+      "name": "acknowledge with the right number",
+      "ok": true,
+      "at": "2026-12-24T00:50:31.983Z",
+      "tx": "5847aa2348d6f1e4988421df46e0526b5d00bcac266babc7e98a7ad7c2ca930e",
+      "explorer": "https://stellar.expert/explorer/public/tx/5847aa2348d6f1e4988421df46e0526b5d00bcac266babc7e98a7ad7c2ca930e",
+      "wallet": "evidence/mainnet/browser-2026-12-24/screens/refused-05-client-varial-ack.png",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-05-acknowledge-with-the-right-number.png"
+    },
+    {
+      "n": 6,
+      "actor": "client",
+      "name": "pay 0.04 of 0.10",
+      "ok": true,
+      "at": "2026-12-24T00:50:45.636Z",
+      "tx": "73e8e2b3101ee440dfc67b9a46970bf988f064999280137c69b59248da314efe",
+      "explorer": "https://stellar.expert/explorer/public/tx/73e8e2b3101ee440dfc67b9a46970bf988f064999280137c69b59248da314efe",
+      "wallet": "evidence/mainnet/browser-2026-12-24/screens/refused-06-client-varial-pay.png",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-06-pay-0-04-of-0-10.png"
+    },
+    {
+      "n": 7,
+      "actor": "business",
+      "name": "request a 0.05 USDC advance on the partly paid invoice",
+      "ok": true,
+      "at": "2026-12-24T00:50:55.799Z",
+      "tx": "46f02aab6ae6857d5e6ac7756e4c318a4dde9ff2d44ce3b46214cada0fdb8bfb",
+      "note": "withdrew 0.04 USDC",
+      "explorer": "https://stellar.expert/explorer/public/tx/46f02aab6ae6857d5e6ac7756e4c318a4dde9ff2d44ce3b46214cada0fdb8bfb",
+      "wallet": "evidence/mainnet/browser-2026-12-24/screens/refused-07-business-varial-request.png",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-07-request-a-0-05-usdc-advance-on-the-partly-paid-invoice.png"
+    },
+    {
+      "n": 8,
+      "actor": "financier",
+      "name": "the checklist refuses: the invoice was already paid into",
+      "ok": false,
+      "at": "2026-12-24T00:51:31.698Z",
+      "error": "the history checks should fail: {\"factory\":true,\"usdc\":true,\"terms\":true,\"invoice\":true,\"rpc\":true,\"indexer\":true}",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens/refused-08-the-checklist-refuses-the-invoice-was-already-paid-into.png"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ const MENU: { title: string; items: Item[] }[] = [
     items: [
       { href: "/verify", label: "Verify a link", note: "Is this lockbox genuine?" },
       { href: "/protocol", label: "Protocol", note: "The rules the contracts enforce" },
+      { href: "/proof", label: "Proof", note: "Every claim, its record, live mainnet runs" },
       { href: "/status", label: "Status", note: "Live health of every service" },
     ],
   },
