@@ -1486,3 +1486,16 @@ An independent review of the round's changes (`1efbd1f..b47beea`) found six prob
   each run's latest pass, so the README's live-run row is now 33 steps and 33 run transactions, 31 signed in the
   wallet; the ledger is 112 transactions. `mainnet-ledger.ts` labels a run wallet's own transaction that is not setup
   or a run step as its closing, which also corrects the 08:42 stranger-wallet closing that was filed as "running".
+
+## D-065 A fuller front page, still without explanatory prose (Dec 24)
+
+- **Why:** the owner found the trimmed front page (D-063) too brief and asked for a detailed, comprehensive one, after
+  earlier finding a wordier version "like a documentation app". So each new section shows something real and keeps
+  its copy to short labels: four facts under the hero (the advance cap read live from the lockbox), a 30-day timeline
+  without and with Lockbox, the four steps tagged with who acts, the three parties (does, gets, never has to), nine of
+  the contract's refusals with their stable error codes, the lender's six checks (`CHECK_LABELS` from
+  `packages/core`, so the page and the lender desk can't drift apart), a before-and-after comparison, six verified
+  numbers read from `web/lib/proof-data.json` (kept in step with `evidence/` by `pnpm verify`), the four parts with
+  contract links, the live state, seven collapsed questions and a closing call to action.
+- **The comparison column** describes a typical invoice advance in general terms (the client pays the business, which
+  passes the repayment on); it names no provider and quotes no figures.
