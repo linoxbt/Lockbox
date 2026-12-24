@@ -1,0 +1,23 @@
+# Netlify build for the MAINNET web app (Netlify site lockbox-mainnet, D-055). The testnet site uses the root
+# netlify.toml. Netlify reads only a root netlify.toml, so a mainnet deploy uploads a clean clone with this file
+# copied over it (deploy/README.md). Every value is public (DEPLOYMENTS.mainnet.md). LOCKBOX_NETWORK=mainnet is the
+# opt-in web/next.config.ts requires (D-051). The app talks to the mainnet backend on Railway; it holds real money.
+[build]
+  command = "pnpm --filter @lockbox/web build"
+  publish = "web/.next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[build.environment]
+  NODE_VERSION = "22.23.0"
+  LOCKBOX_NETWORK = "mainnet"
+  RPC_URL = "https://mainnet.sorobanrpc.com"
+  NETWORK_PASSPHRASE = "Public Global Stellar Network ; September 2015"
+  USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75"
+  FACTORY_ID = "CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ"
+  LOCKBOX_ID = "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V"
+  DEPLOY_LEDGER = "66129484"
+  INDEXER_URL = "https://lockbox-api-mainnet-production.up.railway.app"
+  BUSINESS = "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK"
+  NEXT_PUBLIC_TEST_WALLET = "0"
