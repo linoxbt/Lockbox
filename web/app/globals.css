@@ -36,7 +36,9 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --r: 12px;
   --r-lg: 16px;
-  --wide: 1240px;
+  --wide: 1760px;
+  /* Side margins grow with the window: 16 px on phones, about 4% of the width, at most 72 px (D-072). */
+  --gutter: clamp(16px, 4vw, 72px);
   --side: 248px;
   /* Older names a few components still read. */
   --ink: var(--text);
@@ -169,7 +171,7 @@ html[data-network="mainnet"] .lockstrip { box-shadow: inset 0 -1px 0 var(--line)
 .sync.off::before { background: var(--amber); box-shadow: 0 0 0 3px rgba(245, 158, 58, 0.14); }
 a.sync:hover { color: var(--text); }
 
-.page { width: 100%; max-width: 1280px; margin: 0 auto; padding: 36px 32px 72px; flex: 1; }
+.page { width: 100%; max-width: var(--wide); margin: 0 auto; padding: 36px var(--gutter) 72px; flex: 1; }
 .ph { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 26px; flex-wrap: wrap; }
 .ph h1 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.1; letter-spacing: -0.02em; font-weight: 600; }
 .ph h1 small { font-size: 14px; color: var(--muted); letter-spacing: 0; margin-left: 10px; font-weight: 500; vertical-align: middle; }
@@ -314,13 +316,13 @@ label.check { display: flex; align-items: flex-start; gap: 10px; color: var(--te
 .activity li .tx { margin-left: auto; }
 
 /* ------------------------------------------------------------ the client's checkout */
-.checkout-top { max-width: 1120px; margin: 0 auto; padding: 18px 28px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.checkout-top { max-width: 1280px; margin: 0 auto; padding: 18px var(--gutter); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 html[data-network="mainnet"] .checkout-top { box-shadow: inset 0 2px 0 var(--amber); }
 .secure { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); border-radius: 100px; padding: 8px 13px; text-decoration: none; background: var(--panel); box-shadow: var(--hi), 0 0 0 1px var(--line); transition: box-shadow 0.25s, color 0.25s; }
 .secure:hover { color: var(--text); box-shadow: var(--hi), 0 0 0 1px var(--line-2); }
 .secure svg { color: var(--green-text); }
 .secure u { text-underline-offset: 3px; color: var(--violet); text-decoration: none; }
-.checkout { max-width: 1120px; margin: 0 auto; padding: 28px 28px 90px; }
+.checkout { max-width: 1280px; margin: 0 auto; padding: 28px var(--gutter) 90px; }
 .cheque { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 14px; align-items: start; }
 .cheque-body { min-width: 0; }
 .cheque-stub { background: var(--panel); box-shadow: var(--hi), 0 0 0 1px var(--line); border-radius: var(--r-lg); padding: 24px; min-width: 0; position: relative; }
@@ -560,10 +562,10 @@ html[data-net-pending]::before {
 @keyframes net-note-hide { to { visibility: hidden; } }
 
 /* ------------------------------------------------------------ footer (front page and under every app page) */
-.l-wrap { max-width: var(--wide); margin: 0 auto; padding: 0 28px; }
+.l-wrap { max-width: var(--wide); margin: 0 auto; padding: 0 var(--gutter); }
 .l-foot { padding: 0 0 26px; }
 .l-foot.in-app { margin-top: 8px; box-shadow: inset 0 1px 0 var(--line); }
-.l-foot.in-app .l-wrap { max-width: 1280px; padding: 0 32px; }
+.l-foot.in-app .l-wrap { max-width: var(--wide); padding: 0 var(--gutter); }
 .l-foot-ready { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; padding: 30px 0; box-shadow: inset 0 -1px 0 var(--line); }
 .l-foot-ready b { font-size: 17px; font-weight: 600; }
 .l-foot-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 40px; align-items: start; padding-top: 34px; }
@@ -608,8 +610,8 @@ html.motion .l-foot-status::before, html.motion .dash-chip i, html.motion .hot-c
   .mtop .brand { margin-right: auto; }
   .lockstrip { position: static; padding: 10px 18px; grid-template-columns: auto minmax(0, 1fr) auto; }
   html[data-network="mainnet"] .lockstrip { box-shadow: inset 0 -1px 0 var(--line); }
-  .page { padding: 26px 18px 56px; }
-  .l-foot.in-app .l-wrap { padding: 0 18px; }
+  .page { padding: 26px var(--gutter) 56px; }
+  .l-foot.in-app .l-wrap { padding: 0 var(--gutter); }
   .grid-2, .grid2, .req-body, .cheque, .replay, .three { grid-template-columns: minmax(0, 1fr); }
   .req-terms { box-shadow: inset 0 -1px 0 var(--line); }
   .feed li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -640,8 +642,8 @@ html.motion .l-foot-status::before, html.motion .dash-chip i, html.motion .hot-c
   .l-foot-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ph h1 { font-size: 26px; }
   .big-amount { font-size: 36px; }
-  .checkout { padding: 20px 16px 70px; }
-  .checkout-top { padding: 14px 16px; }
+  .checkout { padding: 20px var(--gutter) 70px; }
+  .checkout-top { padding: 14px var(--gutter); }
   .invoice-card-in { padding: 22px 20px 24px; min-height: 240px; }
   .replay-phases { flex-wrap: wrap; }
   .replay-phase { flex-basis: calc(50% - 3px); }

@@ -1627,3 +1627,16 @@ short titles, pictures and product graphics, and D-069's motion is Swiper's own,
   transactions (130, plus this run's 13 and the 5 that closed its wallets). Claims, README and the proof page's data
   are updated, and `pnpm verify` holds all 12 claims.
 
+## D-072 A wider layout that fills the screen (Dec 24)
+
+The owner found the layout too narrow: on a 1920 px screen the landing page used 1,240 px and the app 1,280 px, with
+wide empty margins on both sides.
+
+- The content width is now up to 1,760 px everywhere (`--wide`), and the side margins scale with the window
+  (`--gutter`: 16 px on phones, 4% of the width, at most 72 px) instead of fixed 28 to 32 px.
+- On the landing page the product frame and the partner ticker go up to 1,440 px, the guarantees grid and the
+  calculator to 1,280 px; the FAQ stays at 820 px so its lines stay readable. The pay page's checkout goes to 1,280 px.
+- Measured: at 1,440 px the landing content spans the whole window inside its margins and the app page 1,192 px beside
+  the sidebar; at 1,920 px, 1,760 px and 1,672 px; at 2,560 px the content stops at 1,760 px and is centred. No page
+  scrolls sideways at any width; the 10-page sweep passes on both networks at desktop and phone width.
+
