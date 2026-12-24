@@ -10,25 +10,25 @@ import { getLenis, gsap, reducedMotion } from "@/lib/motion.tsx";
 import { CONFIG } from "@/lib/config.ts";
 import { NetworkSwitch } from "./network.tsx";
 
-interface Item { href: string; label: string; note: string; also?: string[] }
+interface Item { href: string; label: string; also?: string[] }
 
 const MENU: { title: string; items: Item[] }[] = [
   {
     title: "Work",
     items: [
-      { href: "/overview", label: "Overview", note: "Totals, charts and the financing history" },
-      { href: "/business", label: "Business desk", note: "Issue invoices, request advances, withdraw", also: ["/invoices"] },
-      { href: "/financier", label: "Financier desk", note: "Run the checklist and advance" },
-      { href: "/activity", label: "Activity", note: "Every event and payment on-chain" },
+      { href: "/overview", label: "Overview" },
+      { href: "/business", label: "Business desk", also: ["/invoices"] },
+      { href: "/financier", label: "Financier desk" },
+      { href: "/activity", label: "Activity" },
     ],
   },
   {
     title: "Check",
     items: [
-      { href: "/verify", label: "Verify a link", note: "Is this lockbox genuine?" },
-      { href: "/protocol", label: "Protocol", note: "The rules the contracts enforce" },
-      { href: "/proof", label: "Proof", note: "Every claim, its record, live mainnet runs" },
-      { href: "/status", label: "Status", note: "Live health of every service" },
+      { href: "/verify", label: "Verify a link" },
+      { href: "/protocol", label: "Protocol" },
+      { href: "/proof", label: "Proof" },
+      { href: "/status", label: "Status" },
     ],
   },
 ];
@@ -103,7 +103,6 @@ export function SiteMenu() {
             {g.items.map((i) => (
               <Link key={i.href} href={i.href} className={`menu-item${active(i) ? " active" : ""}`} aria-current={active(i) ? "page" : undefined} onClick={() => setOpen(false)}>
                 <b>{i.label}</b>
-                <span>{i.note}</span>
               </Link>
             ))}
           </div>

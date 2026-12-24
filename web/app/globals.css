@@ -615,9 +615,8 @@ a.sync:hover { color: var(--text); }
 .menu-panel[hidden] { display: none; }
 .menu-group { display: grid; align-content: start; gap: 2px; }
 .menu-group h3 { margin: 0 0 6px; padding: 0 14px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.menu-item { display: grid; gap: 3px; padding: 12px 14px; border-radius: 16px; text-decoration: none; color: var(--text); transition: background 0.35s var(--ease); }
+.menu-item { display: grid; padding: 12px 14px; border-radius: 16px; text-decoration: none; color: var(--text); transition: background 0.35s var(--ease); }
 .menu-item b { font-weight: 500; font-size: 16px; }
-.menu-item span { font-size: 13.5px; color: var(--muted); }
 .menu-item:hover, .menu-item:focus-visible { background: var(--bg-3); outline: none; }
 .menu-item.active { background: var(--bg-4); }
 .menu-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 14px 14px 0; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }

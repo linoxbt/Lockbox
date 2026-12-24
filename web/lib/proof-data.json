@@ -3,8 +3,8 @@
   "repo": "https://github.com/linoxbt/Lockbox",
   "ledger": {
     "file": "evidence/mainnet/all-transactions.json",
-    "total": 91,
-    "totalFeeStroops": 312472949,
+    "total": 93,
+    "totalFeeStroops": 312473149,
     "count": {
       "deploy": 12,
       "demo": 16,
@@ -12,7 +12,7 @@
       "live-setup": 16,
       "live-run": 26,
       "live-closing": 14,
-      "running": 1
+      "running": 3
     },
     "transactions": [
       {
@@ -2017,6 +2017,59 @@
             "toName": "keeper-2"
           }
         ]
+      },
+      {
+        "hash": "cb73fdf34201e7a995c39475da5defa7beed7c4c5e21ed1f03757689bf9c663f",
+        "ledger": 66162056,
+        "at": "2026-12-24T08:41:43Z",
+        "phase": "running",
+        "run": null,
+        "label": "create live-stranger with 1.2 XLM",
+        "did": [
+          "create live-stranger with 1.2 XLM"
+        ],
+        "signedBy": "business",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.2000000",
+            "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "to": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP",
+            "fromName": "business",
+            "toName": "live-stranger"
+          }
+        ]
+      },
+      {
+        "hash": "cf344a1cfb2afefc33da5c7e32c7a4dfc0b099832a0db66aface50d73a49d95a",
+        "ledger": 66162070,
+        "at": "2026-12-24T08:42:53Z",
+        "phase": "running",
+        "run": null,
+        "label": "close live-stranger into business, returning 1.20009 XLM",
+        "did": [
+          "close live-stranger into business, returning 1.20009 XLM"
+        ],
+        "signedBy": "live-stranger",
+        "signedWith": "Stellar CLI",
+        "contract": null,
+        "function": null,
+        "feeStroops": 100,
+        "moves": [
+          {
+            "asset": "XLM",
+            "amount": "1.2000900",
+            "from": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP",
+            "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+            "fromName": "live-stranger",
+            "toName": "business",
+            "merge": true
+          }
+        ]
       }
     ]
   },
@@ -2053,7 +2106,7 @@
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 91 in all from the deploy to funding the second keeper, succeeded; the proof page replays each one",
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 93 in all since the deploy, succeeded; the proof page replays each one",
       "evidence": "evidence/mainnet/all-transactions.json"
     },
     {
@@ -2710,6 +2763,55 @@
                 "note": "Don't pay this link.This contract was not created by the Lockbox factory. It isn't a Lockbox invoice, so this page shows nothing from it.If you expected an invoice, contact the business through a channel you already trust and ask for the link again.",
                 "txs": [],
                 "shot": "evidence/mainnet/browser-2026-12-24/screens/stranger-04-open-a-pay-link-for-a-contract-the-factory-didn-t-create-don-t-pay.png",
+                "wallet": null
+              }
+            ]
+          },
+          {
+            "record": "evidence/runs/2026-12-24T08-41-51-755Z-mainnet-browser-stranger-PASS.json",
+            "at": "2026-12-24T08:41:51.755Z",
+            "result": "PASS",
+            "passed": 4,
+            "total": 4,
+            "steps": [
+              {
+                "n": 1,
+                "actor": "stranger",
+                "name": "connect a stranger's wallet on the business screen: read-only",
+                "ok": true,
+                "note": "not the business of this lockbox: read-only; withdraw: Only the business can do this",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-01-connect-a-stranger-s-wallet-on-the-business-screen-read-only.png",
+                "wallet": null
+              },
+              {
+                "n": 2,
+                "actor": "stranger",
+                "name": "open the financier screen: read-only, cannot advance",
+                "ok": true,
+                "note": "Signed in as GDPBR5…ERJWNPdisconnect",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-02-open-the-financier-screen-read-only-cannot-advance.png",
+                "wallet": null
+              },
+              {
+                "n": 3,
+                "actor": "stranger",
+                "name": "open a real invoice's pay link: Pay stays off for a wallet with no USDC",
+                "ok": true,
+                "note": "This wallet holds no USDC. Pay from a wallet that has USDC on Stellar",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-03-open-a-real-invoice-s-pay-link-pay-stays-off-for-a-wallet-with-no-usdc.png",
+                "wallet": null
+              },
+              {
+                "n": 4,
+                "actor": "stranger",
+                "name": "open a pay link for a contract the factory didn't create: Don't pay",
+                "ok": true,
+                "note": "Don't pay this link.This contract was not created by the Lockbox factory. It isn't a Lockbox invoice, so this page shows nothing from it.If you expected an invoice, contact the business through a channel you already trust and ask for the link again.",
+                "txs": [],
+                "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-04-open-a-pay-link-for-a-contract-the-factory-didn-t-create-don-t-pay.png",
                 "wallet": null
               }
             ]

@@ -97,8 +97,8 @@
     },
     {
       "id": "mainnet-ledger",
-      "claim": "Every mainnet transaction Lockbox's accounts signed, 91 in all from the deploy to funding the second keeper, succeeded; the proof page replays each one",
-      "value": 91,
+      "claim": "Every mainnet transaction Lockbox's accounts signed, 93 in all since the deploy, succeeded; the proof page replays each one",
+      "value": 93,
       "evidence": "evidence/mainnet/all-transactions.json",
       "check": {
         "kind": "mainnet-ledger",

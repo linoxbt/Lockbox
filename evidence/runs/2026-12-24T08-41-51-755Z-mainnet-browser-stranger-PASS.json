@@ -1,0 +1,64 @@
+{
+  "run": "scripts/tools/live-mainnet.ts",
+  "name": "stranger",
+  "network": "mainnet",
+  "app": "https://lockbox-stellar.netlify.app",
+  "wallet": "Varial 5.55.0 (formerly Freighter) from the Chrome Web Store, one Chromium profile per wallet",
+  "at": "2026-12-24T08:41:51.755Z",
+  "finishedAt": "2026-12-24T08:42:40.232Z",
+  "result": "PASS",
+  "passed": 4,
+  "total": 4,
+  "transactions": 0,
+  "summary": "A wallet with no part in any invoice: the app keeps it read-only, and a pay link for a contract the factory didn't make shows Don't pay. No transaction is sent.",
+  "wallets": {
+    "stranger": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP"
+  },
+  "walletPrompts": [
+    {
+      "wallet": "stranger",
+      "kind": "grant-access",
+      "clicked": "Connect anyway",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-01-stranger-varial-connect.png",
+      "text": "lockbox-stellar.netlify.app\nConnection Request\nThis site was flagged as malicious\nAllow lockbox-stellar.netlify.app to view your wallet address, balance, activity and request approval for transactions\nWallet\nGDPB…JWNP\nNetwork\nMain Net\nCancel\nConnect anyway"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "actor": "stranger",
+      "name": "connect a stranger's wallet on the business screen: read-only",
+      "ok": true,
+      "at": "2026-12-24T08:41:52.175Z",
+      "note": "not the business of this lockbox: read-only; withdraw: Only the business can do this",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-01-connect-a-stranger-s-wallet-on-the-business-screen-read-only.png"
+    },
+    {
+      "n": 2,
+      "actor": "stranger",
+      "name": "open the financier screen: read-only, cannot advance",
+      "ok": true,
+      "at": "2026-12-24T08:42:18.331Z",
+      "note": "Signed in as GDPBR5…ERJWNPdisconnect",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-02-open-the-financier-screen-read-only-cannot-advance.png"
+    },
+    {
+      "n": 3,
+      "actor": "stranger",
+      "name": "open a real invoice's pay link: Pay stays off for a wallet with no USDC",
+      "ok": true,
+      "at": "2026-12-24T08:42:22.460Z",
+      "note": "This wallet holds no USDC. Pay from a wallet that has USDC on Stellar",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-03-open-a-real-invoice-s-pay-link-pay-stays-off-for-a-wallet-with-no-usdc.png"
+    },
+    {
+      "n": 4,
+      "actor": "stranger",
+      "name": "open a pay link for a contract the factory didn't create: Don't pay",
+      "ok": true,
+      "at": "2026-12-24T08:42:39.717Z",
+      "note": "Don't pay this link.This contract was not created by the Lockbox factory. It isn't a Lockbox invoice, so this page shows nothing from it.If you expected an invoice, contact the business through a channel you already trust and ask for the link again.",
+      "shot": "evidence/mainnet/browser-2026-12-24/screens-0841/stranger-04-open-a-pay-link-for-a-contract-the-factory-didn-t-create-don-t-pay.png"
+    }
+  ]
+}

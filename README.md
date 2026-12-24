@@ -24,7 +24,7 @@ trust Maya to pay anyone back, so a lender can say yes.
 | Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
 | Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
 | Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (31 steps); 26 real-USDC transactions succeeded, 25 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
-| Every mainnet transaction, replayed | 91 transactions signed by Lockbox accounts, from the deploy to funding the second keeper, all successful; the [proof page](https://lockbox-stellar.netlify.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
+| Every mainnet transaction, replayed | 93 transactions signed by Lockbox accounts since the deploy, all successful; the [proof page](https://lockbox-stellar.netlify.app/proof#replay) replays each one | [all-transactions.json](evidence/mainnet/all-transactions.json) |
 | Cost of the whole mainnet deploy and demo | 30.78 XLM in network fees, over 28 transactions | [mainnet/fees.json](evidence/mainnet/fees.json) |
 | Contract origin, both networks | The factory vouches for the lockbox and refuses another contract | [claims.json](evidence/claims.json) |
 | Same code on both networks | Testnet and mainnet lockboxes run byte-identical wasm | [claims.json](evidence/claims.json) |

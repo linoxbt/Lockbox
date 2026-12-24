@@ -232,7 +232,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
       <div className="infobox" data-testid="identity-note" style={{ marginBottom: 16 }}>
         <Icon.Shield size={18} />
         <div>
-          Genuine Lockbox contract, paying in real USDC. Lockbox can&apos;t tell you who the business is:
+          Genuine Lockbox contract, paying in {CONFIG.mainnet ? "real USDC" : "testnet USDC, which has no value"}. Lockbox can&apos;t tell you who the business is:
           check that the business account below is the one you deal with before you acknowledge or pay.
         </div>
       </div>

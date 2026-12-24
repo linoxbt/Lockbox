@@ -1318,3 +1318,21 @@ None found a Critical or High issue. Each Medium was proven with a test and is f
 - **Records.** The transaction list now has a "running" phase for everything after the first keeper's closing, and
   holds 91 transactions; the replay shows both keepers in its keeper box.
 
+## D-058 Live end-to-end on both networks, and what it found (Dec 24)
+
+The owner asked for a full live end-to-end run on both networks; the record is `evidence/e2e-2026-12-24.md`.
+- **Fixed: browser test.** Pay links now end in `?network=…` (D-056), and `scripts/tools/web-e2e.ts` took the invoice
+  number from the end of the whole link, so step 8 waited for invoice "14?network=testnet". It now reads the path.
+- **Fixed: testnet pay page.** Its identity note said "paying in real USDC" on every network. It now says testnet USDC
+  has no value on testnet. This was older than the switch.
+- **Fixed: Verify a link.** A link made on the other network was checked against this network's factory and reported
+  as not genuine. It now says which network the link is for and asks to switch.
+- **Menu.** At the owner's request the one-line description under each menu entry is gone.
+- **Seen, not changed: public RPCs.** Both public RPCs (`soroban-testnet.stellar.org`, `mainnet.sorobanrpc.com`) now
+  and then answer a browser request without CORS headers, which the browser reports as blocked. The app's polling
+  retries and every flow passed, but the mainnet status page showed "Something is down" for one check while it
+  happened. A second RPC to fall back to would remove the blip. Unverified which status code the RPC sent.
+- **Not run: mainnet financing runs**, for want of XLM to reopen their wallets (about 10 XLM; the owner's wallet has
+  3.10). The stranger run, which needs one wallet with 1.2 XLM and sends nothing, ran and passed; the wallet was closed
+  back into the business right after.
+

@@ -113,7 +113,9 @@ async function createInvoice(biz: Page, amount: string): Promise<{ id: string; p
   log(`business creates a ${amount} USDC invoice: ${await tx(biz, "create")}`);
   const link = await biz.getByTestId("paylink").getAttribute("href");
   if (!link) throw new Error("no pay link");
-  return { id: link.split("/").pop()!, path: new URL(link).pathname, number };
+  // Pay links carry their network (?network=testnet, D-056): the id is the last part of the path.
+  const path = new URL(link).pathname;
+  return { id: path.split("/").pop()!, path, number };
 }
 
 /** Business: withdraw the whole balance if there is one and nothing locks it. */

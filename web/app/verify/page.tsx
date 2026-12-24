@@ -7,7 +7,7 @@ import { fromW, isW, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG, explorerContract, withNetwork } from "@/lib/config.ts";
+import { CONFIG, explorerContract, withNetwork, isNetwork } from "@/lib/config.ts";
 import { day } from "@/lib/describe.ts";
 
 const FORGED = "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z";
@@ -26,6 +26,11 @@ interface Result {
 /** A pay link, a W invoice address, a lockbox C address or a business G address. */
 async function parse(raw: string): Promise<Target> {
   const s = raw.trim();
+  // A link made on the other network is checked there, not against this network's factory (D-056).
+  const linkNet = /[?&]network=(testnet|mainnet)\b/.exec(s)?.[1];
+  if (linkNet && linkNet !== CONFIG.network && isNetwork(linkNet)) {
+    throw new Error(`This link is for Stellar ${linkNet}. Switch to ${linkNet === "mainnet" ? "Mainnet" : "Testnet"} in the header, then check it again.`);
+  }
   const link = /\/pay\/(C[A-Z2-7]{55})\/(\d+)/.exec(s);
   if (link) return { lockbox: link[1]!, invoice: BigInt(link[2]!), via: "pay link" };
   if (isW(s)) {

@@ -26,10 +26,10 @@
     "live-setup": 16,
     "live-run": 26,
     "live-closing": 14,
-    "running": 1
+    "running": 3
   },
-  "total": 91,
-  "totalFeeStroops": 312472949,
+  "total": 93,
+  "totalFeeStroops": 312473149,
   "leftOut": {
     "ownerPayouts": 1
   },
@@ -2123,6 +2123,61 @@
           "to": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L",
           "fromName": "business",
           "toName": "keeper-2"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "cb73fdf34201e7a995c39475da5defa7beed7c4c5e21ed1f03757689bf9c663f",
+      "ledger": 66162056,
+      "at": "2026-12-24T08:41:43Z",
+      "phase": "running",
+      "run": null,
+      "label": "create live-stranger with 1.2 XLM",
+      "did": [
+        "create live-stranger with 1.2 XLM"
+      ],
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.2000000",
+          "from": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "to": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP",
+          "fromName": "business",
+          "toName": "live-stranger"
+        }
+      ],
+      "feeStroops": 100,
+      "successful": true
+    },
+    {
+      "hash": "cf344a1cfb2afefc33da5c7e32c7a4dfc0b099832a0db66aface50d73a49d95a",
+      "ledger": 66162070,
+      "at": "2026-12-24T08:42:53Z",
+      "phase": "running",
+      "run": null,
+      "label": "close live-stranger into business, returning 1.20009 XLM",
+      "did": [
+        "close live-stranger into business, returning 1.20009 XLM"
+      ],
+      "signedBy": "live-stranger",
+      "signedWith": "Stellar CLI",
+      "contract": null,
+      "function": null,
+      "moves": [
+        {
+          "asset": "XLM",
+          "amount": "1.2000900",
+          "from": "GDPBR53I44MMWK4JJBPWR7EECFBUJP2QQVDT4RONVNZ5BBGZVTERJWNP",
+          "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+          "merge": true,
+          "fromName": "live-stranger",
+          "toName": "business"
         }
       ],
       "feeStroops": 100,
