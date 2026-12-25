@@ -17,6 +17,25 @@ import { Address, rpc, xdr } from "@stellar/stellar-sdk";
 /** The contract extends only below 30 days (storage.rs TTL_THRESHOLD); act a day inside that. */
 export const RENEW_BELOW_LEDGERS = 29 * 17_280;
 
+/**
+ * An invoice that became Settled, Released or Cancelled more than this long ago is no longer renewed for its own sake
+ * (audit, Dec 25: the keeper renewed finished invoices forever). It can still carry the lockbox instance's renewal
+ * while live, and anyone can restore an archived entry.
+ */
+export const TERMINAL_GRACE_LEDGERS = 30 * 17_280;
+
+/**
+ * Which invoices are retired: final for longer than the grace period. One whose final event isn't indexed (loaded
+ * from the contract) is retired once the indexed history itself began longer ago than the grace period, since it was
+ * final before that.
+ */
+export function retiredInvoices(terminal: Map<bigint, number | null>, latestLedger: number, startLedger: number, grace = TERMINAL_GRACE_LEDGERS): Set<bigint> {
+  const cutoff = latestLedger - grace;
+  const out = new Set<bigint>();
+  for (const [id, at] of terminal) if (at === null ? startLedger < cutoff : at < cutoff) out.add(id);
+  return out;
+}
+
 export type Target =
   | { kind: "instance"; contract: string }
   | { kind: "invoice"; id: bigint }
@@ -33,6 +52,8 @@ export interface UpkeepChain {
 
 export interface UpkeepResult {
   checked: number;
+  /** Final invoices past the grace period: read, but not renewed for their own sake. */
+  retired?: number;
   /** Ledgers left on the entry closest to archival, or null when none was read. */
   minLedgersLeft: number | null;
   extended: { what: string; tx: string }[];
@@ -45,15 +66,17 @@ const label = (t: Target) =>
 /**
  * Reads the TTL of the lockbox instance, of `invoiceIds` and (with a factory) the factory's entries, and extends the
  * ones about to expire. One extend(id) also renews the instance, so the instance alone is renewed through the first
- * invoice that needs it, or any invoice.
+ * invoice that needs it, or any invoice. A `retired` invoice is never renewed for its own sake, nor reported when it
+ * is archived, but may carry the instance's renewal while it is live.
  */
-export async function runUpkeep(chain: UpkeepChain, opts: { lockbox: string; invoiceIds: bigint[]; factory: boolean }): Promise<UpkeepResult> {
+export async function runUpkeep(chain: UpkeepChain, opts: { lockbox: string; invoiceIds: bigint[]; factory: boolean; retired?: Set<bigint> }): Promise<UpkeepResult> {
   const targets: Target[] = [{ kind: "instance", contract: opts.lockbox }, ...opts.invoiceIds.map((id) => ({ kind: "invoice" as const, id }))];
   if (opts.factory) {
     targets.push({ kind: "factory-instance" }, { kind: "factory-entry", name: "LockboxOf", address: "" }, { kind: "factory-entry", name: "IsLockbox", address: opts.lockbox });
   }
   const [latest, live] = await Promise.all([chain.latestLedger(), chain.liveUntil(targets)]);
-  const out: UpkeepResult = { checked: targets.length, minLedgersLeft: null, extended: [], archived: [] };
+  const retired = opts.retired ?? new Set<bigint>();
+  const out: UpkeepResult = { checked: targets.length, minLedgersLeft: null, extended: [], archived: [], retired: 0 };
   const due: Target[] = [];
   let liveInvoice: bigint | null = null;
   targets.forEach((t, i) => {
@@ -61,6 +84,10 @@ export async function runUpkeep(chain: UpkeepChain, opts: { lockbox: string; inv
     if (until === null || until === undefined) return;
     const left = until - latest;
     if (t.kind === "invoice" && left >= 0 && liveInvoice === null) liveInvoice = t.id;
+    if (t.kind === "invoice" && retired.has(t.id)) {
+      out.retired!++;
+      return;
+    }
     out.minLedgersLeft = out.minLedgersLeft === null ? left : Math.min(out.minLedgersLeft, left);
     if (left < 0) out.archived.push(label(t));
     else if (left < RENEW_BELOW_LEDGERS) due.push(t);

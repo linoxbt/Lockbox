@@ -29,7 +29,9 @@ export default function ActivityPage() {
 
 function ActivityDesk() {
   const ev = usePoll(() => indexer.events(), 6000);
-  const inv = usePoll(() => indexer.invoices(), 6000);
+  // Payments come with the full invoice list (filters and search cover every row): read every 15 s, not 6. Events
+  // load incrementally (lib/indexer.ts).
+  const inv = usePoll(() => indexer.invoices(), 15_000);
   const flags = usePoll(() => indexer.flags(), 15000);
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [q, setQ] = useState("");
@@ -60,9 +62,9 @@ function ActivityDesk() {
       {ev.error || inv.error ? <p className="err">Indexer offline: {ev.error ?? inv.error}</p> : null}
 
       <div className="toolbar">
-        <div className="seg" role="tablist" aria-label="Filter activity">
+        <div className="seg" role="group" aria-label="Filter activity">
           {FILTERS.map((f) => (
-            <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} className={filter === f.key ? "on" : ""}
+            <button key={f.key} type="button" aria-pressed={filter === f.key} className={filter === f.key ? "on" : ""}
               onClick={() => { setFilter(f.key); setShown(PAGE); }} data-testid={`filter-${f.key}`}>
               {f.label} <span className="count">{loading ? "" : count(f.key)}</span>
             </button>

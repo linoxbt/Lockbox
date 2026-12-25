@@ -1,0 +1,40 @@
+[0] wallet kept across a reload
+[1] withdraw skipped (start clean): Nothing to withdraw
+[2] business creates a 6 USDC invoice: 4256414a989d72df970ee78a67c3168f124a20d6139288868ef3257f1521a835
+[3] request disabled before acknowledgement: "Not acknowledged (NotAcknowledged)"
+[4] acknowledge disabled with the wrong invoice number: "No match (ReferenceMismatch)"
+[5] client acknowledges invoice 75: a298d0e89180dd8d2de8a7542b81233e5ddace37e639985802d522e5406d8b09
+[6] client pays 2 of 6: 8100d220225eb98e87d9a9485fcbb6c074a052e26826f24416e0dffe4b39415d
+[7] pay page: "Partial 2.00 of 6.00 paid"
+[8] business table: "Partial 2.00"
+[9] balance warning: "Withdraw 2.00 USDC first — otherwise it goes to the lender"
+[10] business withdraws 2.00 USDC (as the warning says): effd31ea5f1e576474b052d5fc69873aab26b37cceddf2a137e77a0f9a2fddb8
+[11] over-cap advance blocked in the UI: "Max 4.80 USDC (AdvanceTooLarge)"
+[12] business requests 4 + 0.2 fee on invoice 75: 6647ffc35b4f14b74c0fdecddb3532015701d6c95ca210dcf6439323cf79df59
+[13] withdraw locked: "Locked (RequestPending)"
+[14] checklist on the partly paid invoice: {"factory":true,"usdc":true,"terms":true,"invoice":true,"rpc":false,"indexer":false}
+[15] advance disabled: "Checks failed"
+[16]   rpc check: 2 USDC already paid to this invoice; only 4 USDC still expected, less than principal + fee 4.2; 46 client payment(s) to their other invoices (ledgers 6373105-6440029)
+[17] business revokes: db7416516eb7dead1f23fe43097f2f73baced3bf3cca1176a32fc781ab24ee64
+[18] business creates a 6 USDC invoice: df382a6ecadb5a8a598025320b2debc6a71062d4c4aa7aa5c900ba503ee0932c
+[19] client acknowledges invoice 76: 1e859c47cb0f545cb277d12ef71f0086e6299220746041304201783b9a560efa
+[20] business requests 4 + 0.2 fee on invoice 76: 4ee30c31af0b262d62b8905832ff4af4332816fccb9f1579444b5c5fbc0d7dce
+[21] checklist on the clean invoice: {"factory":true,"usdc":true,"terms":true,"invoice":true,"rpc":true,"indexer":true}
+[22] financier advances 4 USDC: a01d3557c37f6dd27f7ca672e44238f97925576545abab447936d0ea3aa54209
+[23] business withdraw locked: "Locked (FinancingOpen)"
+[24] client pays 6 in full: 872bd7b3ebe65b99e6d6cbc8958fa63ec148283f6b4fceaa949040ed6a2fdbde
+[25] waiting for the keeper to sweep…
+[26] financing history: "644004576settled (repaid in full)123000c9…d36214cf ↗CCRFPF…67NG4R"
+[27] business withdraws 1.80 USDC (what is left after repayment): 97c2de8a7fecde8c763f2da739405502383eefb7f23465ec6075b8f2a1fe2463
+[28] business creates a 1 USDC invoice: 2574fd88451dc515bbc636a4d50cc9d86bea4a1262d5b976f20a6a64ff8182e1
+  HTTP 404 http://localhost:8787/invoices/77
+[29] client acknowledges invoice 77: 83fabbf802b9805da6b1571df0770cd64660f8952fbb35f8a168b5ac8311b034
+[30] business requests 0.5 + 0.05 fee on invoice 77: a8f67c15cf637f36efb53a91a201c4c2346df88fcc05b7e303ac1567597536f0
+[31] financier advances 0.5 USDC: b1908725ca3ccd15105fd4fdd62ea0c4de1be5e6698eec668ecdc03273dc8aab
+[32] owed: 0.55 USDC
+[33] financier releases: e091961255870b8d9089b5106e5e95cc855c395d8fc96eabdba9a215d503cd52
+[34] financing history: "644005977released by lender0.55 unpaide0919612…d503cd52 ↗CCRFPF…67NG4R"
+[35] the business screen shows the lockbox unlocked
+[36] untrusted link: "Don’t pay this linkNot a Lockbox contract"
+[37] forged invoice link refused
+web e2e: PASS

@@ -7,7 +7,6 @@ import { ActivityProvider } from "@/components/activity.tsx";
 import { NetworkGate } from "@/components/network.tsx";
 import { Shell } from "@/components/shell.tsx";
 import { BOOT_NETWORK } from "@/lib/config.ts";
-import { SmoothScroll } from "@/lib/motion.tsx";
 import { WalletProvider } from "@/lib/wallet.tsx";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import "./globals.css";
@@ -50,15 +49,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <NetworkGate>
-          <SmoothScroll>
-            <WalletProvider>
-              <WorkspaceProvider>
-                <ActivityProvider>
-                  <Shell>{children}</Shell>
-                </ActivityProvider>
-              </WorkspaceProvider>
-            </WalletProvider>
-          </SmoothScroll>
+          <WalletProvider>
+            <WorkspaceProvider>
+              <ActivityProvider>
+                <Shell>{children}</Shell>
+              </ActivityProvider>
+            </WorkspaceProvider>
+          </WalletProvider>
         </NetworkGate>
       </body>
     </html>

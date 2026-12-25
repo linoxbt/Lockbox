@@ -5,7 +5,7 @@ export type { Network } from "./config.ts";
 export { decodeLockboxEvent, LOCKBOX_EVENTS, type LockboxEvent, type LockboxEventName } from "./lockbox-events.ts";
 export {
   view, invoke, submit, prepareCall, submitXdr, checkAuthEntries, ContractError, contractErrorCode,
-  TxExpiredError, TxPendingError, TxFailedError, type Sent, type ExpectedCall,
+  TxExpiredError, TxPendingError, TxFailedError, FeeCapError, inclusionFee, type Sent, type ExpectedCall, type SubmitOptions,
 } from "./rpc.ts";
 export { invoiceReference, toHex, fromHex } from "./reference.ts";
 export { LOCKBOX_ERRORS, FACTORY_ERRORS, SAC_ERRORS, errorName } from "./errors.ts";

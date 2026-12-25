@@ -3,7 +3,7 @@
 // tilted back beneath it, then the platform, the rules, one real invoice, the steps, the three parties, an advance
 // calculator and the proof. Every number is real: the dashboard and the story read this network's
 // lockbox and indexer, the refusals are the contract's own error codes, the checks are the lender desk's own list,
-// and the proof figures come from evidence/ (web/lib/proof-data.json, which `pnpm verify` keeps in step).
+// and the proof figures come from evidence/ (web/lib/proof-data.json, which `pnpm verify` keeps in step; only its summary is bundled here, lib/proof-summary.ts).
 import Link from "next/link";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { CHECK_LABELS } from "@lockbox/core";
@@ -14,6 +14,7 @@ import { CountUp, DashChrome, Stars, StepStatus, Ticker, TiltFrame, useAppear, u
 import { Logo } from "@/components/logo.tsx";
 import { SiteMenu } from "@/components/menu.tsx";
 import { NetworkSwitch } from "@/components/network.tsx";
+import { SmoothScroll } from "@/lib/motion.tsx";
 import { describe, loadLockState } from "@/components/shell.tsx";
 import { Pill } from "@/components/ui.tsx";
 import { usdc } from "@/lib/chain.ts";
@@ -22,7 +23,7 @@ import { financings } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { loadCore } from "@/lib/lockbox.ts";
-import proof from "@/lib/proof-data.json";
+import { lead, PROOF } from "@/lib/proof-summary.ts";
 import { pickStory, type Story } from "@/lib/story.ts";
 import "./landing.css";
 
@@ -66,6 +67,7 @@ export default function Home() {
   const stepper = useStepper(STEPS.length);
 
   return (
+    <SmoothScroll>
     <div className="l">
       <header className="l-nav">
         <div className="l-nav-in">
@@ -178,7 +180,7 @@ export default function Home() {
             <li><Icon.Shield size={15} />No admin key</li>
             <li><Icon.Lock size={15} />Immutable contracts</li>
             <li><Icon.Check size={15} />{lead("contract-tests")} contract tests</li>
-            <li><Icon.Trend size={15} />{proof.ledger.total} mainnet transactions</li>
+            <li><Icon.Trend size={15} />{PROOF.transactions} mainnet transactions</li>
             <li><Icon.Invoice size={15} />Open source</li>
           </ul>
         </div>
@@ -305,6 +307,7 @@ export default function Home() {
 
       <SiteFooter />
     </div>
+    </SmoothScroll>
   );
 }
 
@@ -427,11 +430,10 @@ const RULES: [string, string][] = [
   ["Exact terms", "RequestMismatch"],
 ];
 
-const lead = (id: string) => proof.claims.find((c) => c.id === id)?.claim.match(/\d[\d,]*/)?.[0] ?? "…";
 
 const CASES: [string | number, string, string, string][] = [
-  [proof.ledger.total, "Replay", "Mainnet transactions", "/proof"],
-  [proof.live.summary.signedInVarial, "Live runs", "Wallet-signed", "/proof#runs"],
+  [PROOF.transactions, "Replay", "Mainnet transactions", "/proof"],
+  [PROOF.liveRuns, "Live runs", "Wallet-signed", "/proof#runs"],
   [lead("browser-e2e"), "Tests", "Browser steps", "/proof#claims"],
 ];
 

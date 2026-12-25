@@ -1,0 +1,1314 @@
+{
+ "network": "testnet",
+ "api": "local indexer",
+ "factory": "CC7TBEY4ZAVVM4BZZTN6WFH5OLVIUXUTTEXETVJLJP7Y3LSC5RNBCADE",
+ "primary": "CBCVSWUM6JPK35JZMMQDZGZOLQLM4RQLNNQMFQQBIL73OWCAYPZGLINX",
+ "from": "2026-12-25T18:28:17.563Z",
+ "to": "2026-12-25T18:43:29.800Z",
+ "summary": {
+  "followed": 500,
+  "waiting": 99,
+  "max": 500,
+  "indexerStarted": "2026-12-25T18:28:09Z",
+  "allReadyFirstSeenAt": "2026-12-25T18:28:27.608Z",
+  "secondsToAllReady": 19,
+  "steadySamples": 79,
+  "passMs": {
+   "p50": 1446,
+   "p95": 1507,
+   "max": 14135
+  },
+  "rpcCallsPerPass": {
+   "p50": 100,
+   "max": 500
+  },
+  "probes": 12,
+  "probesServed": 12,
+  "servedAfterSeconds": {
+   "p50": 5.013,
+   "p95": 5.017,
+   "max": 5.034
+  },
+  "primaryPollGapSeconds": {
+   "p50": 10.106,
+   "max": 20.418
+  },
+  "failingAtEnd": 0
+ },
+ "probes": [
+  {
+   "lockbox": "CDJCI7JN6RIRIUQAAMZHA2WWPAGVRGKT7FS3LS67DXYEB36Q6XZ2JZHV",
+   "tx": "c28c280677dc8a5e4b1250ff870e079e560add0e12661ea28679203bd46ea4b8",
+   "confirmedAt": "2026-12-25T18:29:20.193Z",
+   "servedAfterMs": 5014
+  },
+  {
+   "lockbox": "CDOPPRTT5WMXB75YEK3TPKTDORBLQFATXCQURILBIGVVRRSVP5ERMW74",
+   "tx": "9eac831a19a22a783ef908b93a27bc3b77c3bd1429ade421029ff312ee08ecbe",
+   "confirmedAt": "2026-12-25T18:30:41.012Z",
+   "servedAfterMs": 3010
+  },
+  {
+   "lockbox": "CDDAX7XIXNA3KKSR7AVBFBKQDCGSR57EOZVLFQJKRBYWZK5KWONOLXVY",
+   "tx": "64c57d04e57a3200627b6dca62b5a843af991d4444159252168f30690ad7a263",
+   "confirmedAt": "2026-12-25T18:31:55.564Z",
+   "servedAfterMs": 5034
+  },
+  {
+   "lockbox": "CBZKK6W2OADHUCCJFFIJOYVMWIT5RYTLWF33ETINGCHOUULNQSDLOQFE",
+   "tx": "d42c6eacf8d520a9ffaf7c5419e9de8ee61be9f1b4e27616d496df1f80179c1e",
+   "confirmedAt": "2026-12-25T18:33:16.330Z",
+   "servedAfterMs": 3013
+  },
+  {
+   "lockbox": "CB2RQCZUHJPOURRKNQXPUXCXUAIUA664CGEJP6BB55DNZXTKNU3H3NF7",
+   "tx": "5d3f7a8d4a4752b5ed594caf17f760c49cf084883608c5761c51be64f9664b84",
+   "confirmedAt": "2026-12-25T18:34:25.154Z",
+   "servedAfterMs": 5015
+  },
+  {
+   "lockbox": "CAOJHSJGWHWOSEVZTO6YNPIPFYB6XGD4XUVP7TLPGZQHORX74TEDMB5B",
+   "tx": "c1d19439cd398ef4d22f446da3d2e11b843fe074fec6b6d2be913e2b7180a399",
+   "confirmedAt": "2026-12-25T18:35:45.900Z",
+   "servedAfterMs": 4053
+  },
+  {
+   "lockbox": "CBCSQYXSA64ENHIRPNGOKDXEA4NQKPXWK3TDEKM6HSQRDZIL6Y36Q6BW",
+   "tx": "a0471f728884272d542a0f1402f59e9d82a686656dace13a27f8d6647a08b687",
+   "confirmedAt": "2026-12-25T18:36:55.962Z",
+   "servedAfterMs": 5014
+  },
+  {
+   "lockbox": "CAWYNYGNJR7NFVTUDO5ZC3KATJCON3C6UF6MHND4CK6YT5KTM6MVP5JH",
+   "tx": "fbbf5c6a730b62bdde2ff142e7f18bd673e91492c25652b73447d13b0e7e8133",
+   "confirmedAt": "2026-12-25T18:38:15.716Z",
+   "servedAfterMs": 5015
+  },
+  {
+   "lockbox": "CAN6ESNIKSV7TXDZQVYC5OHYP7HROK7RLG66GU7DRJ5USX53T34TGTIE",
+   "tx": "227316b0a80755253b1a3dc1ddff3a447aabfe67492fab104ef4b0476db3ab32",
+   "confirmedAt": "2026-12-25T18:39:25.400Z",
+   "servedAfterMs": 5013
+  },
+  {
+   "lockbox": "CAUW7WBGBSFV4Z3H7NBYGEWD4DKH5KAHMZFQ7MSXEDIHALYS3TUK3HA2",
+   "tx": "a1b3fe2a93a8632111cf01298a0406f423b88f335e6495c1b9983f408fd7c3c8",
+   "confirmedAt": "2026-12-25T18:40:45.134Z",
+   "servedAfterMs": 5017
+  },
+  {
+   "lockbox": "CCWG2ENNLQIBEFC36GA42IT4JEKLGCED4XL7DNZX2GRHLCPINFEYHFXT",
+   "tx": "14a9ee76d8a2c8f3ccecd0f1a92bc93fc36566c9f8db718cb4df66232bf20b21",
+   "confirmedAt": "2026-12-25T18:41:56.001Z",
+   "servedAfterMs": 4012
+  },
+  {
+   "lockbox": "CAYHN7ALCEM2ZP7VEGKE7Y35Q37TFGJ5LOPQZDTMY2T7CTN76RVHTGAM",
+   "tx": "7731f428c0d8d7569a8a251ee990a3659689325cfe74f0a094e0863c71adea05",
+   "confirmedAt": "2026-12-25T18:43:15.756Z",
+   "servedAfterMs": 4011
+  }
+ ],
+ "samples": [
+  {
+   "at": "2026-12-25T18:28:17.583Z",
+   "followed": 500,
+   "ready": 141,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "",
+    "ms": 0,
+    "calls": 0,
+    "batched": 0,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:28:27.608Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:28:13.365Z",
+    "ms": 14135,
+    "calls": 500,
+    "batched": 0,
+    "solo": 500
+   }
+  },
+  {
+   "at": "2026-12-25T18:28:37.633Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:28:33.551Z",
+    "ms": 1439,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:28:47.663Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:28:43.558Z",
+    "ms": 1485,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:28:57.688Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:28:53.570Z",
+    "ms": 1396,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:29:07.717Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:29:03.564Z",
+    "ms": 1503,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:29:17.741Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:29:13.567Z",
+    "ms": 1425,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:29:35.232Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:29:33.567Z",
+    "ms": 1481,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:29:45.259Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:29:43.566Z",
+    "ms": 1452,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:29:55.287Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:29:53.570Z",
+    "ms": 1414,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:30:05.317Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:03.573Z",
+    "ms": 1504,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:30:15.341Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:13.575Z",
+    "ms": 1498,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:30:25.367Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:23.568Z",
+    "ms": 1438,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:30:35.390Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:33.570Z",
+    "ms": 1499,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:30:54.047Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:48.581Z",
+    "ms": 1526,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:04.074Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:30:58.627Z",
+    "ms": 1472,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:14.097Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:31:08.577Z",
+    "ms": 1394,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:24.123Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:31:18.574Z",
+    "ms": 1450,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:34.150Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:31:28.575Z",
+    "ms": 1405,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:44.179Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:31:38.580Z",
+    "ms": 1497,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:31:54.208Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:31:48.577Z",
+    "ms": 1444,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:32:10.617Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:08.576Z",
+    "ms": 1433,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:32:20.643Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:18.582Z",
+    "ms": 1429,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:32:30.670Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:28.576Z",
+    "ms": 1549,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:32:40.698Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:38.575Z",
+    "ms": 1437,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:32:50.724Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:48.575Z",
+    "ms": 1446,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:00.749Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:32:58.574Z",
+    "ms": 1427,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:10.771Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:33:08.574Z",
+    "ms": 1428,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:29.362Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:33:23.580Z",
+    "ms": 1442,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:39.391Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:33:33.580Z",
+    "ms": 1397,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:49.423Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:33:43.580Z",
+    "ms": 1427,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:33:59.450Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:33:53.582Z",
+    "ms": 1450,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:34:09.476Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:34:03.583Z",
+    "ms": 1462,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:34:19.509Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:34:13.582Z",
+    "ms": 1438,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:34:40.186Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:34:38.590Z",
+    "ms": 1453,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:34:50.210Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:34:48.587Z",
+    "ms": 1454,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:00.234Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:34:58.583Z",
+    "ms": 1416,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:10.257Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:35:08.586Z",
+    "ms": 1445,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:20.286Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:35:18.587Z",
+    "ms": 1422,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:30.313Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:35:28.589Z",
+    "ms": 1418,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:40.336Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:35:38.583Z",
+    "ms": 1437,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:35:59.973Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:35:53.588Z",
+    "ms": 1450,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:36:09.998Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:36:03.590Z",
+    "ms": 1502,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:36:20.021Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:36:13.592Z",
+    "ms": 1491,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:36:30.052Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:36:28.590Z",
+    "ms": 1442,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:36:40.079Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:36:33.594Z",
+    "ms": 1492,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:36:50.109Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:36:48.590Z",
+    "ms": 1478,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:37:10.997Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:08.594Z",
+    "ms": 1490,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:37:21.025Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:18.592Z",
+    "ms": 1435,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:37:31.048Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:28.590Z",
+    "ms": 1507,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:37:41.077Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:38.594Z",
+    "ms": 1489,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:37:51.095Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:48.595Z",
+    "ms": 1430,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:38:01.123Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:37:58.595Z",
+    "ms": 1427,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:38:11.151Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:38:08.594Z",
+    "ms": 1430,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:38:30.750Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:38:28.593Z",
+    "ms": 1428,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:38:40.771Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:38:38.597Z",
+    "ms": 1483,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:38:50.808Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:38:48.598Z",
+    "ms": 1442,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:39:00.833Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:38:58.596Z",
+    "ms": 1440,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:39:10.856Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:39:08.597Z",
+    "ms": 1461,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:39:20.883Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:39:18.595Z",
+    "ms": 1459,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:39:40.433Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:39:38.600Z",
+    "ms": 1458,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:39:50.464Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:39:48.603Z",
+    "ms": 1480,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:40:00.490Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:39:58.601Z",
+    "ms": 1414,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:40:10.527Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:40:08.602Z",
+    "ms": 1445,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:40:20.552Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:40:18.603Z",
+    "ms": 1448,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:40:30.575Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:40:28.600Z",
+    "ms": 1399,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:40:40.604Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:40:38.605Z",
+    "ms": 1462,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:00.174Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:40:58.605Z",
+    "ms": 1505,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:10.196Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:41:08.604Z",
+    "ms": 1505,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:20.222Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:41:18.609Z",
+    "ms": 1446,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:30.247Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:41:28.608Z",
+    "ms": 1507,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:40.271Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:41:38.609Z",
+    "ms": 1491,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:41:50.293Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:41:48.609Z",
+    "ms": 1397,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:42:10.048Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:03.610Z",
+    "ms": 1499,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:42:20.070Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:18.613Z",
+    "ms": 1429,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:42:30.091Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:28.610Z",
+    "ms": 1433,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:42:40.113Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:38.616Z",
+    "ms": 1422,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:42:50.138Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:48.617Z",
+    "ms": 1436,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:43:00.162Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:42:58.619Z",
+    "ms": 1461,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  },
+  {
+   "at": "2026-12-25T18:43:10.191Z",
+   "followed": 500,
+   "ready": 500,
+   "failing": 0,
+   "waiting": 99,
+   "primaryLag": 0,
+   "pass": {
+    "at": "2026-12-25T18:43:08.616Z",
+    "ms": 1453,
+    "calls": 100,
+    "batched": 500,
+    "solo": 0
+   }
+  }
+ ]
+}

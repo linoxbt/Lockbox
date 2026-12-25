@@ -1793,3 +1793,160 @@ The open items of D-077, fixed:
 - **Unverified:** the four-at-a-time fleet poll's load on public RPC with hundreds of lockboxes; the hosted fleets have
   six and one.
 
+
+
+## D-079 Final audit fixes (Dec 25)
+
+A fourth full audit (contracts, backend, web, ops; four independent reviews) found no critical or high issues. Everything
+outside the contracts is fixed below. The contract findings need a redeploy on both networks: real XLM on mainnet, new
+contract IDs, and the recorded mainnet evidence (166 transactions, the same-code check, the proof page) would no longer
+describe the live contracts. Four days before the deadline that trade is not worth it, so they are documented as limits
+and kept for the next redeploy, which needs the owner's go-ahead (AGENTS.md):
+
+- **Other tokens can't be recovered.** Only USDC moves; XLM or another token sent to a lockbox by mistake is stuck. Next
+  redeploy: a business-signed `rescue(token, to, amount)` that refuses USDC.
+- **Requests don't expire** (already documented). Next: a `valid_until` on `AdvanceRequest`, with a new error code.
+- **Held funds need the financier's signature.** If a financier can never sign again, its held USDC stays put. Next:
+  claim to a recipient named at advance time.
+- **After a clawback, held funds are first come, first served** (D-059). Next: pro-rata `claim`.
+- **Events:** `advanced` has no `seq` and `held` no invoice id; the indexer relies on event order within a transaction.
+  Next: add both, with the decoder in the same change.
+- **Archival upkeep:** no permissionless extend for `Held` entries, a sweep that pays 0 doesn't extend the instance, and
+  the factory's `extend` doesn't extend the lockbox code entry. Clients rely on Protocol 23 automatic restore.
+- **Reference uniqueness is per lockbox and per exact hash** (README, D-059); the type's doc comment says more than that.
+  Changing the comment changes the wasm (doc comments are in the contract spec), so it waits for the redeploy.
+- **Every token failure is `TransferFailed` (15),** including a missing signature on the nested transfer.
+- **`max_advance_bps` is the business's own cap,** not a protection for the financier (README).
+
+These are listed in the README's limits.
+
+**Scripts and CI:**
+
+- **No accidental mainnet redeploy.** If the recorded lockbox doesn't match the factory's `lockbox_of`, `deploy.sh` stops
+  on mainnet unless `--fresh` is given (testnet still redeploys). The `MAINNET_MIN_XLM` floor is checked on every mainnet
+  run that spends, not only the first. `demo.sh` never deploys on mainnet; it prints the deploy command instead.
+- **USDC price cap.** On mainnet `ensure_usdc` prices the purchase from Horizon's best path and offers it plus 5%,
+  capped at `MAINNET_MAX_XLM_PER_USDC` (now 6, was 12 in D-051); a quote above the cap stops the script.
+- **Clean clone for Netlify.** `scripts/netlify-clean-clone.sh [--no-fetch] [ref] [dir]` copies only committed files of
+  `origin/main` into a new directory with no remote, writes `.build-commit`, and refuses on `.local`, `.env*` (except
+  the example), identity files, SQLite files, `.netlify`, any `S…` secret key or an uncommitted file. Before, only a
+  written rule kept the mainnet seed phrases in `.local/` out of an upload.
+- **Live-run wallet password.** The Varial vault password came from a committed constant. It now comes from
+  `LIVE_WALLET_PASSWORD`, or is generated once into `.local/live-password` (mode 600). The pinned extension is copied,
+  hash-checked and unpacked into a new temporary directory every run, so a stale or altered unpack is never reused.
+- **`pnpm verify` checks the mainnet ledger is complete.** `scripts/tools/ledger-complete.ts` pages Horizon for every
+  recorded account and fails on any transaction a project account signed that isn't recorded, except declared ones
+  (the one owner payout). Today: 167 signed, 166 recorded, 1 declared.
+- **CI:** actions on Node 24 (checkout 7.0.1, setup-node 7.2.0, cache 6.1.0, pnpm/action-setup 6.1.1, pinned by SHA),
+  shellcheck on `deploy/*.sh`, and a step that builds with `NEXT_PUBLIC_TEST_WALLET=1` and real mainnet values and
+  fails if a mainnet marker reaches the build.
+- **Smaller:** `.gitignore` covers SQLite WAL files and `.netlify/`; `.env.example` lists the demo amounts, fleet,
+  keeper-budget and archive-RPC variables; `deploy.sh` explains a `.env` without `BUSINESS=`; `demo.sh` no longer crashes
+  on an empty status; the proof data names the current app URL.
+
+**Web app:**
+
+- **Cancel.** The business can cancel an invoice from its detail (a Confirm box, then Cancel). Disabled with the reason,
+  in contract order: financed before (4), not Open (2), under the open request (12).
+- **Sweep and Restore.** Anyone can press Sweep on a lockbox with an active financing and a free balance (the keeper
+  skips mainnet fleet lockboxes, D-077, and a "Keeper off" pill says so). An archived invoice shows Restore, which calls
+  `extend(id)`; the page no longer fails on one. Restore is unverified on chain: no testnet invoice is archived.
+- **The spec's disclosure** is back on the advance form: "All inflows repay the lender first" and "Withdraw X USDC first,
+  otherwise it goes to the lender".
+- **No double submit.** After an unknown outcome every action button stays locked and follows the transaction until it
+  succeeds, fails, or the network's own latest ledger close time passes its time bound (then it says it was not applied).
+  Buttons show Preparing, Wallet, Submitting, Confirming; preparing times out after 30 s and the lender's last checklist
+  run after 45 s, so a hung indexer shows an error instead of "Signing…" forever.
+- **Verify keeps the network,** and a genuine invoice on the other network reads "On Stellar mainnet" (or testnet), not
+  forged. `?network=` in a link now lasts for that tab's visit; only the header switch saves the choice.
+- **Lighter pages.** The landing and status pages read a build-time summary of the proof data instead of the 248 KB file;
+  smooth scrolling loads only on the landing page; GSAP loads when the menu opens; the QR code loads lazily; checkout
+  links don't prefetch. Script per page (raw, gzip in brackets): landing 1558 (397) → 1282 (330) KB, pay 1370 (364) →
+  1261 (324) KB, with prefetches 1583 → 1284 KB. The Stellar SDK is still loaded on every page: every page reads the chain
+  on load.
+- **Less polling.** The business desk reads only the rows it shows plus the active and requested invoices; the full list
+  for Collected every 60 s, Overview every 20 s, Activity every 15 s (was 5–8 s).
+- **Smaller:** the lender desk falls back to the chain for lockboxes it has seen when the indexer is down, and says the
+  requests are unknown rather than none; Create lockbox uses the deploy's returned address and keeps looking for 60 s;
+  Book and Verify links bring the breadcrumb back to where the user came from; proof screenshots are pinned to the build
+  commit; the status page adds the wallet's own lockbox; replay rows are keyboard buttons, the checkout has an h1, the
+  activity filter is a button group; CSP images limited to self, data, blob, raw.githubusercontent.com and the wallet
+  icons' host; the build refuses an RPC or indexer URL of the other network; the mainnet invoice amount starts empty.
+
+**Indexer, keeper and core:**
+
+- **A pending transaction is judged by the network's clock.** `submit` called a transaction expired when the local
+  clock passed its time bound; a slow machine could call a transaction that later landed "expired". It now waits until
+  the network's latest ledger close time is past the bound; the local clock is only a late fallback (bound + 180 s),
+  which reports it as still pending.
+- **History gaps are ranges.** A gap is recorded per ledger range in `history_gaps`, shown on `/health` as
+  `historyGaps`. `--backfill-gap [--lockbox C…] [--archive-rpc URL]` (or `INDEXER_ARCHIVE_RPC_URL`) re-reads a range
+  from an RPC that still keeps it; `--clear-gap` refuses while a gap is open, `--force-clear-gap` says why it is safe.
+  Fleet discovery gaps (factory deploys not seen) are recorded too.
+- **The fleet:** requested lockboxes displace idle members when the fleet is full; a member is ready by its lag, not
+  only by one successful poll; caught-up lockboxes are read 5 to a `getEvents` call; the fleet's keeper and upkeep run
+  in the fleet's own loop.
+- **The book counts only what the debtor did.** `/book` counts only acknowledged invoices and payments sent by the
+  debtor, and says when the debtor's history is incomplete (`debtorHistory.incomplete`, `beforeCreation`,
+  `historyGap`).
+- **The keeper's fee budget.** Every fee the keeper key pays counts against caps: per transaction
+  (`KEEPER_MAX_TX_FEE_XLM`, 0.1), per UTC day in all (`KEEPER_DAILY_BUDGET_XLM`, 5) and per lockbox's sweeps per day
+  (`KEEPER_LOCKBOX_DAILY_XLM`, 0.5). Storage renewals have their own per-transaction cap (`KEEPER_MAX_RENEW_FEE_XLM`, 1;
+  rent can cost more than a sweep) and count against the daily total only, so a busy lockbox's sweeps can't leave its
+  entries to be archived. The day's spend is kept in the database; `/health` shows `keeperBudget`. Invoices final for
+  more than 30 days are no longer renewed. Before, anyone could deploy lockboxes and give the keeper unbounded work.
+- **API:** ETags; `Cache-Control: max-age=5` on `/book`, `/lockboxes` and `/lender`; `/lender` is paged (200 by
+  default, `X-Total-Count`); the reconciliation cache holds at most 64 lockboxes; the rate limiter's buckets are evicted
+  oldest first.
+- **Smaller:** `INDEXER_FLEET_MAX` and `KEEPER_MIN_SWEEP` are validated at start-up; burn events are indexed as
+  outflows; a landed sweep that paid nothing is recorded as `noop`; an unreadable registry or lockbox file is set aside
+  instead of blocking start-up; a `schema_migrations` table; `/flags?order=`; the low-XLM warning uses spendable XLM
+  (balance less reserves; 0.5 XLM on mainnet, 4 on testnet); fleet databases are not backed up (documented).
+- **Checked:** 113 TypeScript tests (44 core, 69 indexer; new: the checklist run, history gaps, the fleet at scale, the
+  fee budget with renewals, the standby); typecheck; the browser end-to-end on testnet, 38 of 38 steps
+  (`evidence/testnet/browser-e2e-2026-12-25.log`).
+- **Unverified:** Restore (`extend`) on an archived invoice: no testnet invoice is archived. `--backfill-gap` against a
+  real archive RPC: it was run only against the public RPC's own window.
+
+## D-080 Fleet load test and a standby indexer (Dec 25)
+
+The two limits left after D-079 were that no one had run the fleet with hundreds of lockboxes, and that each network
+had one indexer (one SQLite file, one region) with no failover.
+
+**Load test.** `scripts/tools/fleet-load.ts` (testnet only) funds a fresh account from Friendbot, deploys a separate
+factory from the same factory wasm with the demo's lockbox code, creates business accounts 100 per transaction, deploys
+one lockbox for each and an invoice in some. It ran with 600 lockboxes and 200 invoices in 7.6 minutes, under factory
+`CC7TBEY4…CADE`; the demo's factory is untouched. `scripts/tools/fleet-measure.ts` then reads an indexer's `/health`
+every 10 s and times new invoices from confirmation to being served. Against the current indexer, from empty storage:
+500 followed (the default limit) and 99 queued; all ready in 19 s; a pass over the 500 in 1.45 s (median) with 100
+`getEvents` calls; 12 of 12 new invoices served within 5.1 s; the demo lockbox's poll unchanged at 10 s. Record:
+`evidence/testnet/fleet-load-2026-12-25/`. It found one bug, fixed: the pass's call count was summed with
+`calls += await …` across concurrent workers and lost their counts.
+**Unverified:** mainnet RPC rate limits at ~65 calls a second; a fleet with heavy payment traffic.
+
+**Standby.** An indexer started with `INDEXER_ROLE=standby` and `INDEXER_PEER_URL=<primary>` keeps its own history and
+serves the same read-only API. Its keeper (sweeps and storage upkeep, demo lockbox and fleet) stays idle while the
+primary is healthy, judged every 30 s from the primary's `/health`: it must answer, be `ready`, run its keeper and not
+report `keeperFailingSince`. After `INDEXER_TAKEOVER_SECONDS` (default 180) of failures, confirmed by a check, the
+standby's keeper takes over; it hands back at the first healthy check. `/health` shows `role` and `peer`.
+
+- **Why not a shared database:** SQLite is a file on one volume; a second writer needs another database server, a
+  second region and its cost. Two independent copies of the history, each rebuilt from the chain, need nothing shared:
+  the chain is the source of truth and every read the API serves is derived from it.
+- **Why two keepers at once is safe:** `sweep()` decides the recipient and amount from contract state; a second sweep
+  in the same window simulates to nothing and is skipped. The cost of a split brain (each thinks the other is down) is
+  fees, bounded by each instance's own daily budget, so at most twice the budget. Both use the same keeper key, set by
+  reference to the primary's variable on Railway, so the key is set in one place.
+- **The web app** takes `INDEXER_STANDBY_URL` (`MAINNET_INDEXER_STANDBY_URL`), validated like `INDEXER_URL` and added
+  to the CSP. A read that fails to connect, times out or gets a 5xx from the primary is retried on the standby, and the
+  page keeps reading from the standby for 60 s before trying the primary again; a 4xx is an answer and isn't retried.
+  The status page shows which endpoint is in use.
+- **Hosting:** `lockbox-api-standby` and `lockbox-api-mainnet-standby` on Railway, in EU West (`europe-west4`) while the
+  primaries are in US West, each with its own `/data` volume, built from `main` like the primaries.
+- **Drill** (`evidence/testnet/failover-2026-12-25/`): locally on testnet, with a 30 s window. The browser test passed
+  with both up; the primary was stopped; the standby took over 52 s later; the same browser test passed again on the
+  standby alone, its keeper sweeping the client's payment (4.2 USDC, `4322710b…`); the primary was restarted and the
+  standby stood down 8 s later. It found one bug, fixed: takeover was measured against the clock, so between checks the
+  standby could report itself active without a check that still saw the primary down.
+- **Unverified:** a regional outage on Railway; the hosted standbys' takeover (their window is 180 s, and the primaries
+  were not stopped). During the window, payments land in the lockbox but wait for a sweep.

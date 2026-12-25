@@ -157,6 +157,8 @@ test("/flags lists the newest of each kind with full counts; /payments accepts a
     assert.equal(f.body.unknownId.length, 2);
     assert.equal(f.body.counts.unknownId, 3);
     assert.equal(f.body.unknownId[0].muxedId, "902", "newest first");
+    const asc = await get("/flags?limit=2&order=asc");
+    assert.equal(asc.body.unknownId[0].muxedId, "900", "?order=asc is honoured");
     const { MuxedAccount, Account } = await import("@stellar/stellar-sdk");
     const m = new MuxedAccount(new Account(DEBTOR, "0"), "5").accountId();
     const p = await get(`/payments?from=${m}`);
@@ -239,7 +241,46 @@ test("/book lists acknowledged, never-financed, unpaid invoices in every lockbox
     const body = await (await fetch(`http://127.0.0.1:${port}/book`)).json();
     assert.deepEqual(body.map((b: { lockbox: string; id: string }) => [b.lockbox, b.id]), [[other.lockbox, "1"], [primary.lockbox, "1"]]);
     assert.equal(body[0].business, "GBUS2");
-    assert.deepEqual(body[0].debtorHistory, { payments: 1, paid: "50", invoices: 5, paidInFull: 0 });
+    // Only acknowledged invoices count (p2 isn't), and only the debtor's own payment.
+    assert.deepEqual(body[0].debtorHistory, { payments: 1, paid: "50", invoices: 4, paidInFull: 0, incomplete: false });
+    assert.deepEqual(body[0].beforeCreation, { payments: 0, amount: "0" });
+    assert.equal(body[0].historyGap, null);
+  } finally {
+    server.close();
+  }
+});
+
+test("/book can't be padded: unacknowledged invoices, mints and payments from others don't count; gaps are flagged", async () => {
+  const st = new Store(":memory:", "C".padEnd(56, "A"));
+  const far = Math.floor(Date.now() / 1000) + 86_400 * 30;
+  const SELF = "G".padEnd(56, "S");
+  // The business invents five invoices naming DEBTOR, never acknowledged, and "pays" them itself.
+  for (let i = 1n; i <= 5n; i++) {
+    st.addEvent({ eventId: `c${i}`, ledger: 5, closedAt: "t", txHash: `ct${i}`, name: "invoice_created", invoiceId: i,
+      data: { amount: 10n, due: far, debtor: DEBTOR } }, STATUS_AFTER);
+    st.addTransfer({ eventId: `s${i}`, ledger: 6, closedAt: "t", txHash: `st${i}`, direction: "in", from: SELF, to: st.lockbox,
+      amount: 10n, muxedId: i, memo: null });
+  }
+  // One real invoice the debtor acknowledged; an issuer mint to it is not the debtor paying.
+  st.addEvent({ eventId: "c9", ledger: 5, closedAt: "t", txHash: "ct9", name: "invoice_created", invoiceId: 9n,
+    data: { amount: 100n, due: far, debtor: DEBTOR } }, STATUS_AFTER);
+  st.addEvent({ eventId: "a9", ledger: 6, closedAt: "t", txHash: "at9", name: "acknowledged", invoiceId: 9n, data: {} }, STATUS_AFTER);
+  st.addTransfer({ eventId: "m9", ledger: 7, closedAt: "t", txHash: "mt9", direction: "in", from: "G".padEnd(56, "I"), to: st.lockbox,
+    amount: 5n, muxedId: 9n, memo: "mint" });
+  st.addGap(1, 4, "test gap", "cursor");
+  const server = startApi(st, 0, { health: () => ({}), ready: () => true });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/book`);
+    assert.match(res.headers.get("cache-control")!, /max-age=5/);
+    assert.ok(res.headers.get("etag"));
+    const body = await res.json();
+    assert.deepEqual(body.map((b: { id: string }) => b.id), ["9"]);
+    assert.deepEqual(body[0].debtorHistory, { payments: 0, paid: "0", invoices: 1, paidInFull: 0, incomplete: true });
+    assert.equal(body[0].historyGap, "test gap");
+    const again = await fetch(`http://127.0.0.1:${port}/book`, { headers: { "if-none-match": res.headers.get("etag")! } });
+    assert.equal(again.status, 304);
   } finally {
     server.close();
   }
@@ -270,6 +311,46 @@ test("/lender/<address> returns only the lockboxes that name the address as fina
     assert.equal(mine.body[0].events[0].name, "advance_requested");
     assert.deepEqual((await get(`/lender/${Keypair.random().publicKey()}`)).body, []);
     assert.equal((await get("/lender/nope")).status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test("the rate limiter keeps a bucket per client and forgets the least recently seen, never sharing one (audit, Dec 25)", async () => {
+  const { RateLimiter, Lru } = await import("./api.ts");
+  const rl = new RateLimiter(3, 60_000, 2);
+  for (let k = 0; k < 3; k++) assert.equal(rl.hit("a", 0), true);
+  assert.equal(rl.hit("a", 1), false, "a is over its limit");
+  // A flood of new keys evicts others, never puts a new client in a shared, exhausted bucket.
+  for (let k = 0; k < 100; k++) assert.equal(rl.hit(`spoof${k}`, 2), true);
+  assert.equal(rl.hit("b", 3), true, "a real new client still gets through");
+  assert.equal(rl.size, 2);
+  assert.equal(rl.hit("b", 60_004), true);
+  const lru = new Lru<string, number>(2);
+  lru.set("x", 1); lru.set("y", 2); lru.get("x"); lru.set("z", 3);
+  assert.deepEqual([lru.get("x"), lru.get("y"), lru.get("z")], [1, undefined, 3]);
+});
+
+test("/lender/<address> is paged with X-Total-Count", async () => {
+  const lender = Keypair.random().publicKey();
+  const stores = [0, 1, 2].map((k) => {
+    const st = new Store(":memory:", `C${k}`.padEnd(56, "A"));
+    st.addEvent({ eventId: `r${k}`, ledger: 7, closedAt: "t", txHash: `r${k}t`, name: "advance_requested", invoiceId: 1n,
+      data: { financier: lender, principal: 30n, fee: 1n, seq: 1n } }, STATUS_AFTER);
+    return st;
+  });
+  const server = startApi(stores[0]!, 0, {
+    health: () => ({}), ready: () => true,
+    members: { get: () => undefined, list: () => [], request: () => {}, all: () => stores.map((st) => ({ lockbox: st.lockbox, business: "GB", deployLedger: 1, store: st })) },
+  });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/lender/${lender}?limit=2&offset=1`);
+    assert.equal(res.headers.get("x-total-count"), "3");
+    const body = await res.json();
+    assert.deepEqual(body.map((b: { lockbox: string }) => b.lockbox), [stores[1]!.lockbox, stores[2]!.lockbox]);
+    assert.equal(body[0].events.length, 1);
   } finally {
     server.close();
   }

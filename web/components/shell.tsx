@@ -15,7 +15,7 @@ import { MENU, SiteMenu } from "./menu.tsx";
 import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
 import { usdc, type Financing, type Request } from "@/lib/chain.ts";
-import { CONFIG } from "@/lib/config.ts";
+import { CONFIG, withNetwork } from "@/lib/config.ts";
 import { loadCore } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, IndexerError } from "@/lib/indexer.ts";
@@ -29,9 +29,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return <AppShell path={path}>{children}</AppShell>;
 }
 
-function Brand() {
+function Brand({ prefetch }: { prefetch?: boolean }) {
   return (
-    <Link href="/" className="brand" aria-label="Lockbox home">
+    <Link href="/" className="brand" aria-label="Lockbox home" prefetch={prefetch}>
       <Logo size={22} />
     </Link>
   );
@@ -174,13 +174,16 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
+// The checkout doesn't prefetch the pages it links to: a client paying one invoice shouldn't download the front page's
+// and the verifier's code (audit).
 function CheckoutShell({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
+  // The link and the address it checks both name this page's network, so Verify checks it there (D-056).
   return (
     <>
       <div className="checkout-top">
-        <Brand />
-        <Link className="secure" href={`/verify?q=${encodeURIComponent(path)}`} title="Verify">
+        <Brand prefetch={false} />
+        <Link className="secure" href={withNetwork(`/verify?q=${encodeURIComponent(withNetwork(path))}`)} title="Verify" prefetch={false}>
           <Icon.Shield size={15} /> {CONFIG.networkLabel} <u>Verify</u>
         </Link>
       </div>

@@ -16,12 +16,17 @@
 //   GET /lender/:address        the lockboxes where :address requested or funded a financing, with their events
 //   GET /l/:lockbox/...         any route above for one of those lockboxes (D-074)
 //
-// List endpoints take ?limit= (default and maximum 5000), ?offset= and
-// ?order=desc (newest first), and send the total in an X-Total-Count header.
-// Event and transfer lists are paged in SQL; derived views are cached until
-// the store changes. Responses are gzipped when the client accepts it, and
-// each client address gets RATE requests per WINDOW_MS (429 beyond).
+// List endpoints take ?limit= (default and maximum 5000; /lender: 200), ?offset= and
+// ?order=desc (newest first; /flags is newest first unless ?order=asc), and send the
+// total in an X-Total-Count header. Event and transfer lists are paged in SQL;
+// derived views are cached until the store changes (the largest, per-lockbox
+// reconciliations, in a bounded LRU). Responses carry an ETag and answer a
+// matching If-None-Match with 304; /book, /lockboxes and /lender may be cached
+// for 5 s, other lists must be revalidated, /health and /ready never cached.
+// Responses are gzipped when the client accepts it, and each client address
+// gets RATE requests per WINDOW_MS (429 beyond), each in a bucket of its own.
 
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { gzip } from "node:zlib";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -32,12 +37,16 @@ const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === "bigint" 
 const MAX_LIMIT = 5000;
 const RATE = 300;
 const WINDOW_MS = 60_000;
-/** Distinct clients tracked per window; beyond this, new ones share one bucket. */
+/** Distinct clients tracked at once; beyond this the least recently seen is forgotten (it starts a fresh window). */
 const MAX_CLIENTS = 20_000;
-/** Clients beyond MAX_CLIENTS share one bucket with this many requests per window (audit S9). */
-const OVERFLOW_RATE = RATE * 20;
 /** Default items per list in /flags (audit S3). */
 const FLAGS_LIMIT = 500;
+/** Default lockboxes per /lender page. */
+const LENDER_LIMIT = 200;
+/** Lockbox reconciliations kept in memory (each holds every invoice and payment of one lockbox). */
+const RECONCILE_CACHE = 64;
+/** Seconds a shared answer (/book, /lockboxes, /lender) may be reused. */
+const SHORT_MAX_AGE = 5;
 
 const U64_MAX = (1n << 64n) - 1n;
 
@@ -64,7 +73,53 @@ export interface ApiInfo {
 
 class BadRequest extends Error {}
 
-function page(url: URL): { limit: number; offset: number; newestFirst: boolean } {
+/** A map that forgets its least recently used entry beyond `max`. */
+export class Lru<K, V> {
+  readonly #map = new Map<K, V>();
+  readonly #max: number;
+  constructor(max: number) { this.#max = max; }
+  get size(): number { return this.#map.size; }
+  get(k: K): V | undefined {
+    const v = this.#map.get(k);
+    if (v !== undefined) { this.#map.delete(k); this.#map.set(k, v); }
+    return v;
+  }
+  set(k: K, v: V): void {
+    this.#map.delete(k);
+    this.#map.set(k, v);
+    while (this.#map.size > this.#max) this.#map.delete(this.#map.keys().next().value!);
+  }
+}
+
+/**
+ * Fixed-window request counts, one bucket per client key. When the table is full the least recently seen key is
+ * forgotten, so there is no shared bucket for a flood of addresses to exhaust (audit, Dec 25: clients past 20,000
+ * shared one, which a spoofed-address flood could fill for everyone).
+ */
+export class RateLimiter {
+  readonly #buckets = new Map<string, { start: number; n: number }>();
+  readonly #rate: number;
+  readonly #windowMs: number;
+  readonly #max: number;
+  constructor(rate = RATE, windowMs = WINDOW_MS, maxKeys = MAX_CLIENTS) {
+    this.#rate = rate;
+    this.#windowMs = windowMs;
+    this.#max = maxKeys;
+  }
+  get size(): number { return this.#buckets.size; }
+  /** Counts a request from `key`; false when it is over the limit. */
+  hit(key: string, now = Date.now()): boolean {
+    let b = this.#buckets.get(key);
+    this.#buckets.delete(key);
+    if (!b || now - b.start >= this.#windowMs) b = { start: now, n: 0 };
+    b.n++;
+    this.#buckets.set(key, b);
+    while (this.#buckets.size > this.#max) this.#buckets.delete(this.#buckets.keys().next().value!);
+    return b.n <= this.#rate;
+  }
+}
+
+function page(url: URL, defaultLimit = MAX_LIMIT): { limit: number; offset: number; newestFirst: boolean } {
   const num = (k: string, dflt: number, max: number) => {
     const raw = url.searchParams.get(k);
     if (raw === null) return dflt;
@@ -73,7 +128,7 @@ function page(url: URL): { limit: number; offset: number; newestFirst: boolean }
   };
   const order = url.searchParams.get("order");
   if (order !== null && order !== "asc" && order !== "desc") throw new BadRequest("order must be asc or desc");
-  return { limit: num("limit", MAX_LIMIT, MAX_LIMIT), offset: num("offset", 0, Number.MAX_SAFE_INTEGER), newestFirst: order === "desc" };
+  return { limit: num("limit", defaultLimit, MAX_LIMIT), offset: num("offset", 0, Number.MAX_SAFE_INTEGER), newestFirst: order === "desc" };
 }
 
 /**
@@ -111,12 +166,20 @@ export function baseAccount(a: string): string {
   return StrKey.encodeEd25519PublicKey(Buffer.from(StrKey.decodeMed25519PublicKey(a).subarray(0, 32)));
 }
 
-/** A debtor's raw payment record across every followed lockbox. */
+/**
+ * A debtor's raw payment record across every followed lockbox. Only what the debtor did counts (audit, Dec 25: a
+ * business could create invoices naming anyone and pay them itself): invoices the debtor acknowledged, payments sent
+ * from the debtor's own address (not mints, not a business's repay), and invoices paid in full by those payments.
+ */
 export interface DebtorHistory {
   payments: number;
   paid: bigint;
+  /** Invoices naming the debtor that the debtor acknowledged. */
   invoices: number;
+  /** Of those, paid in full by the debtor's own payments. */
   paidInFull: number;
+  /** Some followed lockbox has a gap in its indexed history, so this record may be missing payments. */
+  incomplete: boolean;
 }
 
 /** One row of the lender book. */
@@ -131,47 +194,86 @@ export interface BookEntry {
   outstanding: bigint;
   paymentStatus: string;
   debtorHistory: DebtorHistory;
+  /** Payments to this invoice's address from before it existed: not counted as paid, but a lender must count them. */
+  beforeCreation: { payments: number; amount: bigint };
+  /** This lockbox's history gap, if any: its payments may be incomplete and the checklist will refuse it. */
+  historyGap: string | null;
+}
+
+type Counts = Omit<DebtorHistory, "incomplete">;
+
+/** One lockbox's share of the book, computed once per change of its history. */
+export interface BookPart {
+  candidates: Array<Omit<BookEntry, "debtorHistory" | "business" | "lockbox" | "historyGap">>;
+  debtors: Map<string, Counts>;
+  historyGap: string | null;
+}
+
+/** A lockbox's book candidates (acknowledged, Open, not paid) and its debtors' raw counts. */
+export function bookPart(
+  r: Reconciliation, inflows: Array<{ from: string; amount: bigint; memo?: string | null; txHash?: string }>, repaid: Set<string> = new Set(),
+  historyGap: string | null = null,
+): BookPart {
+  const debtors = new Map<string, Counts>();
+  const of = (d: string) => {
+    let h = debtors.get(d);
+    if (!h) debtors.set(d, (h = { payments: 0, paid: 0n, invoices: 0, paidInFull: 0 }));
+    return h;
+  };
+  for (const t of inflows) {
+    // Sent from the address itself: an issuer's mint or a business's repay is not the debtor paying.
+    if (t.memo === "mint" || (t.txHash && repaid.has(t.txHash))) continue;
+    const h = of(t.from);
+    h.payments++;
+    h.paid += t.amount;
+  }
+  const candidates: BookPart["candidates"] = [];
+  for (const i of r.invoices) {
+    if (!i.acknowledged) continue;
+    const h = of(i.debtor);
+    h.invoices++;
+    const byDebtor = i.payments.filter((p) => p.from === i.debtor).reduce((a, p) => a + p.amount, 0n);
+    if (byDebtor >= i.amount) h.paidInFull++;
+    if (i.status !== "Open" || i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid") continue;
+    candidates.push({
+      id: i.id, amount: i.amount, due: i.due, debtor: i.debtor, paid: i.paid, outstanding: i.outstanding, paymentStatus: i.paymentStatus,
+      beforeCreation: { payments: i.beforeCreation.length, amount: i.beforeCreation.reduce((a, p) => a + p.amount, 0n) },
+    });
+  }
+  return { candidates, debtors, historyGap };
+}
+
+/** Merges every lockbox's part: rows not yet due, soonest first, each with its debtor's record across all lockboxes. */
+export function mergeBook(parts: Array<{ lockbox: string; business: string; part: BookPart }>, nowSecs: number): BookEntry[] {
+  const hist = new Map<string, Counts>();
+  for (const { part } of parts) {
+    for (const [d, c] of part.debtors) {
+      const h = hist.get(d) ?? { payments: 0, paid: 0n, invoices: 0, paidInFull: 0 };
+      hist.set(d, { payments: h.payments + c.payments, paid: h.paid + c.paid, invoices: h.invoices + c.invoices, paidInFull: h.paidInFull + c.paidInFull });
+    }
+  }
+  const incomplete = parts.some((p) => p.part.historyGap !== null);
+  const out: BookEntry[] = [];
+  for (const { lockbox, business, part } of parts) {
+    for (const c of part.candidates) {
+      if (c.due <= nowSecs) continue;
+      const h = hist.get(c.debtor) ?? { payments: 0, paid: 0n, invoices: 0, paidInFull: 0 };
+      out.push({ lockbox, business, ...c, debtorHistory: { ...h, incomplete }, historyGap: part.historyGap });
+    }
+  }
+  return out.sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : 1));
 }
 
 /**
  * The book: invoices a lender could be asked to finance. Acknowledged by the debtor, never financed (status Open: a
  * financed invoice ends Settled or Released), not yet paid, not yet due. Each with its debtor's raw history in every
- * followed lockbox: payments sent, USDC paid, invoices and how many were paid in full. Soonest due first.
+ * followed lockbox (see DebtorHistory). Soonest due first.
  */
 export function book(
-  boxes: Array<{ lockbox: string; business: string; r: Reconciliation; inflows: Array<{ from: string; amount: bigint }> }>,
+  boxes: Array<{ lockbox: string; business: string; r: Reconciliation; inflows: Array<{ from: string; amount: bigint; memo?: string | null; txHash?: string }>; historyGap?: string | null }>,
   nowSecs: number,
 ): BookEntry[] {
-  const hist = new Map<string, DebtorHistory>();
-  const of = (d: string) => {
-    let h = hist.get(d);
-    if (!h) hist.set(d, (h = { payments: 0, paid: 0n, invoices: 0, paidInFull: 0 }));
-    return h;
-  };
-  for (const b of boxes) {
-    for (const t of b.inflows) {
-      const h = of(t.from);
-      h.payments++;
-      h.paid += t.amount;
-    }
-    for (const i of b.r.invoices) {
-      const h = of(i.debtor);
-      h.invoices++;
-      if (i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid") h.paidInFull++;
-    }
-  }
-  const out: BookEntry[] = [];
-  for (const b of boxes) {
-    for (const i of b.r.invoices) {
-      if (!i.acknowledged || i.status !== "Open" || i.due <= nowSecs) continue;
-      if (i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid") continue;
-      out.push({
-        lockbox: b.lockbox, business: b.business, id: i.id, amount: i.amount, due: i.due, debtor: i.debtor,
-        paid: i.paid, outstanding: i.outstanding, paymentStatus: i.paymentStatus, debtorHistory: { ...of(i.debtor) },
-      });
-    }
-  }
-  return out.sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : 1));
+  return mergeBook(boxes.map((b) => ({ lockbox: b.lockbox, business: b.business, part: bookPart(b.r, b.inflows, new Set(b.r.repayments.map((p) => p.txHash)), b.historyGap ?? null) })), nowSecs);
 }
 
 /** Every address named as financier in a lockbox's events (a request to it, or a financing it funded). */
@@ -188,9 +290,9 @@ const isAddress = (a: string) =>
 
 export function startApi(primary: Store, port: number, info: ApiInfo): Server {
   // Recomputed only when the store changed. A poll writes its whole batch in one synchronous transaction, so this
-  // runs at most once per poll however many events arrive, and is never stale (a checklist must see every
-  // indexed payment, so the view is not throttled).
-  const caches = new WeakMap<Store, { version: number; r: Reconciliation }>();
+  // runs at most once per poll however many events arrive, and is never stale (a checklist must see every indexed
+  // payment, so the view is not throttled). Bounded: a large fleet keeps only the most recently used lockboxes'.
+  const caches = new Lru<Store, { version: number; r: Reconciliation }>(RECONCILE_CACHE);
   const reconcileOf = (st: Store) => {
     let cache = caches.get(st);
     if (!cache || cache.version !== st.version) {
@@ -200,7 +302,7 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
     return cache.r;
   };
 
-  // Who has financed or been asked to finance in each lockbox, recomputed only when that lockbox's history changed.
+  // Small per-lockbox summaries, recomputed only when that lockbox's history changed.
   const lenderCaches = new WeakMap<Store, { version: number; set: Set<string> }>();
   const financiersOf = (st: Store) => {
     let c = lenderCaches.get(st);
@@ -210,34 +312,57 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
     }
     return c.set;
   };
-  const inflowCaches = new WeakMap<Store, { version: number; rows: Array<{ from: string; amount: bigint }> }>();
-  const inflowsOf = (st: Store) => {
-    let c = inflowCaches.get(st);
+  const bookCaches = new WeakMap<Store, { version: number; part: BookPart }>();
+  const bookPartOf = (st: Store) => {
+    let c = bookCaches.get(st);
     if (!c || c.version !== st.version) {
-      c = { version: st.version, rows: st.transfers("in").map((t) => ({ from: t.from, amount: t.amount })) };
-      inflowCaches.set(st, c);
+      const r = reconcileOf(st);
+      c = { version: st.version, part: bookPart(r, st.transfers("in"), new Set(r.repayments.map((p) => p.txHash)), st.getMeta("history_gap")) };
+      bookCaches.set(st, c);
     }
-    return c.rows;
+    return c.part;
   };
+  // The whole book, until any lockbox changes (or a minute passes: rows drop out as they fall due).
+  let bookCache: { key: string; rows: BookEntry[] } | null = null;
   const allBoxes = () => info.members?.all?.() ?? [{ lockbox: primary.lockbox, business: "", deployLedger: 0, store: primary }];
+  const currentBook = () => {
+    const boxes = allBoxes();
+    const now = Math.floor(Date.now() / 1000);
+    const key = `${Math.floor(now / 60)}|${boxes.map((b) => `${b.lockbox}:${b.store.version}`).join(",")}`;
+    if (bookCache?.key !== key) {
+      bookCache = { key, rows: mergeBook(boxes.map((b) => ({ lockbox: b.lockbox, business: b.business, part: bookPartOf(b.store) })), now) };
+    }
+    return bookCache.rows;
+  };
 
-  // Fixed-window request counts per client; the map is cleared every window.
-  let hits = new Map<string, number>();
-  const sweep = setInterval(() => { hits = new Map(); }, WINDOW_MS);
-  sweep.unref();
+  const limiter = new RateLimiter();
 
   const server = createServer((req, res) => {
     const head = req.method === "HEAD";
+    /** How a 200 may be cached: never (live state), revalidated by ETag every time, or reused for a few seconds. */
+    let caching: "none" | "revalidate" | "short" = "none";
     const send = (status: number, body: unknown, total?: number) => {
       const headers: Record<string, string> = {
         "content-type": "application/json",
         "access-control-allow-origin": "*",
-        "access-control-expose-headers": "X-Total-Count",
+        "access-control-expose-headers": "X-Total-Count, ETag",
         "cache-control": "no-store",
         vary: "Accept-Encoding",
       };
       if (total !== undefined) headers["x-total-count"] = String(total);
       const out: Buffer = Buffer.from(json(body));
+      if (status === 200 && caching !== "none") {
+        // The tag covers the total too: a page with the same rows but a new total is a new answer.
+        const etag = `W/"${createHash("sha1").update(out).update(String(total ?? "")).digest("base64url").slice(0, 22)}"`;
+        headers.etag = etag;
+        headers["cache-control"] = caching === "short" ? `public, max-age=${SHORT_MAX_AGE}` : "no-cache";
+        const match = String(req.headers["if-none-match"] ?? "").split(",").map((t) => t.trim());
+        if (match.includes(etag) || match.includes("*")) {
+          delete headers["content-type"];
+          res.writeHead(304, headers);
+          return res.end();
+        }
+      }
       const finish = (b: Buffer) => {
         headers["content-length"] = String(b.length);
         res.writeHead(status, headers);
@@ -256,11 +381,7 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
       return res.end();
     }
     if (req.method !== "GET" && !head) return send(405, { error: "read-only API" });
-    let who = clientOf(req, info.clientIpHeader);
-    if (!hits.has(who) && hits.size >= MAX_CLIENTS) who = "(overflow)";
-    const n = (hits.get(who) ?? 0) + 1;
-    hits.set(who, n);
-    if (n > (who === "(overflow)" ? OVERFLOW_RATE : RATE)) {
+    if (!limiter.hit(clientOf(req, info.clientIpHeader))) {
       res.setHeader("retry-after", String(Math.ceil(WINDOW_MS / 1000)));
       return send(429, { error: "too many requests" });
     }
@@ -292,20 +413,28 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
         const ordered = newestFirst ? [...rows].reverse() : rows;
         return send(200, ordered.slice(offset, offset + limit), rows.length);
       };
-      if (path === "/lockboxes" && !scoped) return list(info.members?.list() ?? [{ lockbox: primary.lockbox }]);
+      if (path !== "/health" && path !== "/ready") caching = "revalidate";
+      if (path === "/lockboxes" && !scoped) {
+        caching = "short";
+        return list(info.members?.list() ?? [{ lockbox: primary.lockbox }]);
+      }
       if (path === "/book" && !scoped) {
-        const boxes = allBoxes().map((b) => ({ lockbox: b.lockbox, business: b.business, r: reconcileOf(b.store), inflows: inflowsOf(b.store) }));
-        return list(book(boxes, Math.floor(Date.now() / 1000)));
+        caching = "short";
+        return list(currentBook());
       }
       const lender = /^\/lender\/([A-Z0-9]{56})$/.exec(path);
       if (lender && !scoped) {
         const who = lender[1]!;
         if (!StrKey.isValidEd25519PublicKey(who) && !StrKey.isValidContract(who)) throw new BadRequest("not a Stellar address");
-        // One request for the lender's desk, instead of one per lockbox: only lockboxes that name this address.
-        const rows = allBoxes()
-          .filter((b) => financiersOf(b.store).has(who))
+        // One request for the lender's desk, instead of one per lockbox: only lockboxes that name this address,
+        // a page at a time (default 200 lockboxes), each with its events.
+        caching = "short";
+        const { limit, offset, newestFirst } = page(url, LENDER_LIMIT);
+        const named = allBoxes().filter((b) => financiersOf(b.store).has(who));
+        const ordered = newestFirst ? [...named].reverse() : named;
+        const rows = ordered.slice(offset, offset + limit)
           .map((b) => ({ lockbox: b.lockbox, business: b.business, deployLedger: b.deployLedger, events: b.store.events() }));
-        return send(200, rows, rows.length);
+        return send(200, rows, named.length);
       }
       if (path.startsWith("/lender")) throw new BadRequest("not a Stellar address");
       if (path === "/health") return send(200, health());
@@ -322,9 +451,11 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
       if (path.startsWith("/invoices/")) throw new BadRequest("invoice id must be a number");
       if (path === "/flags") {
         // Newest `limit` of each list (default 500), with full counts (audit S3).
+        // Newest first unless ?order=asc.
         const { unknownId, beforeCreation, unattributed, totalIn } = reconciled();
-        const p = url.searchParams.has("limit") ? page(url) : { limit: FLAGS_LIMIT, offset: page(url).offset, newestFirst: true };
-        const cut = <T>(rows: T[]) => [...rows].reverse().slice(p.offset, p.offset + p.limit);
+        const q = page(url, FLAGS_LIMIT);
+        const newestFirst = url.searchParams.get("order") !== "asc";
+        const cut = <T>(rows: T[]) => (newestFirst ? [...rows].reverse() : rows).slice(q.offset, q.offset + q.limit);
         return send(200, {
           unknownId: cut(unknownId), beforeCreation: cut(beforeCreation), unattributed: cut(unattributed), totalIn,
           counts: { unknownId: unknownId.length, beforeCreation: beforeCreation.length, unattributed: unattributed.length },
@@ -348,7 +479,6 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
       return send(500, { error: "internal error" });
     }
   });
-  server.on("close", () => clearInterval(sweep));
   server.on("error", (e) => {
     (info.log ?? console.error)("api server error:", e);
     // Couldn't listen (port taken, no permission): a process without its API must not look healthy (audit L5).

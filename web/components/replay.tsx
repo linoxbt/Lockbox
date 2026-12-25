@@ -238,7 +238,11 @@ export function Replay({ txs, explorer, receipts, repoBlob, checks }: {
           <tbody>
             {shown.map(([x, k]) => (
               <tr key={x.hash} data-i={k} className={k === i ? "now" : ""} onClick={() => { setPlaying(false); go(k); }}>
-                <td className="num">{k + 1}</td>
+                {/* The row is clickable; the number is its keyboard control. */}
+                <td className="num">
+                  <button type="button" className="replay-go" aria-label={`Show transaction ${k + 1}`} aria-current={k === i ? "step" : undefined}
+                    onClick={(e) => { e.stopPropagation(); setPlaying(false); go(k); }}>{k + 1}</button>
+                </td>
                 <td className="small nowrap">{x.at.slice(5, 10)} {time(x.at)}</td>
                 <td className="small nowrap">{x.signedBy}</td>
                 <td className="small wrap">{x.label}</td>

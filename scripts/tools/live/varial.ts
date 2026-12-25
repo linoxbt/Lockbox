@@ -4,10 +4,36 @@
 // The extension is the store's own build, unpacked from its .crx (scripts/live-runs.sh fetches it).
 // Each wallet is imported from its recovery phrase through Varial's own onboarding screens; the
 // phrase is read from the gitignored Stellar CLI config and never written anywhere else.
-import { existsSync, rmSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
 
-const PASSWORD = "Lockbox-live-run-1";
+/**
+ * The password each wallet's Varial vault is locked with. It was a constant in git; now it is LIVE_WALLET_PASSWORD,
+ * or one made at random on first use and kept in .local/live-password (mode 600, gitignored), never logged. No vault
+ * made with the old constant needs it: launch() deletes the profile and every run imports its wallet again.
+ */
+export const PASSWORD_FILE = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.local/live-password");
+export function vaultPassword(file = PASSWORD_FILE): string {
+  const fromEnv = process.env.LIVE_WALLET_PASSWORD;
+  if (fromEnv) {
+    if (fromEnv.length < 12) throw new Error("LIVE_WALLET_PASSWORD must be at least 12 characters");
+    return fromEnv;
+  }
+  if (existsSync(file)) {
+    const kept = readFileSync(file, "utf8").trim();
+    if (kept.length < 12) throw new Error(`${file} holds no usable password (12+ characters): delete it to make a new one`);
+    chmodSync(file, 0o600);
+    return kept;
+  }
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  // 144 random bits; the fixed prefix makes sure an upper and lower case letter, a digit and a symbol are in it.
+  const made = `Lb7-${randomBytes(18).toString("base64url")}`;
+  writeFileSync(file, `${made}\n`, { mode: 0o600, flag: "wx" });
+  return made;
+}
 const CHROMIUM = process.env.LIVE_CHROMIUM ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
 
 export interface Wallet {
@@ -37,8 +63,9 @@ export async function importPhrase(w: Wallet, phrase: string): Promise<void> {
   await p.setViewportSize({ width: 400, height: 640 });
   await p.goto(`chrome-extension://${w.extId}/index.html`);
   await p.getByText("Import wallet").click();
-  await p.fill("input[name=password]", PASSWORD);
-  await p.fill("input[name=confirmPassword]", PASSWORD);
+  const password = vaultPassword();
+  await p.fill("input[name=password]", password);
+  await p.fill("input[name=confirmPassword]", password);
   await p.locator("input[name=termsOfUse]").click({ force: true });
   await p.getByRole("button", { name: "Confirm" }).click();
   await p.locator("input[name=MnemonicPhrase-1]").waitFor();

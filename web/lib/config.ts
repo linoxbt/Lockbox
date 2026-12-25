@@ -12,6 +12,8 @@ interface NetworkValues {
   lockbox: string;
   deployLedger: number;
   indexerUrl: string;
+  /** A standby indexer for the same network, used while the first doesn't answer (D-080). Empty when there is none. */
+  indexerStandbyUrl?: string;
   /** Demo accounts, shown as hints only; any wallet can connect. */
   demo: { business: string; financier: string; client: string };
 }
@@ -33,7 +35,7 @@ function build(n: Network) {
     networkLabel: mainnet ? "Stellar mainnet" : "Stellar testnet",
     /** "testnet USDC" / "USDC" */
     usdcLabel: mainnet ? "USDC" : "testnet USDC",
-    ...(VALUES[n] ?? { rpcUrl: "", passphrase: "", usdcSac: "", factory: "", lockbox: "", deployLedger: 0, indexerUrl: "", demo: { business: "", financier: "", client: "" } }),
+    ...(VALUES[n] ?? { rpcUrl: "", passphrase: "", usdcSac: "", factory: "", lockbox: "", deployLedger: 0, indexerUrl: "", indexerStandbyUrl: "", demo: { business: "", financier: "", client: "" } }),
   };
 }
 
@@ -56,14 +58,17 @@ export function applyNetwork(n: Network): boolean {
   return true;
 }
 
-/** Where the visitor's choice is kept between visits. */
+/** Where the visitor's choice is kept between visits (set only by the header switch). */
 export const NETWORK_KEY = "lockbox-network";
+/** Where a network named in a link is kept for the rest of this tab's visit, without changing the saved choice. */
+export const SESSION_NETWORK_KEY = "lockbox-network-session";
 
 /**
  * The network this page load should use: the network whose lockbox a pay link names (a pay link's lockbox exists
  * on one network only, so a stray `?network=` can't put it on the wrong one: audit B5), else a `?network=` in the
- * address, else the visitor's last choice, else the default. BOOT_NETWORK (below) runs the same steps before React
- * hydrates, so the page can stay hidden until the switch is made.
+ * address, else one a link named earlier in this tab (session storage), else the visitor's saved choice, else the
+ * default. A link's network applies to that visit only; only the header switch saves a choice (audit). BOOT_NETWORK
+ * (below) runs the same steps before React hydrates, so the page can stay hidden until the switch is made.
  */
 export function wantedNetwork(): Network {
   if (typeof window === "undefined") return DEFAULT_NETWORK;
@@ -73,6 +78,8 @@ export function wantedNetwork(): Network {
   const param = new URLSearchParams(window.location.search).get("network");
   if (isNetwork(param)) return param;
   try {
+    const visit = window.sessionStorage.getItem(SESSION_NETWORK_KEY);
+    if (isNetwork(visit)) return visit;
     const kept = window.localStorage.getItem(NETWORK_KEY);
     if (isNetwork(kept)) return kept;
   } catch { /* storage blocked: use the default */ }
@@ -85,7 +92,7 @@ export const BOOT_NETWORK = `(() => {
   let want = Object.keys(nets).find((n) => (/^\\/pay\\/(C[A-Z2-7]{55})\\//.exec(location.pathname) || [])[1] === nets[n]);
   if (!want) want = new URLSearchParams(location.search).get("network");
   if (!(want in nets)) want = null;
-  if (!want) { try { want = localStorage.getItem(${JSON.stringify(NETWORK_KEY)}); } catch {} }
+  if (!want) { try { want = sessionStorage.getItem(${JSON.stringify(SESSION_NETWORK_KEY)}); if (!(want in nets)) want = localStorage.getItem(${JSON.stringify(NETWORK_KEY)}); } catch {} }
   if (want in nets && want !== def) document.documentElement.setAttribute("data-net-pending", "");
 })();`;
 

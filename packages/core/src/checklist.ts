@@ -15,7 +15,7 @@
 // /financier page.
 
 import { Address, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
-import { decodeSacTransfer } from "./events.ts";
+import { decodeSacSupplyChange, decodeSacTransfer } from "./events.ts";
 import { decodeLockboxEvent } from "./lockbox-events.ts";
 import { ContractError, view } from "./rpc.ts";
 import { errorName } from "./errors.ts";
@@ -286,8 +286,10 @@ export async function getEventsAdaptive(
 }
 
 /**
- * USDC transfers into `lockbox` that RPC still holds, from `fromLedger` (the
- * lockbox's deploy ledger) or the oldest retained ledger, whichever is later.
+ * USDC into `lockbox` that RPC still holds, from `fromLedger` (the lockbox's
+ * deploy ledger) or the oldest retained ledger, whichever is later: transfers
+ * to it, and mints to it (the issuer paying, possibly to W(lockbox, id)),
+ * which the indexer counts as inflows too, so both checks see the same money.
  * Throws if the scan can't reach the latest ledger, so a partial history is
  * never mistaken for a complete one.
  */
@@ -297,7 +299,10 @@ export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: s
   const filters: rpc.Api.EventFilter[] = [{
     type: "contract",
     contractIds: [usdcSac],
-    topics: [[xdr.ScVal.scvSymbol("transfer").toXDR("base64"), "*", new Address(lockbox).toScVal().toXDR("base64"), "*"]],
+    topics: [
+      [xdr.ScVal.scvSymbol("transfer").toXDR("base64"), "*", new Address(lockbox).toScVal().toXDR("base64"), "*"],
+      [xdr.ScVal.scvSymbol("mint").toXDR("base64"), new Address(lockbox).toScVal().toXDR("base64"), "*"],
+    ],
   }, {
     type: "contract",
     contractIds: [lockbox],
@@ -323,6 +328,11 @@ export async function rpcInflows(server: rpc.Server, usdcSac: string, lockbox: s
         continue;
       }
       if (ev.contractId?.contractId() !== usdcSac) continue;
+      const mint = decodeSacSupplyChange(ev.topic, ev.value);
+      if (mint?.kind === "mint" && mint.account === lockbox) {
+        out.push({ from: mint.issuer, amount: mint.amount, toMuxedId: mint.toMuxedId, txHash: ev.txHash, ledger: ev.ledger, eventId: ev.id });
+        continue;
+      }
       const t = decodeSacTransfer(ev.topic, ev.value);
       if (t && t.to === lockbox) {
         out.push({ from: t.from, amount: t.amount, toMuxedId: t.toMuxedId, txHash: ev.txHash, ledger: ev.ledger, eventId: ev.id });
@@ -350,6 +360,8 @@ export interface IndexerHealth {
   historyGap?: string | null;
   /** First ledger after the last gap: invoices created from here on have a complete history. */
   historyGapUntil?: number | null;
+  /** Every unrepaired gap as a ledger range [from, to) (newer indexers). */
+  historyGaps?: Array<{ from: number; to: number; why: string }>;
 }
 
 /** Why the indexer can't vouch for an invoice's history, or null if it can. */
@@ -371,8 +383,11 @@ export function indexerCoverageProblem(
   // Any recorded gap spoils every invoice: one created before the history resumed may have been paid in it, and one
   // created after may have been paid in it too, to its address before it existed (audit S2, final review). Nothing is
   // vouched for until an operator restores the range and clears the gap.
-  if (h.historyGap) {
-    return `indexer history has a gap (${h.historyGap}): payments to this invoice, or to its address before it existed, may be missing`;
+  // An indexer that lists gap ranges but no summary (or the reverse) is treated the same: any gap fails.
+  const gap = h.historyGap || (Array.isArray(h.historyGaps) && h.historyGaps.length
+    ? h.historyGaps.map((g) => `ledgers ${g.from}-${g.to}: ${g.why}`).join("; ") : null);
+  if (gap) {
+    return `indexer history has a gap (${gap}): payments to this invoice, or to its address before it existed, may be missing`;
   }
   return null;
 }
@@ -526,7 +541,8 @@ export async function preAdvanceChecklist(i: ChecklistInput): Promise<Check[]> {
     const ids = [...new Set(fromDebtor.filter((p) => p.muxedId !== null && BigInt(p.muxedId) !== i.invoiceId)
       .map((p) => BigInt(p.muxedId!)))];
     if (ids.length > 50) return [false, `the debtor paid ${ids.length} other ids; check them by hand`];
-    const gapUntil = health.historyGap ? (typeof health.historyGapUntil === "number" ? health.historyGapUntil : Number.MAX_SAFE_INTEGER) : null;
+    const anyGap = !!health.historyGap || (Array.isArray(health.historyGaps) && health.historyGaps.length > 0);
+    const gapUntil = anyGap ? (typeof health.historyGapUntil === "number" ? health.historyGapUntil : Number.MAX_SAFE_INTEGER) : null;
     const byId = new Map<bigint, OtherInvoice>();
     const toOthers: Pay[] = [];
     for (const id of ids) {

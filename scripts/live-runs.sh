@@ -5,24 +5,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "${CONFIRM_MAINNET:-}" = yes ] || { echo "mainnet: set CONFIRM_MAINNET=yes" >&2; exit 2; }
-EXT_DIR=.local/varial
+CRX=.local/varial.crx
 # The extension that signs real-money transactions is pinned (audit S8): the Web Store always serves its newest
 # version, so the download must match the file the recorded runs used (Varial 5.55.0), or the run stops. To accept
 # a new version, check it and set VARIAL_SHA256 to its hash.
 VARIAL_SHA256="${VARIAL_SHA256:-67ade74e525b5ced4f5e2189167e0aeab55df1902691efbc20721f401cce337c}"
-if [ ! -f "$EXT_DIR.crx" ]; then
+if [ ! -f "$CRX" ]; then
+  mkdir -p .local
   # Varial (formerly Freighter) as the Chrome Web Store serves it: a CRX3 file, a header and then a zip.
-  curl -fsSL -o "$EXT_DIR.crx" "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0&acceptformat=crx2,crx3&x=id%3Dbcacfldlkkdogcmkkibnjlakofdplcbk%26uc"
+  curl -fsSL -o "$CRX" "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0&acceptformat=crx2,crx3&x=id%3Dbcacfldlkkdogcmkkibnjlakofdplcbk%26uc"
 fi
-GOT="$(sha256sum "$EXT_DIR.crx" | cut -d' ' -f1)"
+# Unpacked afresh on every run from a copy whose hash is checked here, so neither an edited .crx nor an edited
+# unpacked tree from an earlier run is ever loaded (audit: the pin was checked only on download).
+WORK="$(mktemp -d "$PWD/.local/varial-run.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+cp "$CRX" "$WORK/varial.crx"
+GOT="$(sha256sum "$WORK/varial.crx" | cut -d' ' -f1)"
 if [ "$GOT" != "$VARIAL_SHA256" ]; then
-  echo "the Varial extension download ($GOT) is not the pinned one ($VARIAL_SHA256): check it, then set VARIAL_SHA256" >&2
+  echo "the Varial extension ($CRX, $GOT) is not the pinned one ($VARIAL_SHA256): check it, then set VARIAL_SHA256" >&2
   exit 1
 fi
-if [ ! -f "$EXT_DIR/manifest.json" ]; then
-  mkdir -p "$EXT_DIR"
-  node -e 'const fs=require("fs");const b=fs.readFileSync(process.argv[1]);if(b.toString("latin1",0,4)!=="Cr24")throw new Error("not a CRX");fs.writeFileSync(process.argv[2],b.subarray(12+b.readUInt32LE(8)))' "$EXT_DIR.crx" "$EXT_DIR.zip"
-  (cd "$EXT_DIR" && unzip -q -o ../varial.zip)
-fi
-node -e 'const m=require("./'"$EXT_DIR"'/manifest.json");console.log(`wallet extension: ${m.name} ${m.version}`)'
-exec node --disable-warning=ExperimentalWarning scripts/tools/live-mainnet.ts --ext "$EXT_DIR" --runs "${1:-advance,release,refused,stranger}"
+EXT_DIR="$WORK/ext"
+mkdir -p "$EXT_DIR"
+node -e 'const fs=require("fs");const b=fs.readFileSync(process.argv[1]);if(b.toString("latin1",0,4)!=="Cr24")throw new Error("not a CRX");fs.writeFileSync(process.argv[2],b.subarray(12+b.readUInt32LE(8)))' "$WORK/varial.crx" "$WORK/varial.zip"
+unzip -q "$WORK/varial.zip" -d "$EXT_DIR"
+node -e 'const m=require(process.argv[1]);console.log(`wallet extension: ${m.name} ${m.version}`)' "$EXT_DIR/manifest.json"
+# Not exec: the trap removes the unpacked extension when the runs end.
+node --disable-warning=ExperimentalWarning scripts/tools/live-mainnet.ts --ext "$EXT_DIR" --runs "${1:-advance,release,refused,stranger}"

@@ -36,6 +36,8 @@ function network(name: Net, get: (k: string) => string) {
     lockbox: get("LOCKBOX_ID"),
     deployLedger: Number(get("DEPLOY_LEDGER") || "0"),
     indexerUrl: get("INDEXER_URL") || "http://localhost:8787",
+    // A second indexer for the same network, with its keeper off unless the first is down (D-080). Optional.
+    indexerStandbyUrl: get("INDEXER_STANDBY_URL"),
     demo: { business: get("BUSINESS"), financier: get("FINANCIER"), client: get("CLIENT") },
   };
   // Fail the build, not the visitor: a missing id or a mismatched network is a configuration error (audit S11).
@@ -45,7 +47,16 @@ function network(name: Net, get: (k: string) => string) {
   }
   if (v.passphrase !== NET.passphrase) bad(`NETWORK_PASSPHRASE is not ${name}'s`);
   if (v.usdcSac && v.usdcSac !== NET.usdcSac) bad(`USDC_SAC is not ${name}'s USDC`);
-  if (!/^https:\/\//.test(v.rpcUrl) || (name === "testnet" && /mainnet|pubnet/i.test(v.rpcUrl))) bad(`RPC_URL must be an https ${name} endpoint`);
+  // A host named for the other network is refused both ways: testnet values pointing at a mainnet RPC or indexer, or
+  // MAINNET_ values pointing at a testnet one (audit).
+  const otherNet = name === "testnet" ? /mainnet|pubnet/i : /testnet|futurenet/i;
+  if (!/^https:\/\//.test(v.rpcUrl) || otherNet.test(v.rpcUrl)) bad(`RPC_URL must be an https ${name} endpoint`);
+  if (otherNet.test(v.indexerUrl)) bad(`INDEXER_URL names another network than ${name}`);
+  if (v.indexerStandbyUrl) {
+    if (!/^https:\/\//.test(v.indexerStandbyUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(v.indexerStandbyUrl)) bad("INDEXER_STANDBY_URL must be https (or http://localhost for local runs)");
+    if (otherNet.test(v.indexerStandbyUrl)) bad(`INDEXER_STANDBY_URL names another network than ${name}`);
+    if (v.indexerStandbyUrl === v.indexerUrl) bad("INDEXER_STANDBY_URL is the same as INDEXER_URL");
+  }
   if (!Number.isSafeInteger(v.deployLedger) || v.deployLedger < 0) bad("DEPLOY_LEDGER must be a ledger number");
   // A production build pointing at localhost would ship a site whose payment history never loads (second audit).
   if (!get("INDEXER_URL") && building && process.env.ALLOW_LOCAL_INDEXER !== "1") bad("INDEXER_URL is not set (set ALLOW_LOCAL_INDEXER=1 to build against http://localhost:8787)");
@@ -61,6 +72,15 @@ const mainnetGet = (k: string) => process.env[`MAINNET_${k}`] || mainnetEnv[k] |
 const wantsMainnet = !!mainnetGet("LOCKBOX_ID");
 if (wantsMainnet && testWallet) console.warn("Lockbox web config: NEXT_PUBLIC_TEST_WALLET=1, so this build leaves mainnet out.");
 const mainnet = wantsMainnet && !testWallet ? network("mainnet", mainnetGet) : null;
+// One indexer follows one network: the two networks can't share a hosted one (a local one is two processes on one
+// machine, so http://localhost is let through).
+if (mainnet && /^https:/.test(mainnet.indexerUrl) && new URL(mainnet.indexerUrl).origin === new URL(testnet.indexerUrl || "http://x").origin) {
+  problems.push("MAINNET_INDEXER_URL is the testnet INDEXER_URL: each network needs its own indexer");
+}
+if (mainnet && [mainnet.indexerUrl, mainnet.indexerStandbyUrl].some((u) => /^https:/.test(u) && [testnet.indexerUrl, testnet.indexerStandbyUrl].includes(u))) {
+  problems.push("a mainnet indexer URL is also a testnet one: each network needs its own indexers");
+}
+if (mainnet && mainnet.rpcUrl === testnet.rpcUrl) problems.push("MAINNET_RPC_URL is the testnet RPC_URL");
 const defaultNetwork = process.env.LOCKBOX_NETWORK || "testnet";
 if (defaultNetwork !== "testnet" && defaultNetwork !== "mainnet") problems.push(`LOCKBOX_NETWORK must be testnet or mainnet, got ${defaultNetwork}`);
 if (defaultNetwork === "mainnet" && !mainnet) problems.push("LOCKBOX_NETWORK=mainnet, but no mainnet values were given (MAINNET_LOCKBOX_ID, ...)");
@@ -79,8 +99,23 @@ const buildCommit = (() => {
   try { return ok(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return ""; }
 })();
 
+/**
+ * The few proof figures the front page and the status page show, taken from lib/proof-data.json here so those pages
+ * don't ship the whole file (~250 KB, every mainnet transaction); only the proof page imports it (audit). The same
+ * file, so the figures can't drift from the proof page's.
+ */
+const proofSummary = (() => {
+  const d = JSON.parse(readFileSync(resolve(import.meta.dirname, "lib", "proof-data.json"), "utf8")) as {
+    repo: string; ledger: { total: number }; live: { summary: { signedInVarial: number } }; claims: { id: string; claim: string }[];
+  };
+  // The first number in each claim ("1,234 tests pass" gives "1,234").
+  const leads = Object.fromEntries(d.claims.map((c) => [c.id, /\d[\d,]*/.exec(c.claim)?.[0] ?? null]));
+  return { repo: d.repo, transactions: d.ledger.total, liveRuns: d.live.summary.signedInVarial, leads };
+})();
+
 const values = {
   NEXT_PUBLIC_BUILD_COMMIT: buildCommit,
+  NEXT_PUBLIC_PROOF_SUMMARY: JSON.stringify(proofSummary),
   NEXT_PUBLIC_NETWORKS: JSON.stringify(mainnet ? { testnet, mainnet } : { testnet }),
   NEXT_PUBLIC_DEFAULT_NETWORK: defaultNetwork,
   NEXT_PUBLIC_TEST_WALLET: testWallet ? "1" : "0",
@@ -94,15 +129,19 @@ if (problems.length) {
 }
 
 const dev = !process.argv.includes("build") && !process.argv.includes("start") && process.env.NODE_ENV !== "production";
-// Content-Security-Policy. Next inlines its own bootstrap scripts, so scripts
-// need 'unsafe-inline' (nonces would make every page dynamic); the policy
-// still refuses scripts from any other origin, plugins, framing and form posts
-// elsewhere. Network calls go only to the hosts this app uses (audit S5): each
-// network's RPC and indexer, and mainnet Horizon for the proof page's check.
-// Wallets reach the page through their extension or a popup, not a fetch.
-// http is allowed only for a local indexer in development.
+// Content-Security-Policy. Next inlines its own bootstrap scripts, and the
+// layout's boot script picks the network before paint, so scripts need
+// 'unsafe-inline' (nonces would make every page dynamic). Styles need it too:
+// components set style={...} attributes and the wallet kit's dialog injects its
+// own <style>. The policy still refuses scripts from any other origin, plugins,
+// framing and form posts elsewhere. Network calls go only to the hosts this app
+// uses (audit S5): each network's RPC and indexer, mainnet Horizon for the
+// proof page's check, and friendbot. Images come from this site, data:/blob:
+// URLs (the QR codes), the proof page's screenshots on GitHub and the wallet
+// kit's wallet icons. Wallets reach the page through their extension or a
+// popup, not a fetch. http is allowed only for a local indexer in development.
 const origin = (u: string | undefined) => { try { return new URL(u ?? "").origin; } catch { return null; } };
-const connectHosts = [...new Set([testnet, mainnet].flatMap((n) => [origin(n?.rpcUrl), origin(n?.indexerUrl)])
+const connectHosts = [...new Set([testnet, mainnet].flatMap((n) => [origin(n?.rpcUrl), origin(n?.indexerUrl), n?.indexerStandbyUrl ? origin(n.indexerStandbyUrl) : null])
   .concat("https://horizon.stellar.org", "https://friendbot.stellar.org")
   .filter((o): o is string => !!o && o !== "null"))];
 
@@ -110,7 +149,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  "img-src 'self' data: blob: https://raw.githubusercontent.com https://stellar.creit.tech",
   "font-src 'self' data:",
   `connect-src 'self' ${connectHosts.join(" ")}${dev ? " ws:" : ""}`,
   // Albedo signs in its own window or frame; nothing else is framed.

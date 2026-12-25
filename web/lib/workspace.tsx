@@ -15,8 +15,11 @@ interface Workspace {
   /** The connected wallet's lockbox, once status is "ready". */
   lockbox: string | null;
   error: string | null;
-  /** Looks the lockbox up again (after creating one). */
-  refresh: () => void;
+  /**
+   * Looks the lockbox up again. After a create, pass the new lockbox (the deploy call returns it): it is used at once,
+   * since RPC may take a while to show it to lockbox_of.
+   */
+  refresh: (created?: string) => void;
 }
 
 const Ctx = createContext<Workspace | null>(null);
@@ -30,12 +33,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!address) return;
     let live = true;
     void (async () => {
-      // A new lockbox can take a few seconds to show in RPC's view: retry a missing answer briefly after a create.
+      // A new lockbox can take a while to show in RPC's view: after a create, keep asking for a minute rather than
+      // offer Create again (audit).
       for (let i = 0; ; i++) {
         try {
           const lb = await read<string | null | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(address)]);
           if (!live) return;
-          if (lb || i >= (tries > 0 ? 5 : 0)) {
+          if (lb || i >= (tries > 0 ? 30 : 0)) {
             setFound({ address, lockbox: lb ?? null, error: null });
             return;
           }
@@ -53,7 +57,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [address, tries]);
 
-  const refresh = useCallback(() => setTries((n) => n + 1), []);
+  const refresh = useCallback((created?: string) => {
+    // The deploy transaction succeeded and returned the lockbox: no need to wait for RPC to show it.
+    if (address && created && /^C[A-Z2-7]{55}$/.test(created)) setFound({ address, lockbox: created, error: null });
+    else setTries((n) => n + 1);
+  }, [address]);
   const current = found && found.address === address ? found : null;
   const status: WorkspaceStatus = !address ? "disconnected" : !current ? "loading" : current.error ? "error" : current.lockbox ? "ready" : "none";
   const lockbox = status === "ready" ? current!.lockbox : null;

@@ -42,9 +42,9 @@ export function ChartCard({ title, sub, table, children, testId }: { title: stri
           <h2>{title}</h2>
           {sub ? <p className="chart-sub">{sub}</p> : null}
         </div>
-        <div className="seg" role="tablist" aria-label={`${title}: view`}>
-          <button type="button" role="tab" aria-selected={view === "chart"} className={view === "chart" ? "on" : ""} onClick={() => setView("chart")}>Chart</button>
-          <button type="button" role="tab" aria-selected={view === "table"} className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Table</button>
+        <div className="seg" role="group" aria-label={`${title}: view`}>
+          <button type="button" aria-pressed={view === "chart"} className={view === "chart" ? "on" : ""} onClick={() => setView("chart")}>Chart</button>
+          <button type="button" aria-pressed={view === "table"} className={view === "table" ? "on" : ""} onClick={() => setView("table")}>Table</button>
         </div>
       </div>
       {view === "chart" ? children : <div className="table-wrap chart-table" data-lenis-prevent>{table}</div>}

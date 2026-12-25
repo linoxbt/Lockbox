@@ -6,8 +6,23 @@ import { L } from "./active.ts";
 
 /** The path prefix for `lb`'s routes. */
 const scope = (lb: string) => (!lb || lb === CONFIG.lockbox ? "" : `/l/${lb}`);
+// Failover (D-080): a network may have a standby indexer. Requests go to the primary; after it fails to answer (a
+// network error, a timeout or a 5xx) they go to the standby for a minute, then the primary is tried again. Both are
+// read-only and follow the same chain, and the lender's checklist cross-checks the chain whichever one answers.
+const RETRY_PRIMARY_MS = 60_000;
+let primaryDownAt: { url: string; at: number } | null = null;
+
+/** The indexer this page reads now: the primary, or its standby while the primary is down. */
+export function activeIndexerUrl(): string {
+  const standby = CONFIG.indexerStandbyUrl;
+  if (standby && primaryDownAt?.url === CONFIG.indexerUrl && Date.now() - primaryDownAt.at < RETRY_PRIMARY_MS) return standby;
+  return CONFIG.indexerUrl;
+}
+/** Whether the page is reading from the standby. */
+export const onStandby = () => activeIndexerUrl() !== CONFIG.indexerUrl;
+
 /** The indexer base URL for one lockbox (the pre-advance checklist calls it directly). */
-export const indexerBase = (lb: string) => CONFIG.indexerUrl + scope(lb);
+export const indexerBase = (lb: string) => activeIndexerUrl() + scope(lb);
 
 /** A lockbox the indexer follows. */
 export interface FollowedLockbox {
@@ -73,9 +88,24 @@ export interface IndexedEvent {
 const FETCH_TIMEOUT_MS = 15_000;
 
 async function fetchIndexer(path: string): Promise<Response> {
+  const base = activeIndexerUrl();
+  const standby = CONFIG.indexerStandbyUrl;
+  try {
+    const res = await fetchFrom(base, path);
+    if (res.status >= 500 && base === CONFIG.indexerUrl && standby) throw new IndexerError(`indexer ${path}: HTTP ${res.status}`, res.status);
+    return res;
+  } catch (e) {
+    // A 4xx is an answer (not found, bad request): only an unreachable or failing primary moves to the standby.
+    if (base !== CONFIG.indexerUrl || !standby || (e instanceof IndexerError && e.status < 500)) throw e;
+    primaryDownAt = { url: CONFIG.indexerUrl, at: Date.now() };
+    return fetchFrom(standby, path);
+  }
+}
+
+async function fetchFrom(base: string, path: string): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(CONFIG.indexerUrl + path, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    res = await fetch(base + path, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   } catch (e) {
     if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError")) {
       throw new Error(`the indexer didn't answer within ${FETCH_TIMEOUT_MS / 1000} s`);
@@ -222,11 +252,16 @@ function want(lb: string | undefined): string {
 export const indexer = {
   health: (lb?: string) => get<Health>(`${scope(want(lb))}/health`),
   invoices: async (lb?: string) => { const id = want(lb); return emptyUntilFollowed(id, () => getAllShared<IndexedInvoice>(`${scope(id)}/invoices`)); },
+  /** The newest `limit` invoices, newest first: what a desk's table shows, without every older invoice's payments. */
+  recentInvoices: async (limit: number, lb?: string) => {
+    const id = want(lb);
+    return emptyUntilFollowed(id, () => get<IndexedInvoice[]>(`${scope(id)}/invoices?order=desc&limit=${Math.max(1, Math.floor(limit))}`));
+  },
   invoice: (id: string | bigint, lb?: string) => get<IndexedInvoice & { events: IndexedEvent[] }>(`${scope(want(lb))}/invoices/${id}`),
   events: async (lb?: string) => { const id = want(lb); return emptyUntilFollowed(id, () => loadEvents(id)); },
   flags: (lb?: string) => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>(`${scope(want(lb))}/flags`),
   /** The lockboxes where `address` requested or funded a financing, with their events (D-078). */
-  lender: (address: string) => get<LenderLockbox[]>(`/lender/${address}`),
+  lender: (address: string) => getAllShared<LenderLockbox>(`/lender/${address}`),
   /** The lender book across every followed lockbox (D-078). */
   book: () => getAllShared<BookEntry>("/book"),
   /** Every lockbox the indexer follows; an indexer from before D-074 follows only the demo lockbox. */

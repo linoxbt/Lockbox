@@ -74,3 +74,25 @@ test("with no live invoice the instance's renewal is reported, not attempted", a
   assert.deepEqual(calls, []);
   assert.ok(r.archived.some((a) => a.startsWith("lockbox instance")));
 });
+
+import { retiredInvoices, TERMINAL_GRACE_LEDGERS } from "./upkeep.ts";
+
+test("invoices final for more than 30 days are not renewed, but may still carry the instance (audit, Dec 25)", async () => {
+  const latest = 1_000_000;
+  const terminal = new Map<bigint, number | null>([[1n, latest - TERMINAL_GRACE_LEDGERS - 1], [2n, latest - 10], [3n, null]]);
+  assert.deepEqual([...retiredInvoices(terminal, latest, latest - 10)], [1n], "an unindexed final event counts once history is old enough");
+  assert.deepEqual([...retiredInvoices(terminal, latest, 1)].sort(), [1n, 3n]);
+  // Invoice 1 is retired and due: not extended for itself. Invoice 2 is due and live: extended (renews the instance).
+  const { c, calls } = chain((t) => (t.kind === "invoice" ? 5 : 60));
+  const r = await runUpkeep(c, { lockbox: LOCKBOX, invoiceIds: [1n, 2n], factory: false, retired: new Set([1n]) });
+  assert.deepEqual(calls, ["invoice 2"]);
+  assert.equal(r.retired, 1);
+  // Only retired invoices, instance due: renewed through a live retired one, never for its own sake.
+  const only = chain((t) => (t.kind === "instance" ? 5 : 60));
+  await runUpkeep(only.c, { lockbox: LOCKBOX, invoiceIds: [1n], factory: false, retired: new Set([1n]) });
+  assert.deepEqual(only.calls, ["invoice 1"]);
+  const quiet = chain(() => 5);
+  const q = await runUpkeep(quiet.c, { lockbox: LOCKBOX, invoiceIds: [1n], factory: false, retired: new Set([1n]) });
+  assert.deepEqual(quiet.calls, ["invoice 1"], "the instance was due too");
+  assert.equal(q.archived.length, 0);
+});

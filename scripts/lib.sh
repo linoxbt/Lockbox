@@ -140,6 +140,28 @@ xlm_balance() {
 
 account_exists() { curl -fsS -o /dev/null "$HORIZON/accounts/$1" 2>/dev/null; }
 
+# deploy_decision <network> <fresh 0|1> <recorded lockbox> <factory's lockbox_of>: prints "keep" when the recorded
+# deployment is live, "redeploy" when a new one may be deployed. On mainnet a recorded lockbox that the factory
+# doesn't confirm never redeploys on its own (real XLM, audit): it dies unless --fresh was given. Pure: it reads
+# and sends nothing, so it can be tested with made-up values.
+deploy_decision() {
+  local network="$1" fresh="$2" recorded="$3" onchain="${4//\"/}"
+  if [ "$fresh" = 1 ]; then echo redeploy; return 0; fi
+  if [ -n "$recorded" ] && [ "$onchain" = "$recorded" ]; then echo keep; return 0; fi
+  if [ "$network" = mainnet ]; then
+    die "$(basename "${ENV_FILE:-.env.mainnet}") records lockbox ${recorded:-(none)}, but the factory's lockbox_of(business) is ${onchain:-(none)}.
+  Not deploying a new one on mainnet without being asked (it spends real XLM). Check the record and the factory;
+  to deploy a new factory and lockbox anyway: CONFIRM_MAINNET=yes LOCKBOX_NETWORK=mainnet pnpm deploy:testnet -- --fresh"
+  fi
+  echo redeploy
+}
+
+# require_min_xlm <have> <min>: dies unless <have> XLM >= <min> XLM. Decimal strings ("61.5", "60").
+require_min_xlm() {
+  node -e 'const n=(s)=>{if(!/^\d+(\.\d{1,7})?$/.test(s))process.exit(2);const[i,f=""]=s.split(".");return BigInt(i)*10n**7n+BigInt(f.padEnd(7,"0"))};process.exit(n(process.argv[1])>=n(process.argv[2])?0:1)' "$1" "$2" ||
+    die "the business needs at least $2 XLM before a mainnet deploy that spends (it has ${1:-unknown}); set MAINNET_MIN_XLM to change the floor"
+}
+
 # Creates an identity if it doesn't exist yet and makes sure its account is
 # on the network: friendbot funds it on testnet; on mainnet the business pays
 # its starting XLM (MAINNET_START_<NAME>: financier 4, client 3, keeper 4). The mainnet
@@ -189,17 +211,38 @@ ensure_trustline() {
   fi
 }
 
+# The XLM (in stroops) the DEX's best path asks today for $1 USDC stroops, from Horizon's strict-receive path
+# search. Read-only.
+dex_quote_xlm() {
+  local amount; amount="$(usdc "$1")"
+  curl -fsS "$HORIZON/paths/strict-receive?source_assets=native&destination_asset_type=credit_alphanum4&destination_asset_code=USDC&destination_asset_issuer=$USDC_ISSUER&destination_amount=$amount" 2>/dev/null |
+    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=(JSON.parse(s)._embedded||{}).records||[];const q=r.filter(p=>p.source_asset_type==="native").map(p=>{const[i,f=""]=p.source_amount.split(".");return BigInt(i)*10n**7n+BigInt(f.padEnd(7,"0"))});if(!q.length)process.exit(1);console.log(q.reduce((a,b)=>a<b?a:b).toString())})'
+}
+
+# usdc_send_max <USDC stroops> <quoted XLM stroops> <cap XLM per USDC>: the path payment's --send-max, the quote plus
+# 5% slippage but never above the cap. Fails (exit 1) when the quote itself is over the cap.
+usdc_send_max() {
+  node -e 'const n=BigInt(process.argv[1]),q=BigInt(process.argv[2]);const[ci,cf=""]=process.argv[3].split(".");const cap=n*(BigInt(ci)*10n**7n+BigInt(cf.slice(0,7).padEnd(7,"0")))/10n**7n;if(q>cap)process.exit(1);const m=q*105n/100n;console.log((m<cap?m:cap).toString())' "$1" "$2" "$3"
+}
+
 # Tops an account up to at least $2 USDC stroops by buying USDC with XLM on
 # the DEX (testnet: the Circle faucet is a captcha web form, D-003). On
-# mainnet the purchase pays at most MAINNET_MAX_XLM_PER_USDC (default 12) XLM
-# per USDC: a thin order book fails the purchase instead of overpaying.
+# mainnet the purchase is priced from the live order book first: it offers the
+# best path's price plus 5%, and stops if that price is over
+# MAINNET_MAX_XLM_PER_USDC (default 6, about 1.5-2x the market when written).
 ensure_usdc() {
   local name="$1" want="$2" addr bal
   addr="$(st keys address "$name")"
   bal="$(usdc_balance "$addr")"; bal="${bal:-0}"
   if [ "$bal" -lt "$want" ]; then
     local max=50000000000
-    [ "$LOCKBOX_NETWORK" = mainnet ] && max=$(( (want - bal) * ${MAINNET_MAX_XLM_PER_USDC:-12} ))
+    if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+      local cap="${MAINNET_MAX_XLM_PER_USDC:-6}" quote
+      quote="$(dex_quote_xlm $((want - bal)))" || die "could not price $(usdc $((want - bal))) USDC on the mainnet DEX (Horizon path search)"
+      max="$(usdc_send_max $((want - bal)) "$quote" "$cap")" ||
+        die "the mainnet DEX asks $(usdc "$quote") XLM for $(usdc $((want - bal))) USDC, over $cap XLM per USDC (MAINNET_MAX_XLM_PER_USDC): not buying"
+      info "$name: buying $(usdc $((want - bal))) USDC for at most $(usdc "$max") XLM (quote $(usdc "$quote"))"
+    fi
     # On mainnet the business buys it: the helper accounts hold only a little XLM.
     local src="$name"; [ "$LOCKBOX_NETWORK" = mainnet ] && src=business
     tx tx new path-payment-strict-receive --source "$src" \

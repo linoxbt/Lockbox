@@ -134,6 +134,15 @@ button.link:disabled { color: var(--faint); cursor: default; }
 .err { font-size: 13px; color: var(--red); }
 .tx { font: 12px var(--mono); color: var(--violet); text-decoration: none; transition: color 0.3s; }
 .tx:hover { color: var(--text); }
+/* Upkeep anyone can pay for (components/upkeep.tsx): Sweep under a financing, Restore beside an archived invoice. */
+.upkeep { border-top: 1px solid var(--line); margin: 16px -18px 0; padding: 14px 18px 0; }
+.upkeep-h { display: flex; align-items: center; gap: 8px; }
+.upkeep-h h3 { margin: 0; }
+.upkeep .txbutton { margin-top: 10px; }
+.archived-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.archived-row { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.archived-row .txbutton { margin-top: 0; }
+.warnbox .archived-row + .archived-row { margin-top: 8px; }
 .walletbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
 
 /* ------------------------------------------------------------ app frame: a sidebar and a work area */
@@ -516,6 +525,8 @@ details.proof-attempt > summary::-webkit-details-marker { display: none; }
 .replay-list { grid-column: 1 / -1; max-height: 460px; overflow: auto; }
 .replay-list tbody tr { cursor: pointer; }
 .replay-list tbody tr.now td { background: var(--green-bg); }
+.replay-go { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
+.replay-go:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .replay > .table-note { grid-column: 1 / -1; }
 
 /* ------------------------------------------------------------ site menu: a drawer on narrow screens */

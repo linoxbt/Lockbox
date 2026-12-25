@@ -60,7 +60,10 @@ command -v stellar >/dev/null || die "stellar CLI not found (see README: Stellar
 # (audit B2: on mainnet the account setup below creates and funds accounts with real XLM and USDC).
 if [ "$FRESH" = 0 ] && [ -f "$ENV_FILE" ] && grep -q '^LOCKBOX_ID=C' "$ENV_FILE"; then
   BUSINESS="$(st keys address business 2>/dev/null)" || die "no business key in $CONFIG_DIR for the deployment in $(basename "$ENV_FILE"): restore it or run with --fresh"
-  ENV_BUSINESS="$(grep '^BUSINESS=' "$ENV_FILE" | cut -d= -f2)"
+  # Under pipefail a file without the line would end the script here without a word.
+  ENV_BUSINESS="$(grep '^BUSINESS=' "$ENV_FILE" | cut -d= -f2 || true)"
+  [ -n "$ENV_BUSINESS" ] ||
+    die "$(basename "$ENV_FILE") records lockbox $(grep '^LOCKBOX_ID=' "$ENV_FILE" | cut -d= -f2) but has no BUSINESS= line: restore it (the business's G address) or run with --fresh"
   [ "$ENV_BUSINESS" = "$BUSINESS" ] ||
     die "$(basename "$ENV_FILE") was written for business $ENV_BUSINESS but $CONFIG_DIR holds $BUSINESS: restore the matching identities or run with --fresh"
   # the deployment's .env file, written by this script
@@ -71,7 +74,9 @@ if [ "$FRESH" = 0 ] && [ -f "$ENV_FILE" ] && grep -q '^LOCKBOX_ID=C' "$ENV_FILE"
   # An RPC error must not look like "no lockbox" and trigger a redeploy.
   OWNER_LOCKBOX="$(VIEW_SOURCE=business view --id "$FACTORY_ID" --source business -- lockbox_of --business "$BUSINESS")" ||
     die "could not read the factory $FACTORY_ID (RPC error above); not redeploying. Retry, or run with --fresh"
-  if [ "$OWNER_LOCKBOX" = "$LOCKBOX_ID" ]; then
+  # Mainnet: a mismatch dies here instead of redeploying (deploy_decision, lib.sh).
+  DECISION="$(deploy_decision "$LOCKBOX_NETWORK" "$FRESH" "$LOCKBOX_ID" "$OWNER_LOCKBOX")" || exit 1
+  if [ "$DECISION" = keep ]; then
     say "Existing deployment kept (scripts/deploy.sh --fresh to redeploy)"
     info "factory $FACTORY_ID"; info "lockbox $LOCKBOX_ID"
     mkdir -p .local
@@ -87,16 +92,22 @@ if [ "$FRESH" = 0 ] && [ -f "$ENV_FILE" ] && grep -q '^LOCKBOX_ID=C' "$ENV_FILE"
     exit 0
   fi
   info "$(basename "$ENV_FILE") names a lockbox the factory doesn't know; deploying a new one"
+elif [ "$FRESH" = 0 ] && [ "$LOCKBOX_NETWORK" = mainnet ] && [ -f "$ENV_FILE" ]; then
+  # A mainnet record without a lockbox is not a fresh start: deploying would spend real XLM next to whatever it
+  # describes. (An interrupted deploy resumes from .local/deploy-mainnet.partial, written before this file.)
+  die "$(basename "$ENV_FILE") exists but records no lockbox (LOCKBOX_ID=C…). Not deploying on mainnet without being asked;
+  check it, then: CONFIRM_MAINNET=yes LOCKBOX_NETWORK=mainnet pnpm deploy:testnet -- --fresh"
 fi
 
 # ---------------------------------------------------------------- accounts
 say "Accounts ($NET_LABEL)"
 BUSINESS="$(ensure_identity business)"
-if [ "$LOCKBOX_NETWORK" = mainnet ] && [ ! -f "$ENV_FILE" ]; then
+if [ "$LOCKBOX_NETWORK" = mainnet ]; then
+  # Everything from here on spends (accounts, trustlines, uploads, deploys): check the floor first, whether this is
+  # a first deploy, a --fresh one or a resumed one.
   XLM="$(xlm_balance "$BUSINESS")"
   info "business holds $XLM XLM"
-  node -e 'process.exit(Number(process.argv[1]) >= Number(process.argv[2]) ? 0 : 1)' "$XLM" "$MAINNET_MIN_XLM" ||
-    die "the business needs at least $MAINNET_MIN_XLM XLM before a mainnet deploy (it has $XLM)"
+  require_min_xlm "$XLM" "$MAINNET_MIN_XLM"
 fi
 KEEPER="$(ensure_identity keeper)"
 USDC_SAC="$(st contract id asset --asset "$USDC_ASSET" --network "$NETWORK")"

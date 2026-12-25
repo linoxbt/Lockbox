@@ -58,6 +58,8 @@ export interface Sent {
   ledger: number;
   /** The call's return value, decoded. */
   result: unknown;
+  /** The fee the network charged, in stroops, when the result says. */
+  fee?: bigint;
 }
 
 /** Highest inclusion fee we offer, in stroops (0.01 XLM): testnet fees are tiny; this stops a fee spike draining a key. */
@@ -93,6 +95,7 @@ export async function invoke(
   method: string,
   args: xdr.ScVal[] = [],
   allowedSubcalls: ExpectedCall[] = [],
+  opts: { maxFee?: bigint } = {},
 ): Promise<Sent> {
   const [account, fee] = await Promise.all([server.getAccount(signer.publicKey()), inclusionFee(server)]);
   const tx = new TransactionBuilder(account, { fee, networkPassphrase: passphrase })
@@ -107,8 +110,25 @@ export async function invoke(
   // a call it chose; it still never signs a nested call it didn't expect.
   checkAuthEntries(sim.result?.auth ?? [], { contract: contractId, fn: method, args }, allowedSubcalls);
   const prepared = rpc.assembleTransaction(tx, sim).build();
+  // A spending cap for unattended signers (the keeper): the whole fee, inclusion plus resources, is checked before
+  // anything is signed.
+  if (opts.maxFee !== undefined && BigInt(prepared.fee) > opts.maxFee) {
+    throw new FeeCapError(method, BigInt(prepared.fee), opts.maxFee);
+  }
   prepared.sign(signer);
   return submit(server, prepared);
+}
+
+/** A transaction would cost more than the signer's cap: nothing was signed or sent. */
+export class FeeCapError extends Error {
+  readonly fee: bigint;
+  readonly cap: bigint;
+  constructor(method: string, fee: bigint, cap: bigint) {
+    super(`${method}: fee ${fee} stroops is over the cap of ${cap}: not sent`);
+    this.name = "FeeCapError";
+    this.fee = fee;
+    this.cap = cap;
+  }
 }
 
 /** The transaction was never applied and can no longer be: nothing changed, retrying is safe. */
@@ -152,16 +172,33 @@ function xdrKind(r: unknown): string {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export interface SubmitOptions {
+  /** Time between getTransaction polls (default 1 s). */
+  pollMs?: number;
+  /**
+   * How long past the transaction's own validity window (measured on this device's clock) to keep polling when
+   * the network never confirms an expiry: the outcome is then unknown (TxPendingError), never "expired" (default
+   * 3 minutes).
+   */
+  marginMs?: number;
+  /** This device's clock, in ms (tests). */
+  now?: () => number;
+}
+
 /**
- * Submits a signed transaction and waits for its outcome. It keeps polling
- * until the transaction's own time bound has passed (plus a margin), so a
- * slow ledger never reads as a failure: the caller either gets the result,
- * a TxFailedError (applied and failed), a TxExpiredError (can no longer be
- * applied, safe to retry) or a TxPendingError (outcome unknown, do not
- * blindly retry). Before, polling gave up after 30 s on a transaction valid
- * for 120 s, which invited a second payment (audit bug 1).
+ * Submits a signed transaction and waits for its outcome: the result, a TxFailedError (applied and failed), a
+ * TxExpiredError (can no longer be applied, safe to retry) or a TxPendingError (outcome unknown, do not blindly
+ * retry). Before, polling gave up after 30 s on a transaction valid for 120 s, which invited a second payment (audit
+ * bug 1).
+ *
+ * Expiry is decided by the network's clock, never this device's: only when getTransaction still says NOT_FOUND and
+ * the close time of the latest ledger it has seen (`latestLedgerCloseTime`) is past the transaction's `maxTime` can
+ * no later ledger include it. A device whose clock runs fast would otherwise call a transaction that is still valid
+ * expired, and invite a second payment (audit, Dec 25). This device's clock is only a much later fallback for a
+ * network that never answers usefully, and it reports the outcome as unknown.
  */
-export async function submit(server: rpc.Server, signed: Signed, opts: { pollMs?: number; marginMs?: number } = {}): Promise<Sent> {
+export async function submit(server: rpc.Server, signed: Signed, opts: SubmitOptions = {}): Promise<Sent> {
+  const now = opts.now ?? Date.now;
   let sent: Awaited<ReturnType<rpc.Server["sendTransaction"]>>;
   try {
     sent = await server.sendTransaction(signed);
@@ -175,25 +212,43 @@ export async function submit(server: rpc.Server, signed: Signed, opts: { pollMs?
   }
   if (sent.status === "TRY_AGAIN_LATER") throw new Error("the network is busy and did not accept the transaction: try again");
   const maxTime = Number((signed as { timeBounds?: { maxTime: string } }).timeBounds?.maxTime ?? 0);
-  const deadline = (maxTime > 0 ? maxTime * 1000 : Date.now() + 120_000) + (opts.marginMs ?? 15_000);
+  const started = now();
+  // The validity window as this device sees it (its clock set maxTime), then a generous margin. Only a fallback.
+  const window = maxTime > 0 ? Math.max(0, maxTime * 1000 - started) : 120_000;
+  const giveUpAt = started + window + (opts.marginMs ?? 180_000);
   let lastError = "";
   for (;;) {
     try {
       const r = await server.getTransaction(sent.hash);
       if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return { hash: sent.hash, ledger: r.ledger, result: r.returnValue ? scValToNative(r.returnValue) : undefined };
+        const fee = feeCharged(r.resultXdr);
+        return { hash: sent.hash, ledger: r.ledger, result: r.returnValue ? scValToNative(r.returnValue) : undefined, ...(fee !== null ? { fee } : {}) };
       }
       if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
         throw new TxFailedError(sent.hash, xdrKind(r.resultXdr));
       }
-      if (Date.now() > deadline) throw new TxExpiredError(sent.hash);
+      // NOT_FOUND. Expired only by the network's own clock: no ledger closed after maxTime can include it.
+      const closeTime = Number((r as { latestLedgerCloseTime?: number | string }).latestLedgerCloseTime);
+      if (maxTime > 0 && Number.isFinite(closeTime) && closeTime > maxTime) throw new TxExpiredError(sent.hash);
       lastError = "";
     } catch (e) {
       if (e instanceof TxFailedError || e instanceof TxExpiredError) throw e;
       lastError = e instanceof Error ? e.message : String(e);
-      if (Date.now() > deadline) throw new TxPendingError(sent.hash, lastError);
+    }
+    if (now() > giveUpAt) {
+      throw new TxPendingError(sent.hash, lastError || "the network has not confirmed it or its expiry");
     }
     await sleep(opts.pollMs ?? 1000);
+  }
+}
+
+/** The fee a transaction was charged, in stroops, from its result; null if it can't be read. */
+function feeCharged(r: unknown): bigint | null {
+  try {
+    const f = (r as { feeCharged?: () => { toString(): string } } | undefined)?.feeCharged?.();
+    return f === undefined ? null : BigInt(f.toString());
+  } catch {
+    return null;
   }
 }
 

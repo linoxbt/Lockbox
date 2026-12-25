@@ -21,8 +21,10 @@ trust Maya to pay anyone back, so a lender can say yes.
 | What was checked | Result | Record |
 |---|---|---|
 | Contract tests | 118 pass | [tests/contracts.txt](evidence/tests/contracts.txt) |
-| TypeScript tests | 78 pass | [tests/js.txt](evidence/tests/js.txt) |
-| Browser test on live testnet | 36 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-22.log) |
+| TypeScript tests | 113 pass | [tests/js.txt](evidence/tests/js.txt) |
+| Browser test on live testnet | 38 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-25.log) |
+| The same test with the primary indexer down | 38 steps pass on the standby; its keeper took over in 52 s and made the sweep, then stood down when the primary returned | [failover record](evidence/testnet/failover-2026-12-25/README.md) |
+| 600 lockboxes from one factory on testnet | The indexer follows 500 and queues 99; ready 19 s from a cold start; a pass over all 500 takes 1.4 s in 100 RPC calls; 12 of 12 new invoices served within 5.1 s | [fleet load record](evidence/testnet/fleet-load-2026-12-25/README.md) |
 | Scripted demo on live testnet | 12 transactions succeeded; 8 wrong moves refused by the contract | [testnet demo](evidence/testnet/demo-2026-12-22.md) |
 | Demo on mainnet with real USDC | 13 transactions succeeded; 8 wrong moves refused by the contract | [mainnet demo](evidence/mainnet/demo-2026-12-22.md) |
 | Live mainnet runs in a real browser, signing in the Varial (Freighter) wallet extension | 4 runs pass (35 steps); 54 real-USDC transactions succeeded, 49 approved in the wallet's own prompt | [live runs](evidence/mainnet/browser-2026-12-24/README.md) |
@@ -58,7 +60,7 @@ The same app also runs on mainnet with real USDC: use the **Testnet / Mainnet** 
 | Lockbox contract | `contracts/lockbox` | Holds the USDC. Issues invoices, records acknowledgments, runs one financing at a time, routes every outflow. |
 | Factory contract | `contracts/factory` | Deploys one lockbox per business with a fixed wasm hash and a fixed USDC contract. Lets anyone verify a lockbox's origin. |
 | Core library | `packages/core` | Shared TypeScript: W address encoding, event decoding, RPC helpers, error names and the pre-advance checklist. |
-| Indexer and keeper | `indexer` | Reads contract and USDC events through `getEvents` into SQLite, computes payment status, calls `sweep()` after each payment, serves a read-only JSON API. |
+| Indexer and keeper | `indexer` | Reads contract and USDC events through `getEvents` into SQLite, computes payment status, calls `sweep()` after each payment, serves a read-only JSON API. A standby copy in another region serves the same API; its keeper takes over only while the primary's is down (D-080). |
 | Web app | `web` | Next.js app for the business, the financier and the client. Signs with Stellar Wallets Kit (Freighter, xBull, Albedo). |
 | Scripts | `scripts` | Deploy, scripted demo, browser end-to-end test, day-one spike. |
 
@@ -253,10 +255,13 @@ Stellar testnet. Accounts, deploy transactions and the deploy ledger are in [DEP
 | Service | Host | URL |
 |---|---|---|
 | Web app | Netlify | https://lockbox-stellar.netlify.app |
-| Indexer, keeper and API | Railway | https://lockbox-api-production.up.railway.app/health |
+| Indexer, keeper and API | Railway (US West) | https://lockbox-api-production.up.railway.app/health |
+| Standby indexer | Railway (EU West) | https://lockbox-api-standby-production.up.railway.app/health |
 
 Railway builds the backend from `deploy/indexer.Dockerfile`. The indexer keeps its SQLite history on a persistent
-Railway volume mounted at `/data`, so a restart resumes where it left off instead of re-reading the chain. Netlify
+Railway volume mounted at `/data`, so a restart resumes where it left off instead of re-reading the chain. Each
+network has a standby indexer in another region with its own history: the web app reads from it while the primary
+doesn't answer, and its keeper takes over after the primary's has been unhealthy for three minutes (D-080). Netlify
 builds the web app with its Next.js runtime from [`netlify.toml`](netlify.toml). If the indexer's history is ever incomplete, the checklist's indexer check fails
 rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the move from Render and
 [D-045](DECISIONS.md) for the current deployment, which replaced the first one when invoices gained references.
@@ -277,7 +282,8 @@ safeguards are in [D-051](DECISIONS.md).
 | Service | Host | URL |
 |---|---|---|
 | Web app (mainnet) | Netlify, the same app: switch to **Mainnet** in the header | https://lockbox-stellar.netlify.app/?network=mainnet |
-| Indexer, keeper and API (mainnet) | Railway | https://lockbox-api-mainnet-production.up.railway.app/health |
+| Indexer, keeper and API (mainnet) | Railway (US West) | https://lockbox-api-mainnet-production.up.railway.app/health |
+| Standby indexer (mainnet) | Railway (EU West) | https://lockbox-api-mainnet-standby-production.up.railway.app/health |
 
 Mainnet is opt-in everywhere: `LOCKBOX_NETWORK=mainnet` plus mainnet's passphrase, and `CONFIRM_MAINNET=yes` for the
 scripts. A mismatched network, RPC or USDC contract is refused at start-up and at build time.
@@ -336,7 +342,7 @@ accounts, import its key into a test wallet with `stellar --config-dir .local/st
 | Suite | Command | Coverage |
 |---|---|---|
 | Contracts | `pnpm test:contracts` | The lockbox (unit and property tests), the factory and the spike. |
-| TypeScript | `pnpm test:js` | `packages/core` (event decoding, invoice references, the checklist, RPC paging) and the indexer (store, payment status, gaps, keeper, storage upkeep, API, rate limiting, log redaction). |
+| TypeScript | `pnpm test:js` | `packages/core` (event decoding, invoice references, the checklist, RPC paging) and the indexer (store, payment status, gaps, keeper and its fee budget, storage upkeep, the fleet at scale, the standby's takeover, API, rate limiting, log redaction). |
 | Types | `pnpm typecheck` | `tsc --noEmit` in every package. |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` | Both must be clean. |
 | Browser | `pnpm test:web` | Headless Chromium against testnet, with `pnpm web` (or a build made with `NEXT_PUBLIC_TEST_WALLET=1`) and `pnpm indexer` running. |
@@ -365,7 +371,12 @@ The runs behind the [results table](#results), with every step, signer and trans
 
 - [Scripted testnet demo](evidence/testnet/demo-2026-12-22.md) (`pnpm demo`). A call the contract refuses fails in
   simulation, so it shows the contract's error code instead of a transaction.
-- [Browser test log](evidence/testnet/browser-e2e-2026-12-22.log) (`pnpm test:web`), signing with injected keys.
+- [Browser test log](evidence/testnet/browser-e2e-2026-12-25.log) (`pnpm test:web`), signing with injected keys.
+- [Failover drill](evidence/testnet/failover-2026-12-25/README.md): the same browser test with the primary indexer
+  stopped, served by the standby, whose keeper made the sweep.
+- [Fleet load test](evidence/testnet/fleet-load-2026-12-25/README.md) (`scripts/tools/fleet-load.ts`,
+  `scripts/tools/fleet-measure.ts`): 600 lockboxes and 200 invoices under a separate testnet factory, then the
+  indexer measured following them.
 - [Mainnet demo](evidence/mainnet/demo-2026-12-22.md) with real USDC, and [every fee it paid](evidence/mainnet/fees.json).
 - [Live mainnet runs in a real browser](evidence/mainnet/browser-2026-12-24/README.md) (`scripts/live-runs.sh`): one
   Chromium profile per wallet with the Varial (formerly Freighter) extension from the Chrome Web Store, real USDC,
@@ -431,6 +442,19 @@ The runs behind the [results table](#results), with every step, signer and trans
 - **Storage upkeep.** Soroban archives idle entries after about 120 days. The hosted keeper renews the lockbox's,
   its invoices' and the factory's entries before that, from a free TTL read every six hours; a held balance's entry
   has no renew call and is restored with `RestoreFootprint` if it was archived (D-059).
+- **Other tokens are stuck.** The lockbox moves only its USDC. XLM or any other token sent to it by mistake can't
+  be recovered, and the contract can't be upgraded (D-079).
+- **The advance cap is the business's own.** `max_advance_bps` is chosen by the business at deploy and limits only
+  what it can ask for. What protects the financier is the contract's rule that principal plus fee can't exceed the
+  invoice, and the checklist (D-079).
+- **Token errors read as one error.** Any failed USDC transfer inside a call, including a missing signature on it,
+  surfaces as `TransferFailed` (15) (D-079).
+- **One indexer answers at a time, not a cluster.** The standby has its own copy of the history and takes over the
+  keeper only after the primary has failed its health check for three minutes; during that window payments still
+  land in the lockbox but wait for a sweep. If the two can't reach each other while both are up, both keepers sweep:
+  harmless (the second sweep simulates to nothing) but it can double the day's fee spend (D-080).
+- **The fleet's limit.** One indexer follows at most `INDEXER_FLEET_MAX` lockboxes (500 by default; measured with
+  600 on testnet). Past it, new lockboxes wait in a queue shown on `/health` until the limit is raised (D-078, D-080).
 - **Not audited.** No outside security review yet: on mainnet, keep amounts small.
 
 ## Design decisions
@@ -487,7 +511,9 @@ indexer/              getEvents to SQLite, payment status, sweep keeper, read-on
 web/                  Next.js app: landing page, overview, business and lender desks, invoices,
                       activity, verify, protocol, status, pay page
 deploy/               Dockerfiles, the indexer entrypoint and the hosting settings (deploy/README.md)
-scripts/              deploy.sh, demo.sh, web-e2e.sh, spike.sh and TypeScript CLIs in scripts/tools
+scripts/              deploy.sh, demo.sh, web-e2e.sh, live-runs.sh (mainnet, real wallet),
+                      netlify-clean-clone.sh, spike.sh; TypeScript CLIs in scripts/tools (verify,
+                      fleet-load and fleet-measure for the load test, proof data, the mainnet ledger)
 docs/                 the MVP spec (v2) and the demo walkthrough
 DECISIONS.md          decision log
 DEPLOYMENTS.md        public deployment record

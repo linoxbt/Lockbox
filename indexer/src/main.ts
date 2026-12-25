@@ -1,8 +1,12 @@
 // Lockbox indexer + keeper.
 //
-//   node src/main.ts             poll forever, run the keeper, serve the API
-//   node src/main.ts --once      one poll + one keeper pass, print a summary, exit
-//   node src/main.ts --clear-gap clear a recorded history gap, then exit (see below)
+//   node src/main.ts                  poll forever, run the keeper, serve the API
+//   node src/main.ts --once           one poll + one keeper pass, print a summary, exit
+//   node src/main.ts --backfill-gap   re-read every recorded history gap from an RPC that still keeps it, then exit
+//                    [--lockbox C…]   a fleet lockbox's history instead of the primary's
+//                    [--archive-rpc URL]   the RPC to read from (default INDEXER_ARCHIVE_RPC_URL, then RPC_URL)
+//   node src/main.ts --clear-gap      exit 0 if no gap is open; refuses while one is (backfill it first)
+//   node src/main.ts --force-clear-gap  marks every open gap repaired WITHOUT restoring it (the operator vouches)
 //   flags: --no-keeper  --no-api  --db <path>  --port <n>  --interval <ms>
 //
 // Reads ../.env (written by scripts/deploy.sh).
@@ -11,16 +15,18 @@ import { existsSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
-import { ContractError, cursorLedger, fromStroops, invoke, resolveNetwork, view } from "@lockbox/core";
+import { cursorLedger, fromStroops, invoke, resolveNetwork, toStroops, view } from "@lockbox/core";
 import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
-import { ActivityGate, Keeper, rpcKeeperChain } from "./keeper.ts";
+import { ActivityGate, DEFAULT_BUDGET, Keeper, rpcKeeperChain, rpcTxLookup, settlePending, SpendBudget } from "./keeper.ts";
+import { PeerWatch } from "./peer.ts";
 import { startApi } from "./api.ts";
-import { Fleet, type Member } from "./fleet.ts";
+import { Fleet, type MemberInfo } from "./fleet.ts";
 import { Backups, restore, type BackupTarget } from "./backup.ts";
 import { reconcile, repayTxs } from "./status.ts";
-import { liveUntilFromRpc, runUpkeep, type UpkeepResult } from "./upkeep.ts";
+import { liveUntilFromRpc, retiredInvoices, runUpkeep, type UpkeepResult } from "./upkeep.ts";
 import { redactArg, redactUrls } from "./redact.ts";
+import { refreshInvoices, resolveMissingInvoices } from "./invoices.ts";
 
 // A crash is reported with every URL cut to its origin (redact.ts), so a key in the RPC's or the backup host's
 // URL never reaches the log. Registered before the first network call.
@@ -36,6 +42,10 @@ const { values: opt } = parseArgs({
   options: {
     once: { type: "boolean", default: false },
     "clear-gap": { type: "boolean", default: false },
+    "force-clear-gap": { type: "boolean", default: false },
+    "backfill-gap": { type: "boolean", default: false },
+    lockbox: { type: "string" }, // with a gap command: a fleet lockbox
+    "archive-rpc": { type: "string" },
     "no-keeper": { type: "boolean", default: false },
     "no-api": { type: "boolean", default: false },
     db: { type: "string" }, // default: .local/indexer-<LOCKBOX_ID>.sqlite
@@ -56,6 +66,15 @@ const need = (k: string) => {
 const int = (name: string, raw: string, min: number, max: number) => {
   if (!/^\d+$/.test(raw) || Number(raw) < min || Number(raw) > max) throw new Error(`${name} must be an integer in ${min}..${max}, got ${raw}`);
   return Number(raw);
+};
+/** An XLM amount from the environment (up to 7 decimals), in stroops; a clear startup error otherwise. */
+const xlmEnv = (name: string, dflt: bigint, min = 0n): bigint => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return dflt;
+  let v: bigint;
+  try { v = toStroops(raw); } catch { throw new Error(`${name} must be an XLM amount such as 5 or 0.25, got ${raw}`); }
+  if (v < min) throw new Error(`${name} must be at least ${fromStroops(min)}, got ${raw}`);
+  return v;
 };
 const contractId = (k: string) => {
   const v = need(k);
@@ -79,6 +98,19 @@ if (net.name === "testnet" && /mainnet|pubnet/i.test(cfg.rpcUrl)) throw new Erro
 if (cfg.usdcSac !== net.usdc.sac) throw new Error(`USDC_SAC ${cfg.usdcSac} is not ${net.label}'s USDC (${net.usdc.sac})`);
 const port = int("--port", opt.port!, 1, 65535);
 const interval = int("--interval", opt.interval!, 500, 600_000);
+// Validated once, at startup: a typo is an error, not NaN or a negative limit (audit, Dec 25).
+const fleetMax = process.env.INDEXER_FLEET_MAX ? int("INDEXER_FLEET_MAX", process.env.INDEXER_FLEET_MAX, 1, 100_000) : undefined;
+const minSweep = process.env.KEEPER_MIN_SWEEP ? BigInt(int("KEEPER_MIN_SWEEP", process.env.KEEPER_MIN_SWEEP, 0, 2 ** 53 - 1)) : undefined;
+// The keeper's fee budget (keeper.ts): per transaction, per UTC day, per lockbox per day.
+const budgetLimits = {
+  maxTxFee: xlmEnv("KEEPER_MAX_TX_FEE_XLM", DEFAULT_BUDGET.maxTxFee, 100n),
+  daily: xlmEnv("KEEPER_DAILY_BUDGET_XLM", DEFAULT_BUDGET.daily),
+  perLockboxDaily: xlmEnv("KEEPER_LOCKBOX_DAILY_XLM", DEFAULT_BUDGET.perLockboxDaily),
+  maxRenewFee: xlmEnv("KEEPER_MAX_RENEW_FEE_XLM", DEFAULT_BUDGET.maxRenewFee, 100n),
+};
+const gapCommand = opt["backfill-gap"] || opt["clear-gap"] || opt["force-clear-gap"];
+if (opt.lockbox && !gapCommand) throw new Error("--lockbox goes with --backfill-gap, --clear-gap or --force-clear-gap");
+if (opt.lockbox && !StrKey.isValidContract(opt.lockbox)) throw new Error(`--lockbox is not a contract id: ${opt.lockbox}`);
 
 // Every RPC call gives up after 30 s, so a hung request can't stall the loops.
 const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
@@ -89,6 +121,95 @@ const dbPath = opt.db ?? process.env.INDEXER_DB ??
   resolve(process.env.INDEXER_DATA_DIR ?? resolve(ROOT, ".local"), `indexer-${cfg.lockbox}.sqlite`);
 // Every log line goes through redactArg: no URL in a log keeps its path or query, where API keys live.
 const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a.map(redactArg));
+
+/** An https RPC on this network, or a startup error. */
+async function rpcOn(url: string, what: string): Promise<rpc.Server> {
+  if (!/^https:\/\//.test(url)) throw new Error(redactUrls(`${what} must be https: ${url}`));
+  const s = new rpc.Server(url, { timeout: 30_000 });
+  const n = await s.getNetwork();
+  if (n.passphrase !== net.passphrase) throw new Error(`${what} ${redactUrls(url)} serves "${n.passphrase}", not ${net.label}`);
+  return s;
+}
+
+// ------------------------------------------------------------ history gaps (D-022, audit Dec 25)
+//
+// A gap means ledgers the indexer never saw (it was down longer than RPC keeps events, ~7 days, or the lockbox is
+// older than that). The checklist refuses every invoice while one is open. Repair: --backfill-gap re-reads each
+// gap's range from an RPC that still keeps it (an archive RPC), stores what it finds, brings the invoices it touched
+// up to the contract's state, and only then marks that gap repaired. --clear-gap refuses while any gap is open;
+// --force-clear-gap marks them repaired without reading anything, for an operator who restored the range another way.
+if (gapCommand) {
+  const dataDir = dirname(dbPath);
+  let path = dbPath;
+  let lockbox = cfg.lockbox;
+  let deployLedger = cfg.deployLedger;
+  if (opt.lockbox && opt.lockbox !== cfg.lockbox) {
+    lockbox = opt.lockbox;
+    path = resolve(dataDir, `indexer-${lockbox}.sqlite`);
+    // Its deploy ledger, from the fleet's list when it is there (else the primary's, the earliest possible).
+    const registry = cfg.factory ? resolve(dataDir, `fleet-${cfg.factory}.sqlite`) : null;
+    if (registry && existsSync(registry)) {
+      const reg = new Store(registry, cfg.factory!);
+      for (const k of ["members", "waiting", "broken"]) {
+        try {
+          const found = (JSON.parse(reg.getMeta(k) ?? "[]") as MemberInfo[]).find((m) => m.lockbox === lockbox);
+          if (found) deployLedger = found.deployLedger;
+        } catch { /* unreadable list: keep the default */ }
+      }
+      reg.close();
+    }
+  }
+  if (!existsSync(path)) {
+    console.error(`no history for ${lockbox} at ${path}`);
+    process.exit(1);
+  }
+  const target = new Store(path, lockbox);
+  if (target.getMeta("lockbox") && target.getMeta("lockbox") !== lockbox) throw new Error(`${path} indexes ${target.getMeta("lockbox")}, not ${lockbox}`);
+  const open = target.gaps({ open: true });
+  const show = (g: { from: number; to: number; why: string }) => `ledgers ${g.from}-${g.to} (${g.why})`;
+  let code = 0;
+  if (!open.length) {
+    console.log(`${lockbox}: no open history gap`);
+  } else if (opt["force-clear-gap"]) {
+    const by = `forced by operator at ${new Date().toISOString()}: history NOT restored by the indexer`;
+    console.error("!".repeat(100));
+    console.error(`!! FORCE-CLEARING ${open.length} HISTORY GAP(S) OF ${lockbox} WITHOUT RESTORING THEM.`);
+    console.error("!! The pre-advance checklist will vouch for invoices whose payments in these ledgers were never read.");
+    console.error("!! Only do this if the ranges were restored another way (a backup of this database that covers them).");
+    for (const g of open) {
+      target.repairGap(g.id, by);
+      console.error(`!! cleared: ${show(g)}`);
+    }
+    console.error("!".repeat(100));
+  } else if (opt["clear-gap"]) {
+    console.error(`${lockbox}: refusing to clear ${open.length} open history gap(s); nothing has restored them:`);
+    for (const g of open) console.error(`  ${show(g)}`);
+    console.error("Run --backfill-gap with an RPC that keeps these ledgers (--archive-rpc or INDEXER_ARCHIVE_RPC_URL),");
+    console.error("or, if you restored them another way, --force-clear-gap.");
+    code = 1;
+  } else {
+    const archiveUrl = opt["archive-rpc"] ?? process.env.INDEXER_ARCHIVE_RPC_URL ?? cfg.rpcUrl;
+    const archive = await rpcOn(archiveUrl, "the archive RPC");
+    const origin = redactUrls(archiveUrl);
+    const ingestor = new Ingestor(server, target, { usdcSac: cfg.usdcSac, lockbox, deployLedger });
+    for (const g of open) {
+      try {
+        const r = await ingestor.backfill(archive, g);
+        const n = await refreshInvoices({ server, passphrase: cfg.passphrase, lockbox }, target, r.touched);
+        target.repairGap(g.id, `backfill from ${origin}`);
+        console.log(`repaired ${show(g)}: ${r.pages} page(s), +${r.inflows} inflows, +${r.outflows} outflows, +${r.events} lockbox events, ${n} invoice(s) refreshed`);
+      } catch (e) {
+        code = 1;
+        console.error(`not repaired, ${show(g)}: ${redactUrls(e instanceof Error ? e.message : String(e))}`);
+      }
+    }
+    const left = target.gaps({ open: true }).length;
+    console.log(left ? `${left} gap(s) still open` : `${lockbox}: every history gap is repaired`);
+    if (left) console.log("A running indexer shows the change on its next poll; restart it to be sure.");
+  }
+  target.close();
+  process.exit(code);
+}
 
 // Optional off-box copy of the history (backup.ts), for hosts without a disk.
 const backupTarget: BackupTarget | null = process.env.INDEXER_BACKUP_URL
@@ -121,35 +242,45 @@ if (mismatch) {
 store.setMeta("lockbox", cfg.lockbox);
 store.setMeta("usdcSac", cfg.usdcSac);
 
-// A gap means ledgers the indexer never saw (it was down longer than RPC
-// keeps events, ~7 days). Invoices created after it are unaffected; older ones
-// stay "history incomplete" until an operator has restored the missing range
-// (from a backup of this database) and runs --clear-gap (second audit H2).
-if (opt["clear-gap"]) {
-  const gap = store.getMeta("history_gap");
-  if (!gap) console.log("no history gap recorded");
-  else {
-    store.deleteMeta("history_gap");
-    store.deleteMeta("history_gap_until");
-    console.log(`cleared history gap: ${gap}`);
-  }
-  store.close();
-  process.exit(0);
-}
 const backups = backupTarget && backupsAllowed ? new Backups(backupTarget, store, dbPath) : null;
 
 const ingestor = new Ingestor(server, store, cfg);
 // A mainnet keeper spends real XLM on fees: it needs the same explicit opt-in as the mainnet scripts (audit S7).
-if (net.name === "mainnet" && !opt["no-keeper"] && !opt["clear-gap"] && process.env.CONFIRM_MAINNET !== "yes") {
+if (net.name === "mainnet" && !opt["no-keeper"] && process.env.CONFIRM_MAINNET !== "yes") {
   throw new Error("mainnet keeper: set CONFIRM_MAINNET=yes to let it pay fees, or pass --no-keeper");
 }
+// A standby (INDEXER_ROLE=standby) serves the same API as its peer and keeps its keeper idle while the peer's is
+// healthy, taking over after INDEXER_TAKEOVER_SECONDS (default 180) of the peer failing (D-080).
+const role = process.env.INDEXER_ROLE || "primary";
+if (role !== "primary" && role !== "standby") throw new Error(`INDEXER_ROLE must be primary or standby, got ${role}`);
+const peerUrl = process.env.INDEXER_PEER_URL || "";
+if (role === "standby") {
+  if (!peerUrl) throw new Error("INDEXER_ROLE=standby needs INDEXER_PEER_URL, the primary indexer's URL");
+  if (!/^https:\/\//.test(peerUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(peerUrl)) throw new Error("INDEXER_PEER_URL must be https (or http://localhost)");
+}
+const peer = role === "standby"
+  ? new PeerWatch(peerUrl, { takeoverMs: int("INDEXER_TAKEOVER_SECONDS", process.env.INDEXER_TAKEOVER_SECONDS || "180", 30, 86_400) * 1000 })
+  : null;
+let peerCheckedMs = 0;
+/** Whether this indexer's keeper may work now: always on a primary; on a standby, only while the peer is down. */
+async function keeperOnDuty(): Promise<boolean> {
+  if (!peer) return true;
+  if (Date.now() - peerCheckedMs >= 30_000) {
+    peerCheckedMs = Date.now();
+    const was = peer.keeperActive();
+    await peer.check();
+    if (peer.keeperActive() !== was) log(peer.keeperActive() ? `standby: peer ${peerUrl} is down (${peer.status().lastError}); this keeper takes over` : `standby: peer ${peerUrl} is back; this keeper stands down`);
+  }
+  return peer.keeperActive();
+}
+
+// One budget for every fee the keeper key pays, kept in the primary's database so a restart doesn't reset the day.
+const budget = new SpendBudget(store, budgetLimits, Date.now, log);
 const keeper = opt["no-keeper"]
   ? null
-  : new Keeper(rpcKeeperChain(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox), {
-    minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(int("KEEPER_MIN_SWEEP", process.env.KEEPER_MIN_SWEEP, 0, 2 ** 53 - 1)) : undefined,
+  : new Keeper(rpcKeeperChain(server, cfg.passphrase, Keypair.fromSecret(need("KEEPER_SECRET")), cfg.lockbox, { maxFee: budgetLimits.maxTxFee }), {
+    minSweep, budget, lockbox: cfg.lockbox,
   });
-
-const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
 
 // Every other lockbox the factory deploys, each in its own file beside the primary's (fleet.ts, D-074).
 // INDEXER_FLEET=off follows the primary only.
@@ -157,17 +288,30 @@ const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
 // XLM spent for strangers, so the fleet's sweeps and upkeep are off there unless INDEXER_FLEET_KEEPER=on; sweep() is
 // open to anyone, so a lender can still trigger their own (audit, Dec 25).
 const fleetKeeper = process.env.INDEXER_FLEET_KEEPER ? process.env.INDEXER_FLEET_KEEPER === "on" : net.name !== "mainnet";
-const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off" && !opt["clear-gap"]
+// An RPC that keeps older ledgers: the fleet repairs gaps in its factory scan from it (the CLI's --backfill-gap uses
+// it for lockbox histories).
+const archive = process.env.INDEXER_ARCHIVE_RPC_URL ? await rpcOn(process.env.INDEXER_ARCHIVE_RPC_URL, "INDEXER_ARCHIVE_RPC_URL") : null;
+const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off"
   ? new Fleet(server, {
     passphrase: cfg.passphrase, usdcSac: cfg.usdcSac, factory: cfg.factory, primary: cfg.lockbox, dataDir: dirname(dbPath),
     startLedger: cfg.deployLedger, keeperSecret: keeper && fleetKeeper ? need("KEEPER_SECRET") : null,
-    minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(process.env.KEEPER_MIN_SWEEP) : undefined,
-    max: process.env.INDEXER_FLEET_MAX ? Number(process.env.INDEXER_FLEET_MAX) : undefined,
+    minSweep, max: fleetMax, budget, archive,
   }, log)
   : null;
 let primaryBusiness: string | null = null;
 try { primaryBusiness = String(await view<string>(server, cfg.passphrase, cfg.lockbox, "business")); } catch { /* listed without it */ }
-const memberReady = (m: Member) => m.ready && Date.now() - m.lastSuccessMs < 3 * interval + 30_000;
+if (backups && fleet) {
+  // One backup URL holds one file: the fleet's histories (one file per lockbox) and its registry are not in it. On a
+  // host without a disk they are rebuilt after a restart: the factory scan finds the lockboxes again and each history
+  // is re-read from its deploy ledger, with a recorded gap (checklist refuses) where RPC no longer keeps it.
+  log("backup: only the primary lockbox's history is backed up; the fleet's are rebuilt from RPC after a restart (gaps recorded)");
+}
+// Behind a proxy every request comes from the proxy's address unless the header naming the client is read: one
+// shared bucket for everyone. Railway is detected (it sets X-Real-IP); other hosts must say which header to read.
+const clientIpHeader = process.env.INDEXER_CLIENT_IP_HEADER || (process.env.RAILWAY_ENVIRONMENT ? "x-real-ip" : undefined);
+if (process.env.PORT && !clientIpHeader && !opt["no-api"]) {
+  log("warning: PORT is set (a hosted service?) but INDEXER_CLIENT_IP_HEADER is not: behind a proxy every client shares one rate-limit bucket; set it to the header your proxy writes (e.g. x-real-ip)");
+}
 
 /** Finds new lockboxes and polls every one; never fails the primary's tick. */
 async function fleetTick(): Promise<void> {
@@ -178,42 +322,17 @@ async function fleetTick(): Promise<void> {
   } catch (e) {
     log("fleet: factory scan failed, retrying:", publicError(e instanceof Error ? e.message : String(e)));
   }
-  await fleet.poll(3 * interval + 30_000);
+  await fleet.poll();
 }
 /**
- * Below this the keeper can't pay many more fees: shown on /health and logged. A sweep costs about 0.001 XLM and an
- * account must keep 1 XLM, so on mainnet 1.5 XLM still pays for hundreds of sweeps (D-057); a testnet keeper is
- * funded with thousands by Friendbot, so 5 XLM there means something has drained it.
+ * Below this much spendable XLM (the balance less the reserves the network locks) the keeper can't pay many more
+ * fees: shown on /health and logged. A sweep costs about 0.001 XLM, so on mainnet 0.5 XLM spendable still pays for
+ * hundreds of sweeps (D-057: 1.5 XLM in all, 1 XLM of it locked); a testnet keeper is funded with thousands by
+ * Friendbot, so 4 XLM there means something has drained it.
  */
-const KEEPER_LOW_XLM = net.name === "mainnet" ? 15_000_000n : 50_000_000n;
-
-/**
- * Ids seen in payments or lockbox events with no invoice row: either created
- * before the indexed history (load them from the contract) or never issued
- * (remember that, and look again only when something new mentions them).
- */
-async function resolveMissingInvoices(): Promise<void> {
-  // At most 20 lookups per tick, so dust payments to many made-up ids can't stall the loop; one grouped query finds
-  // them (audit S3). An id whose lookup fails is skipped this tick, not the ones after it (audit L4).
-  for (const { id, mentions } of store.unresolvedIds(20)) {
-    try {
-      const inv = await view<Record<string, unknown>>(server, cfg.passphrase, cfg.lockbox, "get_invoice", [
-        nativeToScVal(id, { type: "u64" }),
-      ]);
-      store.upsertInvoice({
-        id, amount: BigInt(inv.amount as bigint), due: Number(inv.due), debtor: String(inv.debtor),
-        acknowledged: Boolean(inv.acknowledged), status: STATUS_NAMES[Number(inv.status)] ?? String(inv.status),
-      }, "rpc");
-      log(`invoice ${id}: created before indexed history, loaded from the contract`);
-    } catch (e) {
-      if (e instanceof ContractError && e.code === 1) {
-        store.setMeta(`checked:${id}`, String(mentions)); // 1 = NotFound: really unknown, until it is mentioned again
-      } else {
-        log(`invoice ${id}: lookup failed, will retry: ${publicError(e instanceof Error ? e.message : String(e))}`);
-      }
-    }
-  }
-}
+const KEEPER_LOW_XLM = net.name === "mainnet" ? 5_000_000n : 40_000_000n;
+const chainCtx = { server, passphrase: cfg.passphrase, lockbox: cfg.lockbox };
+const txLookup = rpcTxLookup(server);
 
 const state = {
   ready: false,
@@ -221,6 +340,7 @@ const state = {
   lastSuccessMs: 0,
   lastError: null as string | null,
   keeperXlm: null as string | null,
+  keeperXlmSpendable: null as string | null,
   keeperLastRunAt: null as string | null,
   keeperLastError: null as string | null,
   keeperFailingSince: null as string | null,
@@ -241,7 +361,8 @@ async function runKeeper(): Promise<boolean> {
   // Only simulate when something changed, or once a minute as a backstop.
   if (!keeperGate.start(store.version)) return false;
   try {
-    store.settleKeeperRuns();
+    // Pending sweeps: landed (paid or not), failed, or never applied (audit, Dec 25).
+    await settlePending(store, txLookup);
     const out = await keeper.run();
     if (out.kind === "swept" && out.paid === 0n) {
       // Landed, but another account swept first: the fee bought nothing (audit B8).
@@ -260,9 +381,10 @@ async function runKeeper(): Promise<boolean> {
     keeperGate.done(store.version);
   } finally {
     try {
-      const xlm = await keeper.xlmBalance();
+      const [xlm, spendable] = await Promise.all([keeper.xlmBalance(), keeper.xlmSpendable()]);
       state.keeperXlm = fromStroops(xlm);
-      if (xlm < KEEPER_LOW_XLM) log(`keeper: low balance, ${fromStroops(xlm)} XLM left for fees`);
+      state.keeperXlmSpendable = fromStroops(spendable);
+      if (spendable < KEEPER_LOW_XLM) log(`keeper: low balance, ${fromStroops(spendable)} XLM spendable for fees (${fromStroops(xlm)} in all)`);
     } catch {
       // balance is informational only
     }
@@ -279,19 +401,32 @@ async function runUpkeepIfDue(): Promise<void> {
   try {
     businessAddr ??= String(await view<string>(server, cfg.passphrase, cfg.lockbox, "business"));
     const ids = { lockbox: cfg.lockbox, factory: cfg.factory, business: businessAddr };
-    // Every issued invoice, settled ones too: the desks read the newest invoices whatever their state, and the
-    // lockbox instance is renewed through any one that is still live (final review).
+    // Every issued invoice is read: the desks read the newest invoices whatever their state, and the lockbox instance
+    // is renewed through any one that is still live (final review). One final for more than 30 days is no longer
+    // renewed for its own sake (audit, Dec 25). Every renewal draws on the fee budget.
     const invoiceIds = store.invoices().map((i) => i.id);
     const signer = Keypair.fromSecret(need("KEEPER_SECRET"));
+    const latest = (await server.getLatestLedger()).sequence;
+    const retired = retiredInvoices(store.terminalInvoices(), latest, Number(store.getMeta("start_ledger") ?? cfg.deployLedger));
+    const paid = async (contract: string, arg: ReturnType<typeof nativeToScVal>) => {
+      const refused = budget.refuses(cfg.lockbox, "renew");
+      if (refused) throw new Error(refused);
+      const sent = await invoke(server, cfg.passphrase, signer, contract, "extend", [arg], [], { maxFee: budgetLimits.maxRenewFee });
+      budget.record(cfg.lockbox, sent.fee);
+      return sent.hash;
+    };
     const r = await runUpkeep({
-      latestLedger: async () => (await server.getLatestLedger()).sequence,
+      latestLedger: async () => latest,
       liveUntil: (t) => liveUntilFromRpc(server, t, ids),
-      extendInvoice: async (id) => (await invoke(server, cfg.passphrase, signer, cfg.lockbox, "extend", [nativeToScVal(id, { type: "u64" })])).hash,
-      extendFactory: async () => (await invoke(server, cfg.passphrase, signer, cfg.factory!, "extend", [nativeToScVal(businessAddr, { type: "address" })])).hash,
-    }, { lockbox: cfg.lockbox, invoiceIds, factory: cfg.factory !== null });
+      extendInvoice: (id) => paid(cfg.lockbox, nativeToScVal(id, { type: "u64" })),
+      extendFactory: () => paid(cfg.factory!, nativeToScVal(businessAddr, { type: "address" })),
+    }, { lockbox: cfg.lockbox, invoiceIds, factory: cfg.factory !== null, retired });
     for (const x of r.extended) log(`upkeep: extended ${x.what}, tx ${x.tx}`);
     if (r.archived.length) log(`upkeep: archived, needs a restore: ${r.archived.join(", ")}`);
-    state.upkeep = { at: new Date().toISOString(), checked: r.checked, minLedgersLeft: r.minLedgersLeft, extended: r.extended.length, archived: r.archived, lastError: null };
+    state.upkeep = {
+      at: new Date().toISOString(), checked: r.checked, minLedgersLeft: r.minLedgersLeft, extended: r.extended.length, archived: r.archived,
+      retired: r.retired, lastError: null,
+    };
   } catch (e) {
     const msg = publicError(e instanceof Error ? e.message : String(e));
     log("upkeep failed, retrying in an hour:", msg);
@@ -318,7 +453,7 @@ async function tick(): Promise<void> {
   state.ready = true;
   state.lastSuccessMs = Date.now();
   state.lastError = null;
-  await resolveMissingInvoices();
+  await resolveMissingInvoices(chainCtx, store, log);
   if (backups) {
     try {
       const n = await backups.maybeSave();
@@ -349,8 +484,9 @@ function health(): Record<string, unknown> {
     business: primaryBusiness,
     usdcSac: cfg.usdcSac,
     lockboxes: fleet ? fleet.members.size + 1 : 1,
-    // The other lockboxes, in their own loop (D-078): how many are current, failing, or waiting for room.
-    fleet: fleet ? fleet.stats(memberReady) : null,
+    // The other lockboxes, in their own loop (D-078): how many are current, failing, waiting for room, displaced, and
+    // any range of ledgers whose factory deploys the scan missed.
+    fleet: fleet ? fleet.stats() : null,
     ready: isReady(),
     startLedger: Number(store.getMeta("start_ledger") ?? cfg.deployLedger),
     // Where the event cursor really is, not RPC's latest ledger (audit S2).
@@ -360,14 +496,22 @@ function health(): Record<string, unknown> {
     lastEventLedger: Number(store.getMeta("last_event_ledger") ?? 0),
     historyGap: store.getMeta("history_gap"),
     historyGapUntil: store.getMeta("history_gap_until") ? Number(store.getMeta("history_gap_until")) : null,
+    // Every open gap as a ledger range; empty once each is backfilled (--backfill-gap).
+    historyGaps: store.gaps({ open: true }).map((g) => ({ from: g.from, to: g.to, why: g.why })),
     keeper: keeper ? "on" : "off",
+    role,
+    // A standby's view of its primary, and whether this keeper is doing the primary's work (D-080).
+    peer: peer ? peer.status() : null,
     keeperLastRunAt: state.keeperLastRunAt,
     keeperLastError: state.keeperLastError,
     keeperFailingSince: state.keeperFailingSince,
     // The commit this backend runs (Railway sets it), so anyone can match the service to the source.
     build: process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT ?? null,
     keeperXlm: state.keeperXlm,
-    keeperLowBalance: state.keeperXlm !== null && Number(state.keeperXlm) < Number(KEEPER_LOW_XLM) / 1e7,
+    keeperXlmSpendable: state.keeperXlmSpendable,
+    keeperLowBalance: state.keeperXlmSpendable !== null && Number(state.keeperXlmSpendable) < Number(KEEPER_LOW_XLM) / 1e7,
+    // Fees spent today (UTC) against the daily caps; past one the keeper stops sending until tomorrow.
+    keeperBudget: keeper ? budget.status() : null,
     lastPoll: state.lastPoll,
     lastError: state.lastError === null ? null : publicError(state.lastError),
     upkeep: state.upkeep,
@@ -378,7 +522,7 @@ function health(): Record<string, unknown> {
 function summary(): void {
   const r = reconcile(store.invoices(), store.transfers("in"), repayTxs(store.events()));
   console.log(`\nlockbox ${cfg.lockbox}  cursor ledger ${cursorLedger(store.getMeta("cursor") ?? "")}`);
-  if (store.getMeta("history_gap")) console.log(`history gap: ${store.getMeta("history_gap")}`);
+  for (const g of store.gaps({ open: true })) console.log(`history gap: ledgers ${g.from}-${g.to}: ${g.why} (repair: --backfill-gap)`);
   for (const i of r.invoices) {
     console.log(
       `  #${i.id}  ${fromStroops(i.amount).padStart(8)} USDC  financing ${i.status.padEnd(9)}  payment ${i.paymentStatus.padEnd(8)}` +
@@ -395,19 +539,21 @@ if (opt.once) {
   await fleetTick();
   await runKeeper();
   summary();
-  if (fleet) console.log(`fleet: ${fleet.members.size} other lockbox(es): ${[...fleet.members.keys()].join(", ") || "none"}`);
+  if (fleet) {
+    console.log(`fleet: ${fleet.members.size} other lockbox(es): ${[...fleet.members.keys()].join(", ") || "none"}`);
+    for (const g of fleet.discoveryGaps()) console.log(`fleet: factory deploys in ledgers ${g.from}-${g.to} not seen: ${g.why}`);
+  }
   store.close();
   fleet?.close();
 } else {
   if (!opt["no-api"]) {
-    // Railway's edge sets X-Real-IP to the client's address (docs: public networking specs).
-    const clientIpHeader = process.env.INDEXER_CLIENT_IP_HEADER || (process.env.RAILWAY_ENVIRONMENT ? "x-real-ip" : undefined);
+    // Railway's edge sets X-Real-IP to the client's address (docs: public networking specs); see clientIpHeader above.
     startApi(store, port, {
       health, ready: isReady, log, clientIpHeader,
       members: fleet ? {
         get: (id) => {
           const m = fleet.members.get(id);
-          return m ? { store: m.store, health: () => m.health(net.name, memberReady(m), state.keeperXlm), ready: () => memberReady(m) } : undefined;
+          return m ? { store: m.store, health: () => m.health(net.name, fleet.isReady(m), state.keeperXlm), ready: () => fleet.isReady(m) } : undefined;
         },
         list: () => fleet.list({ lockbox: cfg.lockbox, business: primaryBusiness ?? "", deployLedger: cfg.deployLedger }),
         all: () => [{ lockbox: cfg.lockbox, business: primaryBusiness ?? "", deployLedger: cfg.deployLedger, store }, ...fleet.entries()],
@@ -436,8 +582,10 @@ if (opt.once) {
       let wait = interval;
       for (;;) {
         await new Promise((r) => setTimeout(r, wait));
-        if (!state.ready) continue; // sweep only on a current history
+        // Sweep only on a current history: caught up and polled recently, not merely once since start (audit, Dec 25).
+        if (!isReady()) continue;
         try {
+          if (!(await keeperOnDuty())) continue;
           if (await runKeeper()) {
             // Only a pass that really ran clears the error (audit B1).
             state.keeperLastRunAt = new Date().toISOString();
@@ -452,10 +600,24 @@ if (opt.once) {
           wait = Math.min(wait * 2, 60_000);
         }
         await runUpkeepIfDue();
-        if (fleet) {
-          await fleet.keep();
-          await fleet.upkeep();
+      }
+    })();
+  }
+  // The fleet's keeper and upkeep have a loop of their own, so the primary's sweep cadence doesn't depend on how many
+  // lockboxes the fleet follows (audit, Dec 25).
+  if (keeper && fleet && fleetKeeper) {
+    void (async () => {
+      for (;;) {
+        const started = Date.now();
+        try {
+          if (await keeperOnDuty()) {
+            await fleet.keep();
+            await fleet.upkeep();
+          }
+        } catch (e) {
+          log("fleet keeper failed, retrying:", publicError(e instanceof Error ? e.message : String(e)));
         }
+        await new Promise((r) => setTimeout(r, Math.max(1000, interval - (Date.now() - started))));
       }
     })();
   }

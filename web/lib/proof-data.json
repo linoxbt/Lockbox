@@ -3743,13 +3743,23 @@
     },
     {
       "id": "ts-tests",
-      "claim": "78 TypeScript tests pass (36 core, 42 indexer)",
+      "claim": "113 TypeScript tests pass (44 core, 69 indexer)",
       "evidence": "evidence/tests/js.txt"
     },
     {
       "id": "browser-e2e",
-      "claim": "36 browser steps pass on live testnet, and its 17 transactions succeeded",
-      "evidence": "evidence/testnet/browser-e2e-2026-12-22.log"
+      "claim": "38 browser steps pass on live testnet, and its 17 transactions succeeded",
+      "evidence": "evidence/testnet/browser-e2e-2026-12-25.log"
+    },
+    {
+      "id": "failover",
+      "claim": "With the primary indexer down, the same 38-step browser run passes on the standby, whose keeper made the sweep",
+      "evidence": "evidence/testnet/failover-2026-12-25/browser-e2e-failover.log"
+    },
+    {
+      "id": "fleet-load",
+      "claim": "600 lockboxes from one factory on testnet: the indexer follows 500 (99 queued), a pass takes 1.4 s, and every live invoice was served within 6 s",
+      "evidence": "evidence/testnet/fleet-load-2026-12-25/deploy.json"
     },
     {
       "id": "testnet-demo",
@@ -3788,7 +3798,7 @@
     },
     {
       "id": "hosted",
-      "claim": "Both hosted backends are caught up with the chain",
+      "claim": "Both hosted backends and their standbys are caught up with the chain",
       "evidence": "evidence/claims.json"
     },
     {
@@ -3799,7 +3809,7 @@
   ],
   "live": {
     "report": "evidence/mainnet/browser-2026-12-24/README.md",
-    "app": "https://lockbox-app-mainnet-production.up.railway.app",
+    "app": "https://lockbox-stellar.netlify.app/?network=mainnet",
     "wallet": "Varial 5.55.0 (formerly Freighter)",
     "summary": {
       "setupTransactions": 41,

@@ -24,7 +24,9 @@ export default function OverviewPage() {
 }
 
 function OverviewDesk() {
-  const inv = usePoll(() => indexer.invoices(), 8000);
+  // Every invoice with its payments: the charts and totals cover all of them, so this is the full list, read every
+  // 20 s rather than every 8 (events load incrementally, lib/indexer.ts).
+  const inv = usePoll(() => indexer.invoices(), 20_000);
   const ev = usePoll(() => indexer.events(), 8000);
   const st = usePoll(loadLockState, 8000);
   const invoices = inv.data ?? [];

@@ -28,6 +28,8 @@ export interface Snapshot {
   invoices: Array<{ id: bigint } & ChainInvoice>;
   /** Issued invoices in that range whose entry is archived on chain (not shown until restored). */
   archived: bigint[];
+  /** Of those, the ones behind the open request or financing: nothing can move on them until they are restored. */
+  blocked: bigint[];
 }
 
 /** The lockbox's own state (no invoices). */
@@ -97,14 +99,15 @@ export async function loadLockbox(limit: number, L_ = L): Promise<Snapshot> {
     console.warn("storage read failed, simulating each invoice instead:", e);
     found = new Map(await Promise.all(ids.map(async (id) => [id, await read<ChainInvoice>(L, "get_invoice", [sc.u64(id)])] as const)));
   }
-  // An issued invoice whose entry is missing has been archived (D-034). The desks list it as archived rather than
-  // fail as a whole (final review); only the invoice behind an open request or financing is required.
+  // An issued invoice whose entry is missing has been archived (D-034). The desks list it with a Restore button
+  // (extend) rather than fail as a whole; the one behind an open request or financing is flagged as blocking.
   const missing = ids.filter((id) => !found.has(id));
   const needed = [core.active?.invoice_id, core.request?.invoice_id].filter((x) => x !== undefined).map((x) => BigInt(x!));
-  const lost = missing.filter((id) => needed.includes(id));
-  if (lost.length) throw new Error(`invoice ${lost.join(", ")} is not readable on chain (archived?): restore it before using this page`);
   const invoices = ids.filter((id) => found.has(id)).map((id) => ({ id, ...found.get(id)! }));
-  return { ...core, free: core.balance > core.held ? core.balance - core.held : 0n, invoices, archived: missing };
+  return {
+    ...core, free: core.balance > core.held ? core.balance - core.held : 0n, invoices, archived: missing,
+    blocked: missing.filter((id) => needed.includes(id)),
+  };
 }
 
 /** A valid account (G…) address, checksum included. */

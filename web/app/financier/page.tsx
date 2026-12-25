@@ -10,21 +10,42 @@ import { Addr, financingTone, Pill, TxButton, TxLink, WalletBar } from "@/compon
 import { Start } from "@/components/start.tsx";
 import { read, sc, send, server, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
-import { usePoll } from "@/lib/hooks.ts";
+import { usePoll, withTimeout } from "@/lib/hooks.ts";
 import { indexer, indexerBase, type BookEntry, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
 import { financings } from "@/lib/describe.ts";
 import { isAddress, loadCore, loadLockbox, type Core, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
+import { RestoreButton, SweepButton } from "@/components/upkeep.tsx";
 
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
+/** The checklist reads RPC and the indexer; a hung answer fails it after this long instead of spinning (audit). */
+const CHECKLIST_TIMEOUT_MS = 45_000;
+
 /** Runs the pre-advance checklist for `r` as `financier`, on lockbox `lb`. */
 const checklistFor = (r: Request, financier: string, lb: string, fromLedger: number) =>
-  preAdvanceChecklist({
+  withTimeout(preAdvanceChecklist({
     server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: lb,
     invoiceId: BigInt(r.invoice_id), financier, principal: BigInt(r.principal), fee: BigInt(r.fee), seq: BigInt(r.seq),
     indexerUrl: indexerBase(lb), fromLedger,
-  });
+  }), CHECKLIST_TIMEOUT_MS, "The checks");
+
+/** Where this browser keeps the lockboxes the indexer last named for a lender, to read them from the chain when the
+ * indexer can't be reached (audit). Public addresses only. */
+const knownKey = (address: string) => `lockbox.lender.${CONFIG.network}.${address}`;
+function known(address: string): FollowedLockbox[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(knownKey(address)) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is FollowedLockbox => !!x && typeof x.lockbox === "string" && /^C[A-Z2-7]{55}$/.test(x.lockbox)) : [];
+  } catch {
+    return [];
+  }
+}
+function remember(address: string, list: FollowedLockbox[]): void {
+  try {
+    localStorage.setItem(knownKey(address), JSON.stringify(list.map((b) => ({ lockbox: b.lockbox, business: b.business, deployLedger: b.deployLedger }))));
+  } catch { /* storage off */ }
+}
 
 export default function FinancierPage() {
   const { address } = useWallet();
@@ -45,17 +66,26 @@ export default function FinancierPage() {
  * finds the lockboxes that name this wallet, with their events; only those are read from the chain (D-078).
  */
 function LenderDesk({ address }: { address: string }) {
-  const boxes = usePoll(() => indexer.lender(address), 8000, [address]);
-  const list = boxes.data ?? [];
+  const boxes = usePoll(async () => {
+    const l = await indexer.lender(address);
+    remember(address, l);
+    return l;
+  }, 8000, [address]);
+  // With the indexer down, the lockboxes it named for this wallet before are still read from the chain.
+  const [fallback, setFallback] = useState<FollowedLockbox[]>([]);
+  useEffect(() => { setFallback(known(address)); }, [address]);
+  const indexerDown = !!boxes.error;
+  const list: FollowedLockbox[] = boxes.data ?? (indexerDown ? fallback : []);
   const ids = list.map((b) => b.lockbox).join(",");
   const cores = usePoll(
     () => Promise.all(list.map(async (b) => ({ info: b as FollowedLockbox, core: await loadCore(b.lockbox).catch(() => null) }))),
     5000, [ids],
   );
-  const events = { data: boxes.data ? list.map((b) => ({ lb: b.lockbox, ev: b.events })) : null };
+  const events = { data: boxes.data ? boxes.data.map((b) => ({ lb: b.lockbox, ev: b.events })) : null };
   const refresh = () => { void cores.reload(); void boxes.reload(); };
 
-  const loaded = !!boxes.data && !!cores.data;
+  // Loaded: the list came from the indexer (or, with it down, from this browser's memory) and was read on chain.
+  const loaded = (!!boxes.data || indexerDown) && !!cores.data;
   const mine = (cores.data ?? []).filter((x): x is { info: FollowedLockbox; core: Core } =>
     !!x.core && (x.core.request?.financier === address || x.core.active?.financier === address || x.core.held > 0n));
   const open = mine.filter((x) => x.core.request?.financier === address || x.core.active?.financier === address);
@@ -102,9 +132,15 @@ function LenderDesk({ address }: { address: string }) {
           <LockboxCards key={x.info.lockbox} info={x.info} address={address} onDone={refresh}
             events={events.data?.find((e) => e.lb === x.info.lockbox)?.ev ?? []} />
         ))}
-        {loaded && !open.length ? (
+        {loaded && !open.length && !indexerDown ? (
           <div className="card" data-testid="no-request">
             <div className="card-h"><h2>Requests</h2><Pill>none</Pill></div>
+          </div>
+        ) : null}
+        {indexerDown && !open.length ? (
+          <div className="card" data-testid="requests-unknown">
+            <div className="card-h"><h2>Requests</h2><Pill tone="warn">unknown</Pill></div>
+            <p className="err small">Indexer offline{fallback.length ? `: ${fallback.length} known lockbox${fallback.length === 1 ? "" : "es"} read on chain` : ""}</p>
           </div>
         ) : null}
         <Book />
@@ -124,6 +160,9 @@ function LockboxCards({ info, address, events, onDone }: { info: FollowedLockbox
   return (
     <>
       {s.held > 0n ? <HeldCard lb={lb} onDone={done} /> : null}
+      {s.blocked.map((id) => (
+        <div key={String(id)} className="warnbox archived-row" data-testid="blocked"><b>Invoice {String(id)} archived</b><RestoreButton lb={lb} id={id} onDone={done} /></div>
+      ))}
       {s.request?.financier === address ? <RequestCard lb={lb} fromLedger={info.deployLedger ?? CONFIG.deployLedger} s={s} onDone={done} /> : null}
       {s.active?.financier === address ? <ActiveCard lb={lb} s={s} events={events} onDone={done} /> : null}
     </>
@@ -307,6 +346,7 @@ function ActiveCard({ lb, s, events, onDone }: { lb: string; s: Snapshot; events
           ) : <p className="muted small">None</p>}
         </div>
       </div>
+      <SweepButton lb={lb} financed free={s.free} owed={s.owed} onDone={onDone} />
       <div style={{ borderTop: "1px solid var(--line)", margin: "16px -18px 0", padding: "14px 18px 0" }}>
         <h3>Release</h3>
         <dl className="kv"><dt>Written off</dt><dd className="fig">{usdc(s.owed > s.balance ? s.owed - s.balance : 0n)} USDC</dd></dl>
@@ -384,7 +424,7 @@ function Book() {
   const rows: BookEntry[] = book.data ?? [];
   const shown = all ? rows : rows.slice(0, BOOK_ROWS);
   return (
-    <div className="card" data-testid="book">
+    <div className="card" data-testid="book" id="book">
       <div className="card-h"><h2>Book</h2><Pill>{book.data ? rows.length : "…"}</Pill></div>
       {book.error && !book.data ? <p className="err">Indexer offline: {book.error}</p> : null}
       {book.data && !rows.length ? <p className="muted small">None</p> : null}
@@ -402,7 +442,7 @@ function Book() {
                   <td><Addr value={r.debtor} /></td>
                   <td className="num fig">{usdc(BigInt(r.debtorHistory.paid))} <span className="muted small">({r.debtorHistory.payments})</span></td>
                   <td className="num fig">{r.debtorHistory.paidInFull}/{r.debtorHistory.invoices}</td>
-                  <td className="num"><Link className="link" href={`/invoices/${r.id}?lockbox=${r.lockbox}`}>Open</Link></td>
+                  <td className="num"><Link className="link" href={`/invoices/${r.id}?lockbox=${r.lockbox}&from=book`}>Open</Link></td>
                 </tr>
               ))}
             </tbody>

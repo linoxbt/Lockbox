@@ -14,8 +14,10 @@ type Step = (typeof data.live.runs)[number]["attempts"][number]["steps"][number]
 // Evidence links name the commit this page was built from, so a record always opens as the page showed it, even
 // after main moves on (audit). Without a known commit they fall back to main.
 const BUILD = process.env.NEXT_PUBLIC_BUILD_COMMIT;
-const GH = `${data.repo}/blob/${BUILD && /^[0-9a-f]{7,40}$/.test(BUILD) ? BUILD : "main"}/`;
-const RAW = data.repo.replace("https://github.com/", "https://raw.githubusercontent.com/") + "/main/";
+const REF = BUILD && /^[0-9a-f]{7,40}$/.test(BUILD) ? BUILD : "main";
+const GH = `${data.repo}/blob/${REF}/`;
+// Screenshots too: a raw link to `main` would show a later run's image under this page's record.
+const RAW = `${data.repo.replace("https://github.com/", "https://raw.githubusercontent.com/")}/${REF}/`;
 const txUrl = (h: string) => `https://stellar.expert/explorer/public/tx/${h}`;
 const acct = (a: string) => `https://stellar.expert/explorer/public/account/${a}`;
 const xlm = (stroops: number) => (stroops / 1e7).toFixed(4);

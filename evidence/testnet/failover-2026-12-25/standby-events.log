@@ -1,0 +1,3 @@
+18:40:16 standby: peer http://localhost:8787 is down (fetch failed); this keeper takes over
+18:42:31 keeper: sweep() paid 4.2 USDC to the financier, tx 4322710b21f51ccf7589ec484091e86e53c306e3c25e6aec9f27220cfefc87d7
+18:44:16 standby: peer http://localhost:8787 is back; this keeper stands down

@@ -43,12 +43,13 @@ production web build for both networks and the backend image build. Keep it gree
 
 The backend runs on Railway, the web app on Netlify (D-055). Railway project `lockbox` holds `lockbox-api` (indexer,
 keeper and API, built from `deploy/indexer.Dockerfile` on every push to `main`; SQLite on a persistent volume at
-`/data`) and its mainnet twin `lockbox-api-mainnet` (`LOCKBOX_NETWORK=mainnet`, D-051). Netlify site `lockbox-stellar`
+`/data`) and its mainnet twin `lockbox-api-mainnet` (`LOCKBOX_NETWORK=mainnet`, D-051). Each has a standby in EU West (`lockbox-api-standby`, `lockbox-api-mainnet-standby`, `INDEXER_ROLE=standby`) whose keeper takes over only while the primary's is down (D-080). Netlify site `lockbox-stellar`
 builds the one web app from `netlify.toml` (public values only): it serves both networks, with a Testnet / Mainnet
 switch in the header (D-056); unprefixed values are testnet's, `MAINNET_` ones mainnet's (locally, `.env.mainnet`).
-It is deployed by uploading a clean clone, never a working copy (the upload includes dotfiles such as `.local/`). Before
-uploading, write the clone's commit with `git rev-parse HEAD > .build-commit`: an upload builds in a temporary
-repository, and without that file `/status` shows the commit as unknown and the proof links fall back to `main`.
+It is deployed by uploading a clean clone, never a working copy (the upload includes dotfiles such as `.local/`):
+`scripts/netlify-clean-clone.sh` makes one from `origin/main`, writes `.build-commit` (without it `/status` shows the
+commit as unknown and the proof links fall back to `main`), refuses if anything secret or uncommitted is in it, and
+prints the directory to upload (D-079).
 `lockbox-mainnet` only redirects older links to the app with mainnet picked (`deploy/mainnet-redirect/`). Secrets (the
 keeper's key) are set in the Railway dashboard, never in a committed file. The Render account is suspended
 (D-042); its blueprint was removed (D-046). `INDEXER_BACKUP_URL` / `INDEXER_BACKUP_AUTHORIZATION` (D-037) are only needed on a

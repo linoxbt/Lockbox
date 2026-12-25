@@ -24,19 +24,31 @@ import { indexer } from "@/lib/indexer.ts";
  * The connected business's invoice, or, with ?lockbox=C…, any lockbox's (the proof page links the demo lockbox's
  * invoices that way, D-074).
  */
+/** Where the breadcrumb goes back to: the page that linked here (`?from=`), else the lockbox's own list. */
+const BACK: Record<string, { href: string; label: string }> = {
+  book: { href: "/financier#book", label: "Book" },
+  verify: { href: "/verify", label: "Verify" },
+};
+
 export default function InvoicePage() {
   const ws = useWorkspace();
-  const named = useClientValue(() => new URLSearchParams(window.location.search).get("lockbox") ?? "");
-  if (named === null) return null;
+  const query = useClientValue(() => {
+    const u = new URLSearchParams(window.location.search);
+    return { named: u.get("lockbox") ?? "", from: u.get("from") ?? "" };
+  });
+  if (query === null) return null;
+  const { named, from } = query;
   const lb = StrKey.isValidContract(named) ? named : ws.lockbox;
   if (!lb) return <><header className="ph"><div><h1>Invoice</h1></div></header><Start /></>;
+  const back = BACK[from] ?? (lb === ws.lockbox ? { href: "/business", label: "Invoices" } : { href: "/proof#demo", label: "Invoices" });
+  const q = (lb === ws.lockbox ? "" : `?lockbox=${lb}`) + (BACK[from] ? `${lb === ws.lockbox ? "?" : "&"}from=${from}` : "");
   // A lockbox named in the URL is shown only once the factory vouches for it: this page has a QR code and a payment
   // address, and a crafted link must not put a stranger's contract behind them (audit, Dec 25).
-  if (lb === ws.lockbox || lb === CONFIG.lockbox) return <InvoiceView key={lb} L={lb} q={lb === ws.lockbox ? "" : `?lockbox=${lb}`} />;
-  return <Vouched key={lb} lockbox={lb} />;
+  if (lb === ws.lockbox || lb === CONFIG.lockbox) return <InvoiceView key={lb} L={lb} q={q} back={back} />;
+  return <Vouched key={lb} lockbox={lb} q={q} back={back} />;
 }
 
-function Vouched({ lockbox }: { lockbox: string }) {
+function Vouched({ lockbox, q, back }: { lockbox: string; q: string; back: { href: string; label: string } }) {
   const t = usePoll(() => checkLockbox(lockbox), 60_000, [lockbox]);
   if (t.error && !t.data) return <div className="card empty-state"><h2>Invoice</h2><p className="err">Can&apos;t check this lockbox. Don&apos;t pay.</p></div>;
   if (!t.data) return <div className="card empty-state"><h2>Invoice</h2><p className="muted">Checking…</p></div>;
@@ -48,10 +60,10 @@ function Vouched({ lockbox }: { lockbox: string }) {
       </div>
     );
   }
-  return <InvoiceView L={lockbox} q={`?lockbox=${lockbox}`} />;
+  return <InvoiceView L={lockbox} q={q} back={back} />;
 }
 
-function InvoiceView({ L, q }: { L: string; q: string }) {
+function InvoiceView({ L, q, back }: { L: string; q: string; back: { href: string; label: string } }) {
   const params = useParams<{ id: string }>();
   const valid = /^[1-9]\d{0,19}$/.test(params.id) && BigInt(params.id) <= U64_MAX;
   const id = valid ? BigInt(params.id) : 0n;
@@ -107,7 +119,7 @@ function InvoiceView({ L, q }: { L: string; q: string }) {
     <>
       <header className="ph">
         <div>
-          <p className="crumbs"><Link href={q ? "/proof#demo" : "/business"}>Invoices</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
+          <p className="crumbs"><Link href={back.href}>{back.label}</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
           <h1>Invoice {String(id)}</h1>
         </div>
         <div className="ph-actions">

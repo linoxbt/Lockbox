@@ -11,7 +11,11 @@ dist/
 .local/
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 *.db
+# Netlify CLI state (site link) of a local `netlify` run; deploys come from a clean clone (scripts/netlify-clean-clone.sh).
+.netlify/
 
 # spike and demo run output
 spike-out/
@@ -32,5 +36,5 @@ web/AGENTS.md
 *.wav
 *.mp3
 
-# Written by the Netlify deploy step into the clean clone it uploads (web/next.config.ts).
+# Written by scripts/netlify-clean-clone.sh into the clean clone it makes for a Netlify upload (web/next.config.ts).
 .build-commit

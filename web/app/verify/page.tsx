@@ -7,14 +7,26 @@ import { ContractError, fromW, isW, toW } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG, explorerContract, withNetwork, isNetwork } from "@/lib/config.ts";
+import { CONFIG, explorerContract, withNetwork, isNetwork, networkValues, type Network } from "@/lib/config.ts";
 import { day } from "@/lib/describe.ts";
 import { withTimeout } from "@/lib/hooks.ts";
+import { otherNetworkOf } from "@/lib/trust.ts";
 
 const FORGED = "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z";
 
 interface Target { lockbox: string; invoice: bigint | null; via: string }
 interface Check { key: string; label: string; ok: boolean; detail: string }
+/** The input belongs to the other network this app serves: it is checked there, not called forged here (D-056). */
+class Elsewhere extends Error {
+  readonly network: Network;
+  readonly label: string;
+  constructor(network: Network, label: string) {
+    super(`On ${label}`);
+    this.network = network;
+    this.label = label;
+  }
+}
+
 interface Result {
   target: Target;
   checks: Check[];
@@ -29,9 +41,7 @@ async function parse(raw: string): Promise<Target> {
   const s = raw.trim();
   // A link made on the other network is checked there, not against this network's factory (D-056).
   const linkNet = /[?&]network=(testnet|mainnet)\b/.exec(s)?.[1];
-  if (linkNet && linkNet !== CONFIG.network && isNetwork(linkNet)) {
-    throw new Error(`Switch to ${linkNet === "mainnet" ? "Mainnet" : "Testnet"}`);
-  }
+  if (linkNet && linkNet !== CONFIG.network && isNetwork(linkNet)) throw new Elsewhere(linkNet, networkValues(linkNet)!.networkLabel);
   const link = /\/pay\/(C[A-Z2-7]{55})\/(\d+)/.exec(s);
   if (link) return { lockbox: link[1]!, invoice: BigInt(link[2]!), via: "pay link" };
   if (isW(s)) {
@@ -65,7 +75,12 @@ async function verify(t: Target): Promise<Result> {
   // Like the pay page: a contract the factory didn't make could report any
   // business, token or invoice, so none of it is read or shown (final review).
   const untrusted = (): Result => ({ target: t, checks, business: null, bps: null, invoices: null, invoice: null });
-  if (genuine !== true) return untrusted();
+  if (genuine !== true) {
+    // A genuine lockbox of the other network isn't forged, just elsewhere (like the pay page, audit B5).
+    const other = await otherNetworkOf(t.lockbox);
+    if (other) throw new Elsewhere(other.network, other.label);
+    return untrusted();
+  }
 
   const [token, factoryToken, business, bps, next] = await Promise.all([
     attempt(() => read<string>(t.lockbox, "usdc")),
@@ -103,6 +118,7 @@ export default function VerifyPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [elsewhere, setElsewhere] = useState<{ network: Network; label: string; q: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   // Only the latest check's answer is shown: an earlier, slower one finishing later is dropped (audit B9).
   const latest = useRef(0);
@@ -112,12 +128,15 @@ export default function VerifyPage() {
     setInput(value);
     setBusy(true);
     setError(null);
+    setElsewhere(null);
     setResult(null);
     try {
       const r = await withTimeout(verify(await parse(value)), 30_000, `Stellar ${CONFIG.network}`);
       if (n === latest.current) setResult(r);
     } catch (e) {
-      if (n === latest.current) setError(e instanceof Error ? e.message : String(e));
+      if (n !== latest.current) return;
+      if (e instanceof Elsewhere) setElsewhere({ network: e.network, label: e.label, q: value.trim() });
+      else setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (n === latest.current) setBusy(false);
     }
@@ -158,6 +177,16 @@ export default function VerifyPage() {
       </section>
 
       {error ? <div className="warnbox" style={{ marginTop: 18 }}><Icon.X size={18} /><div>{error}</div></div> : null}
+      {elsewhere ? (
+        <div className="infobox" style={{ marginTop: 18 }} data-testid="other-network">
+          <Icon.Shield size={18} />
+          <div>
+            <b>On {elsewhere.label}</b>{" "}
+            {/* A full load: the network is chosen when a page loads (D-056). */}
+            <a className="link" href={`/verify?q=${encodeURIComponent(elsewhere.q)}&network=${elsewhere.network}`}>Open on {elsewhere.network === "mainnet" ? "Mainnet" : "Testnet"}</a>
+          </div>
+        </div>
+      ) : null}
 
       {result ? (
         <div className="cols" style={{ marginTop: 18 }} data-testid="verdict" data-ok={passed}>
@@ -196,7 +225,7 @@ export default function VerifyPage() {
             {passed && result.target.invoice !== null ? (
               <div className="row-actions">
                 <Link className="btn btn-primary" href={withNetwork(`/pay/${result.target.lockbox}/${result.target.invoice}`)}>Pay page</Link>
-                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}?lockbox=${result.target.lockbox}`}>Invoice</Link>
+                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}?lockbox=${result.target.lockbox}&from=verify`}>Invoice</Link>
               </div>
             ) : null}
           </section>

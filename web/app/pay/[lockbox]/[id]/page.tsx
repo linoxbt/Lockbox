@@ -4,16 +4,16 @@
 // never sees the business's back office.
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { rpc, StrKey } from "@stellar/stellar-sdk";
-import { ContractError, fromHex, indexerCoverageProblem, toStroops, toW, U64_MAX, view } from "@lockbox/core";
+import { StrKey } from "@stellar/stellar-sdk";
+import { ContractError, fromHex, indexerCoverageProblem, toStroops, toW, U64_MAX } from "@lockbox/core";
 import { ReferenceFields, refHex, shortRef, useReference } from "@/components/reference.tsx";
 import { InvoiceSlip } from "@/components/invoice-card.tsx";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
 import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
-import { CONFIG, NETWORKS, networkValues } from "@/lib/config.ts";
+import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { checkLockbox } from "@/lib/trust.ts";
+import { checkLockbox, otherNetworkOf } from "@/lib/trust.ts";
 import { indexer, IndexerError, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
@@ -51,23 +51,6 @@ const NEVER_LANDED_MS = 10 * 60_000;
 /** Ledgers the indexer may trail the network by and still vouch for "nothing more was paid". */
 const MAX_LAG = 12;
 
-/**
- * The other network this app serves, if its factory made `lockbox`: a pay link opened on the wrong network then
- * says where it belongs instead of calling a genuine invoice forged (audit B5). A read that fails says nothing.
- */
-async function otherNetworkOf(lockbox: string): Promise<{ network: string; label: string } | undefined> {
-  for (const n of NETWORKS) {
-    if (n === CONFIG.network) continue;
-    const v = networkValues(n);
-    if (!v?.factory || !v.rpcUrl) continue;
-    try {
-      const ok = await view<boolean>(new rpc.Server(v.rpcUrl), v.passphrase, v.factory, "is_lockbox", [sc.addr(lockbox)]);
-      if (ok === true) return { network: n, label: v.networkLabel };
-    } catch { /* unknown there either */ }
-  }
-  return undefined;
-}
-
 const longDate = (secs: bigint) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 export default function PayPage() {
@@ -75,15 +58,17 @@ export default function PayPage() {
   let lockbox = "";
   try { lockbox = decodeURIComponent(params.lockbox); } catch { /* malformed escape: rejected below */ }
   const id = parseId(params.id);
+  const title = <h1 className="sr-only">Invoice {id !== null ? String(id) : ""}</h1>;
   if (!StrKey.isValidContract(lockbox) || id === null) {
     return (
       <div className="card" data-testid="bad-link">
+        {title}
         <h2>Invalid pay link</h2>
         <p className="err" style={{ marginTop: 10 }}>Don&apos;t pay</p>
       </div>
     );
   }
-  return <Pay lockbox={lockbox} id={id} />;
+  return <>{title}<Pay lockbox={lockbox} id={id} /></>;
 }
 
 function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
@@ -359,6 +344,7 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
                 }
               }}
               onDone={(s) => { setPaidHash(s.hash); setAmount(""); void pay.reload(); void balance.reload(); }}
+              onFailed={() => setPending(null)}
             />
           </div>
           {paidHash ? <p className="ok small">Paid</p> : null}

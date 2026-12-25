@@ -77,7 +77,16 @@ test("a mint to the lockbox is an inflow from the issuer; a clawback is an outfl
   const [inflow] = store.transfers("in");
   assert.deepEqual([inflow!.from, inflow!.amount, inflow!.muxedId, inflow!.memo], [ISSUER, 7n, 4n, "mint"]);
   assert.equal(store.transfers("out")[0]!.to, ISSUER);
-  assert.equal((calls[0]!.filters as unknown[]).length, 5);
+  assert.equal((calls[0]!.filters as unknown[]).length, 2, "one USDC filter (three topic patterns) and the lockbox");
+});
+
+test("a burn from the lockbox (a payment to the issuer, CAP-67) is an outflow", async () => {
+  const store = new Store(":memory:", LOCKBOX);
+  const burn = event(USDC, [sym("burn"), addr(LOCKBOX), xdr.ScVal.scvString(ASSET)], i128(3n));
+  const { server } = fakeServer([{ events: [burn], cursorLedger: 200 }], 200);
+  await new Ingestor(server, store, { usdcSac: USDC, lockbox: LOCKBOX, deployLedger: 90 }).poll();
+  const [out] = store.transfers("out");
+  assert.deepEqual([out!.to, out!.amount], [ISSUER, 3n]);
 });
 
 test("an RPC error on a cursor still in retention is retried, not treated as a gap", async () => {

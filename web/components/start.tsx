@@ -51,7 +51,7 @@ export function Start({ lender = false }: { lender?: boolean }) {
         <div className="start-body">
           <h2>Lookup failed</h2>
           <p className="err small">{ws.error}</p>
-          <button type="button" className="btn btn-secondary" onClick={ws.refresh}>Retry</button>
+          <button type="button" className="btn btn-secondary" onClick={() => ws.refresh()}>Retry</button>
         </div>
       ) : (
         <CreateLockbox address={address} />
@@ -88,7 +88,7 @@ function CreateLockbox({ address }: { address: string }) {
         testId="create-lockbox"
         disabledReason={!valid ? "1 to 100" : null}
         run={() => send(address, CONFIG.factory, "deploy", [sc.addr(address), sc.u32(pct * 100)])}
-        onDone={() => ws.refresh()}
+        onDone={(sent) => ws.refresh(typeof sent.result === "string" ? sent.result : undefined)}
       />
     </div>
   );

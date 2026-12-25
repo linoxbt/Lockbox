@@ -70,15 +70,16 @@ export function decodeSacTransfer(
 }
 
 /**
- * A SAC `mint` to, or `clawback` from, an address (CAP-67 shape):
- *   topics: [Symbol "mint" | "clawback", Address account, String asset]
+ * A SAC `mint` to, or `clawback` or `burn` from, an address (CAP-67 shape):
+ *   topics: [Symbol "mint" | "clawback" | "burn", Address account, String asset]
  *   data:   i128 amount, or Map { amount, to_muxed_id } for a muxed mint
  * The counterparty is the asset's issuer, read from the SEP-11 asset string.
- * Both change the lockbox's balance without a transfer, so the indexer
- * counts them as an inflow and an outflow (audit: mint events were missed).
+ * They change the lockbox's balance without a transfer, so the indexer
+ * counts a mint as an inflow and a clawback or burn as an outflow (audit: mint
+ * events were missed). A payment to the issuer's own account is a `burn`.
  */
 export interface SacSupplyChange {
-  kind: "mint" | "clawback";
+  kind: "mint" | "clawback" | "burn";
   account: string;
   issuer: string;
   amount: bigint;
@@ -92,7 +93,7 @@ export function decodeSacSupplyChange(
   if (topics.length !== 3) return null;
   const t = topics.map(toScVal);
   const kind = t[0]!;
-  if (kind.type !== "scvSymbol" || (kind.value !== "mint" && kind.value !== "clawback")) return null;
+  if (kind.type !== "scvSymbol" || (kind.value !== "mint" && kind.value !== "clawback" && kind.value !== "burn")) return null;
   const account = scValToNative(t[1]!) as string;
   const asset = String(scValToNative(t[2]!));
   const issuer = asset.includes(":") ? asset.split(":")[1]! : asset;
@@ -108,5 +109,7 @@ export function decodeSacSupplyChange(
     }
   }
   if (amount === null) return null;
-  return { kind: kind.value as "mint" | "clawback", account, issuer, amount, toMuxedId };
+  const name = String(kind.value) as SacSupplyChange["kind"];
+  // Only a mint can carry a muxed id: it names where the money went. A burn or clawback names where it came from.
+  return { kind: name, account, issuer, amount, toMuxedId: name === "mint" ? toMuxedId : null };
 }

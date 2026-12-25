@@ -23,7 +23,7 @@ export function withTimeout<T>(p: Promise<T>, ms = POLL_TIMEOUT_MS, what = "the 
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     p,
-    new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error(`${what} didn't answer within ${Math.round(ms / 1000)} s; retrying`)), ms); }),
+    new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error(`${what} didn't answer within ${Math.round(ms / 1000)} s`)), ms); }),
   ]).finally(() => clearTimeout(t));
 }
 

@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { getLenis, gsap, reducedMotion } from "@/lib/motion.tsx";
+import { getLenis, loadGsap, reducedMotion } from "@/lib/motion.tsx";
 import { CONFIG } from "@/lib/config.ts";
 import { NetworkSwitch } from "./network.tsx";
 
@@ -76,10 +76,18 @@ export function SiteMenu() {
   useEffect(() => {
     const el = panel.current;
     if (!open || !el || reducedMotion()) return;
-    const t = gsap.timeline();
-    t.fromTo(el, { autoAlpha: 0, y: -8 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: "power3.out" });
-    t.fromTo(el.querySelectorAll(".menu-item, .menu-group h3"), { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power3.out", stagger: 0.035 }, 0.05);
-    return () => { t.kill(); };
+    let live = true;
+    let kill = () => {};
+    // GSAP loads on the first open: keep the panel invisible until the animation takes it over.
+    el.style.visibility = "hidden";
+    void loadGsap().then((gsap) => {
+      if (!live) return;
+      const t = gsap.timeline();
+      t.fromTo(el, { autoAlpha: 0, y: -8 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: "power3.out" });
+      t.fromTo(el.querySelectorAll(".menu-item, .menu-group h3"), { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: "power3.out", stagger: 0.035 }, 0.05);
+      kill = () => { t.kill(); };
+    }, () => { el.style.visibility = ""; });
+    return () => { live = false; kill(); el.style.visibility = ""; };
   }, [open]);
 
   const active = (i: Item) => [i.href, ...(i.also ?? [])].some((p) => path.startsWith(p));
@@ -94,6 +102,7 @@ export function SiteMenu() {
         aria-controls={id}
         aria-label={open ? "Close menu" : "Open menu"}
         onClick={() => setOpen((o) => !o)}
+        onPointerEnter={() => { if (!reducedMotion()) void loadGsap(); }}
       >
         <span /><span />
       </button>

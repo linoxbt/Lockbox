@@ -58,7 +58,7 @@ test("a full fleet keeps the rest waiting and follows them after a restart with 
     assert.equal(await small.discover(), 2);
     assert.deepEqual([...small.members.keys()], boxes.slice(0, 2), "the primary is never a member");
     assert.equal(small.waiting, 2);
-    assert.equal(small.stats(() => false).waiting, 2);
+    assert.equal(small.stats().waiting, 2);
     assert.ok(logs.some((l) => l.includes("INDEXER_FLEET_MAX")));
     small.close();
     const big = new Fleet(server, { ...cfg, max: 10 }, () => {});

@@ -80,7 +80,8 @@ export function buildProofData(): unknown {
     claims: claims.claims.map((c: any) => ({ id: c.id, claim: c.claim, evidence: c.evidence.split("#")[0] })),
     live: {
       report: `${LIVE}/README.md`,
-      app: "https://lockbox-app-mainnet-production.up.railway.app",
+      // The app the runs drove was then on Railway (deleted, D-055); the same app now serves mainnet here.
+      app: "https://lockbox-stellar.netlify.app/?network=mainnet",
       wallet: "Varial 5.55.0 (formerly Freighter)",
       summary: ledger.summary,
       wallets: ledger.wallets,

@@ -7,6 +7,7 @@ import {
   TxExpiredError, TxFailedError, TxPendingError, view, type ExpectedCall, type Sent,
 } from "@lockbox/core";
 import { CONFIG, onNetworkChange } from "./config.ts";
+import { POLL_TIMEOUT_MS, withTimeout } from "./hooks.ts";
 import { signXdr } from "./wallet.tsx";
 
 // `let`: importers see the new client when the network changes (ES modules export live bindings).
@@ -98,6 +99,21 @@ function rejection(contract: string, code: number): string {
   return `Rejected by the contract: ${errorName(code, errorsOf(contract))}`;
 }
 
+/** Where a transaction is: built and simulated, in the wallet, being submitted, waiting for a ledger. */
+export type Phase = "prepare" | "wallet" | "submit" | "confirm";
+
+/** How long simulating a call may take before the button says so instead of spinning (audit). */
+const PREPARE_TIMEOUT_MS = 30_000;
+
+// The phase listener of the button whose transaction is running (components/ui.tsx TxButton). A `send` picks it up
+// when it starts, so the call sites stay `() => send(...)`.
+let phaseSink: ((p: Phase) => void) | null = null;
+/** Reports the phases of the next `send` calls to `fn` until the returned function is called. */
+export function reportPhasesTo(fn: (p: Phase) => void): () => void {
+  phaseSink = fn;
+  return () => { if (phaseSink === fn) phaseSink = null; };
+}
+
 /**
  * Simulate, check what the wallet would authorize, sign with the wallet,
  * submit and wait. `allowed` lists the nested calls the signer may authorize
@@ -112,20 +128,35 @@ export const lastSentAt = () => sentAt;
 
 export async function send(
   signer: string, contract: string, method: string, args: xdr.ScVal[] = [], allowed: ExpectedCall[] = [],
-  hooks: { onSigned?: (hash: string) => void } = {},
+  hooks: { onSigned?: (hash: string) => void; onPhase?: (p: Phase) => void } = {},
 ): Promise<Sent> {
+  const phase = hooks.onPhase ?? phaseSink ?? (() => {});
+  phase("prepare");
   let prepared: string;
   try {
-    prepared = await prepareCall(server, CONFIG.passphrase, signer, contract, method, args, allowed);
+    prepared = await withTimeout(prepareCall(server, CONFIG.passphrase, signer, contract, method, args, allowed), PREPARE_TIMEOUT_MS, `Stellar ${CONFIG.network} RPC`);
   } catch (e) {
     if (e instanceof ContractError) throw new SendError(e.code !== null ? rejection(contract, e.code) : humanize(e.message), "not-sent");
     throw new SendError(humanize(errorText(e)), "not-sent");
   }
+  phase("wallet");
   const signed = await signXdr(prepared, signer);
-  const hash = Array.from(TransactionBuilder.fromXDR(signed, CONFIG.passphrase).hash(), (b) => b.toString(16).padStart(2, "0")).join("");
+  const tx = TransactionBuilder.fromXDR(signed, CONFIG.passphrase);
+  const hash = Array.from(tx.hash(), (b) => b.toString(16).padStart(2, "0")).join("");
+  const maxTime = Number(("timeBounds" in tx && tx.timeBounds?.maxTime) || 0);
   hooks.onSigned?.(hash);
+  phase("submit");
+  // submitXdr only sends and then polls: report the switch from one to the other.
+  const watched = {
+    sendTransaction: async (t: Parameters<rpc.Server["sendTransaction"]>[0]) => {
+      const r = await server.sendTransaction(t);
+      phase("confirm");
+      return r;
+    },
+    getTransaction: (h: string) => server.getTransaction(h),
+  } as unknown as rpc.Server;
   try {
-    const done = await submitXdr(server, CONFIG.passphrase, signed);
+    const done = await submitXdr(watched, CONFIG.passphrase, signed);
     sentAt = Date.now();
     return done;
   } catch (e) {
@@ -135,7 +166,7 @@ export async function send(
     }
     if (e instanceof TxExpiredError) throw new SendError("The transaction expired before it was included. Nothing changed; you can try again.", "failed");
     if (e instanceof TxPendingError) {
-      throw new SendError(`Submitted, but the network hasn't confirmed it yet (tx ${e.hash}). Check it on the explorer before trying again.`, "unknown");
+      throw new SendError(`Submitted, not confirmed yet (tx ${e.hash.slice(0, 10)}…)`, "unknown", { hash: e.hash, maxTime, contract });
     }
     // Rejected by the RPC before it was accepted (ERROR / TRY_AGAIN_LATER).
     throw new SendError(humanize(errorText(e)), "failed");
@@ -144,14 +175,51 @@ export async function send(
 
 /**
  * A failed `send`. `not-sent`: refused before signing; `failed`: signed but
- * certainly not applied; `unknown`: it may still land, so don't retry blindly.
+ * certainly not applied; `unknown`: it may still land, so don't retry blindly
+ * (`pending` then names the transaction, for `followTx`).
  */
 export class SendError extends Error {
   readonly outcome: "not-sent" | "failed" | "unknown";
-  constructor(message: string, outcome: "not-sent" | "failed" | "unknown") {
+  readonly pending: Pending | null;
+  constructor(message: string, outcome: "not-sent" | "failed" | "unknown", pending: Pending | null = null) {
     super(message);
     this.name = "SendError";
     this.outcome = outcome;
+    this.pending = pending;
+  }
+}
+
+/** A signed transaction whose outcome isn't known yet: its hash, its time bound (unix s, 0 for none) and its contract. */
+export interface Pending { hash: string; maxTime: number; contract: string }
+
+export type Followed =
+  | { status: "success"; sent: Sent }
+  | { status: "failed"; error: string }
+  /** The network closed a ledger after the transaction's time bound without including it: nothing changed. */
+  | { status: "expired" };
+
+/**
+ * Follows a transaction whose outcome `send` couldn't confirm, until the network settles it: applied, failed, or
+ * expired. Expiry is judged by the network's own clock (the latest ledger's close time past the transaction's
+ * maxTime), never this computer's, so a retry is offered only once the first transaction can no longer land. RPC
+ * errors are retried; `signal` stops it.
+ */
+export async function followTx(p: Pending, signal: AbortSignal, everyMs = 3000): Promise<Followed> {
+  for (;;) {
+    if (signal.aborted) throw new Error("stopped");
+    try {
+      const r = await withTimeout(server.getTransaction(p.hash), POLL_TIMEOUT_MS, `Stellar ${CONFIG.network} RPC`);
+      if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        sentAt = Date.now();
+        return { status: "success", sent: { hash: p.hash, ledger: r.ledger, result: r.returnValue ? scValToNative(r.returnValue) : undefined } };
+      }
+      if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
+        sentAt = Date.now();
+        return { status: "failed", error: `Failed on chain (tx ${p.hash.slice(0, 10)}…)` };
+      }
+      if (p.maxTime > 0 && Number(r.latestLedgerCloseTime) > p.maxTime) return { status: "expired" };
+    } catch { /* RPC unreachable or slow: ask again */ }
+    await new Promise((res) => setTimeout(res, everyMs));
   }
 }
 

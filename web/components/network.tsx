@@ -7,7 +7,7 @@
 // any effect reads the chain, and mounts the app again on the new network before the browser shows anything.
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { applyNetwork, CONFIG, NETWORK_KEY, NETWORKS, wantedNetwork, type Network } from "@/lib/config.ts";
+import { applyNetwork, CONFIG, NETWORK_KEY, NETWORKS, SESSION_NETWORK_KEY, wantedNetwork, type Network } from "@/lib/config.ts";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -15,10 +15,11 @@ export function NetworkGate({ children }: { children: ReactNode }) {
   const [network, setNetwork] = useState<Network>(CONFIG.network);
   useIsoLayoutEffect(() => {
     const want = wantedNetwork();
-    // A link that names its network sets the visitor's choice too, so the rest of the visit stays on it. A pay link
-    // doesn't: paying one invoice shouldn't change the network the visitor's own desk opens on (audit B5).
+    // A link that names its network keeps this tab on it for the rest of the visit (session storage), so a reload or
+    // a full page load stays there, but it never changes the visitor's saved choice: only the switch below does
+    // (audit). A pay link doesn't even do that: paying one invoice shouldn't move the visitor's desk (audit B5).
     if (new URLSearchParams(window.location.search).get("network") === want && !window.location.pathname.startsWith("/pay/")) {
-      try { window.localStorage.setItem(NETWORK_KEY, want); } catch { /* storage blocked */ }
+      try { window.sessionStorage.setItem(SESSION_NETWORK_KEY, want); } catch { /* storage blocked */ }
     }
     if (applyNetwork(want)) setNetwork(want);
     document.documentElement.dataset.network = want;
@@ -41,7 +42,10 @@ export function NetworkSwitch({ compact = false }: { compact?: boolean }) {
   }
   const pick = (n: Network) => {
     if (n === CONFIG.network) return;
-    try { window.localStorage.setItem(NETWORK_KEY, n); } catch { /* storage blocked: the address carries it */ }
+    try {
+      window.localStorage.setItem(NETWORK_KEY, n);
+      window.sessionStorage.setItem(SESSION_NETWORK_KEY, n);
+    } catch { /* storage blocked: the address carries it */ }
     // A full load: every client, cache and wallet session starts clean on the new network.
     window.location.assign(target(path, n));
   };

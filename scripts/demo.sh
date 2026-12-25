@@ -36,7 +36,12 @@ if [ "$LOCKBOX_NETWORK" = mainnet ]; then
 else
   D=(10 8 0.20 5 4 0.10)
 fi
-[ -f "$ENV_FILE" ] || { say "No deployment yet: running scripts/deploy.sh"; bash scripts/deploy.sh; }
+if [ ! -f "$ENV_FILE" ]; then
+  # Mainnet deploys spend real XLM: only ever on the operator's explicit command, never as a demo's side effect.
+  [ "$LOCKBOX_NETWORK" = mainnet ] && die "no mainnet deployment ($(basename "$ENV_FILE") not found). The demo does not deploy on mainnet by itself;
+  deploy first, explicitly: CONFIRM_MAINNET=yes LOCKBOX_NETWORK=mainnet pnpm deploy:testnet -- --fund"
+  say "No deployment yet: running scripts/deploy.sh"; bash scripts/deploy.sh
+fi
 load_env
 INDEXER_URL="${INDEXER_URL:-http://localhost:8787}"
 INVOICE="$(stroops "${DEMO_INVOICE:-${D[0]}}")"
@@ -207,9 +212,14 @@ say "7. The keeper sweeps: the financier is repaid first"
 read -r SWEEP_TX SWEEP_PAID < <(wait_for_sweep "$ID") || die "no keeper sweep within 2 minutes (demo-out/indexer${NET_SUFFIX}.log)"
 LAST_TX="$SWEEP_TX"; record "\`sweep()\` by the keeper: $(usdc "$SWEEP_PAID") USDC lockbox → financier" keeper
 info "financier $F0 -> $(bal "$FINANCIER") USDC; lockbox holds $(bal "$L") USDC"
-S="$(view --id "$L" --source keeper -- get_invoice --id "$ID" | grep -oE 'status:[0-9]+' | cut -d: -f2)"
+S="$(view --id "$L" --source keeper -- get_invoice --id "$ID" | grep -oE 'status:[0-9]+' | cut -d: -f2 || true)"
 STATUSES=(Open Financed Settled Released Cancelled)
-info "invoice $ID financing status: ${STATUSES[$S]}"
+# An unreadable or new status must not end the run here: the sweep already happened.
+if [[ "$S" =~ ^[0-9]+$ ]] && [ "$S" -lt "${#STATUSES[@]}" ]; then
+  info "invoice $ID financing status: ${STATUSES[$S]}"
+else
+  info "invoice $ID financing status: unknown (${S:-unreadable})"
+fi
 
 say "8. The business withdraws the rest"
 REST="$(usdc_balance "$L")"

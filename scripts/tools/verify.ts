@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Address, rpc, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { MAINNET, TESTNET, view, type Network } from "@lockbox/core";
 import { proofJson } from "./proof-data.ts";
+import { unlisted } from "./ledger-complete.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const runTests = process.argv.includes("--tests");
@@ -29,6 +30,8 @@ interface Deployment {
   factory: string;
   lockbox: string;
   api: string;
+  /** The standby indexer for the same lockbox (D-080). */
+  standby?: string;
 }
 const file = JSON.parse(readFileSync(resolve(ROOT, "evidence/claims.json"), "utf8")) as {
   deployments: { testnet: Deployment; mainnet: Deployment; lockboxWasmSha256: string; maxAdvanceBps: number };
@@ -134,7 +137,7 @@ async function check(c: Claim): Promise<Result> {
     }
     case "mainnet-ledger": {
       // evidence/mainnet/all-transactions.json: every transaction a project account signed on mainnet.
-      const all = JSON.parse(read(c.evidence)) as { transactions: { hash: string; ledger: number; feeStroops: number; phase: string }[]; totalFeeStroops: number };
+      const all = JSON.parse(read(c.evidence)) as { accounts: Record<string, string>; leftOut?: Record<string, number | string[]>; transactions: { hash: string; ledger: number; feeStroops: number; phase: string }[]; totalFeeStroops: number };
       const inFile = new Set(all.transactions.map((t) => t.hash));
       const problems: string[] = [];
       // Every transaction the other records name is in it.
@@ -164,7 +167,10 @@ async function check(c: Claim): Promise<Result> {
       }
       if (all.transactions.length !== c.value) problems.push(`${all.transactions.length} transactions, not ${c.value}`);
       if (fees !== all.totalFeeStroops) problems.push(`Horizon fees ${fees}, recorded ${all.totalFeeStroops}`);
-      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `Horizon: ${all.transactions.length}/${all.transactions.length} successful at their recorded ledgers, ${calls} contract calls match the contract and function recorded, ${(fees / 1e7).toFixed(7)} XLM in fees` };
+      // And nothing a project account signed is missing from it.
+      const complete = await unlisted(net(k.network), all);
+      problems.push(...complete.problems);
+      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: `Horizon: ${all.transactions.length}/${all.transactions.length} successful at their recorded ledgers, ${calls} contract calls match the contract and function recorded, ${(fees / 1e7).toFixed(7)} XLM in fees; complete: ${complete.scanned} transactions signed by its ${Object.keys(all.accounts).length} accounts, all listed but ${complete.leftOut} declared left out` };
     }
     case "proof-page": {
       const want = proofJson();
@@ -267,13 +273,63 @@ async function check(c: Claim): Promise<Result> {
     }
     case "hosted": {
       const problems: string[] = [];
+      let standbys = 0;
       for (const [name, d] of Object.entries({ testnet: file.deployments.testnet, mainnet: file.deployments.mainnet })) {
-        const r = await fetch(`${d.api}/ready`, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
-        const h = await getJson(`${d.api}/health`).catch(() => null);
-        if (r?.status !== 200) problems.push(`${name}: /ready answered ${r?.status ?? "nothing"}`);
-        else if (h?.network !== name || h?.lockbox !== d.lockbox) problems.push(`${name}: /health serves another deployment`);
+        for (const [role, url] of [["primary", d.api], ["standby", d.standby]] as const) {
+          if (!url) continue;
+          const r = await fetch(`${url}/ready`, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
+          const h = await getJson(`${url}/health`).catch(() => null);
+          if (r?.status !== 200) problems.push(`${name} ${role}: /ready answered ${r?.status ?? "nothing"}`);
+          else if (h?.network !== name || h?.lockbox !== d.lockbox) problems.push(`${name} ${role}: /health serves another deployment`);
+          else if ((h?.role ?? "primary") !== role) problems.push(`${name} ${role}: /health says it is the ${h?.role}`);
+          else if (role === "standby") standbys++;
+        }
       }
-      return problems.length ? { ok: false, detail: problems.join("; ") } : { ok: true, detail: "both /ready 200, each on its own network and lockbox" };
+      return problems.length
+        ? { ok: false, detail: problems.join("; ") }
+        : { ok: true, detail: `both primaries${standbys ? ` and ${standbys} standby${standbys === 1 ? "" : "s"}` : ""} /ready 200, each on its own network and lockbox` };
+    }
+    case "fleet-load": {
+      // evidence: the deploy record; k.measure: the measurement. Spot-checks a sample on the chain, not all 600.
+      const dep = JSON.parse(read(c.evidence)) as { network: string; factory: string; lockboxes: { lockbox: string; deployTx: string; invoiceTx?: string }[] };
+      const m = JSON.parse(read(k.measure)) as { factory: string; summary: Record<string, any> };
+      const n = net(dep.network);
+      const s = m.summary;
+      const problems: string[] = [];
+      if (dep.lockboxes.length !== c.value) problems.push(`${dep.lockboxes.length} lockboxes recorded, not ${c.value}`);
+      if (m.factory !== dep.factory) problems.push("the measurement is of another factory");
+      if (s.followed !== k.followed || s.waiting !== k.waiting) problems.push(`followed ${s.followed} / waiting ${s.waiting}, not ${k.followed} / ${k.waiting}`);
+      if (s.probes !== s.probesServed || s.probes < k.probes) problems.push(`${s.probesServed} of ${s.probes} probes served`);
+      if (s.servedAfterSeconds.max > k.maxServedSeconds) problems.push(`slowest probe ${s.servedAfterSeconds.max} s, over ${k.maxServedSeconds}`);
+      if (s.passMs.p50 > k.maxPassMs) problems.push(`median pass ${s.passMs.p50} ms, over ${k.maxPassMs}`);
+      const sample = Array.from({ length: 10 }, (_, i) => dep.lockboxes[Math.floor((i * dep.lockboxes.length) / 10)]!);
+      const server = new rpc.Server(n.rpcUrl);
+      for (const b of sample) {
+        if ((await view<boolean>(server, n.passphrase, dep.factory, "is_lockbox", [new Address(b.lockbox).toScVal()])) !== true) problems.push(`factory does not vouch for ${b.lockbox.slice(0, 8)}…`);
+      }
+      problems.push(...(await allSucceeded(n, sample.map((b) => b.deployTx))));
+      return problems.length
+        ? { ok: false, detail: problems.join("; ") }
+        : { ok: true, detail: `${dep.lockboxes.length} recorded; RPC: the factory vouches for 10 sampled, their deploys successful; ${s.followed} followed, ${s.waiting} waiting, median pass ${s.passMs.p50} ms, ${s.probesServed}/${s.probes} probes served in ≤ ${s.servedAfterSeconds.max} s` };
+    }
+    case "failover": {
+      // evidence: the browser run made with the primary down; k.events: the standby's takeover log.
+      const text = read(c.evidence);
+      const events = read(k.events);
+      const steps = text.split("\n").filter((l) => /^\[\d+\]/.test(l)).length;
+      const txs = hashes(text, /\b([0-9a-f]{64})\b/g);
+      const sweeps = hashes(events, /sweep\(\) paid .* tx ([0-9a-f]{64})/g);
+      const problems = [
+        ...(text.includes("web e2e: PASS") ? [] : ["the run did not pass"]),
+        ...(steps === c.value ? [] : [`${steps} steps, not ${c.value}`]),
+        ...(/this keeper takes over/.test(events) ? [] : ["no takeover recorded"]),
+        ...(/this keeper stands down/.test(events) ? [] : ["no stand-down recorded"]),
+        ...(sweeps.length ? [] : ["no sweep by the standby recorded"]),
+        ...(await allSucceeded(net(k.network), [...txs, ...sweeps])),
+      ];
+      return problems.length
+        ? { ok: false, detail: problems.join("; ") }
+        : { ok: true, detail: `${steps} steps; ${txs.length} transactions and the standby's ${sweeps.length} sweep successful on ${k.network}; takeover and stand-down recorded` };
     }
     default:
       return { ok: false, detail: `unknown check kind ${k.kind}` };

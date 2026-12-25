@@ -13,6 +13,7 @@ import { isAccount, isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib
 import { useWallet } from "@/lib/wallet.tsx";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { Start } from "@/components/start.tsx";
+import { RestoreButton, SweepButton } from "@/components/upkeep.tsx";
 
 const DAY = 86_400;
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -45,13 +46,24 @@ function BusinessDesk() {
   const [shown, setShown] = useState<Snapshot | null>(null);
   // Keep the last snapshot on screen while a bigger page loads.
   if (chain.data && chain.data !== shown) setShown(chain.data);
-  const idx = usePoll(() => indexer.invoices(), 5000);
+  // Payment status for the rows on screen only; the full list (every payment of every invoice) is read once a minute,
+  // for the Collected total (audit).
+  const idx = usePoll(async () => {
+    const page = await indexer.recentInvoices(limit);
+    // The invoice behind an open request or financing is always in the table, even when older than the page.
+    const extra = [shown?.active?.invoice_id, shown?.request?.invoice_id]
+      .filter((x) => x !== undefined && !page.some((i) => BigInt(i.id) === BigInt(x)))
+      .map((x): Promise<IndexedInvoice | null> => indexer.invoice(x!).catch(() => null));
+    return [...page, ...(await Promise.all(extra)).filter((x): x is IndexedInvoice => !!x)];
+  }, 5000, [limit, String(shown?.active?.invoice_id ?? ""), String(shown?.request?.invoice_id ?? "")]);
+  const all = usePoll(() => indexer.invoices(), 60_000);
   const s = chain.data ?? shown;
   const isBusiness = !!address && !!s && address === s.business;
   const notBusiness = !address ? "Connect wallet" : !s ? "Loading…" : !isBusiness ? "Business only" : null;
   const refresh = () => {
     void chain.reload();
     void idx.reload();
+    void all.reload();
   };
   const paymentOf = (id: bigint): IndexedInvoice | undefined => idx.data?.find((i) => BigInt(i.id) === id);
   const [selected, setSelected] = useState<bigint | null>(null);
@@ -62,7 +74,7 @@ function BusinessDesk() {
     const p = paymentOf(i.id);
     return t + (p ? BigInt(p.outstanding) : i.amount);
   }, 0n);
-  const collected = idx.data?.reduce((t, i) => t + BigInt(i.paid), 0n) ?? null;
+  const collected = all.data?.reduce((t, i) => t + BigInt(i.paid), 0n) ?? null;
   const locked = !!s && (!!s.active || !!s.request);
   const month = useClientValue(() => new Date().toLocaleDateString(undefined, { month: "long", year: "numeric" }));
 
@@ -75,6 +87,13 @@ function BusinessDesk() {
         <WalletBar expect={s?.business} role="business" />
       </header>
       {chain.error ? <p className="err">Chain read failed: {chain.error}</p> : null}
+      {s?.blocked.length ? (
+        <div className="warnbox" data-testid="blocked">
+          {s.blocked.map((id) => (
+            <div key={String(id)} className="archived-row"><b>Invoice {String(id)} archived</b><RestoreButton lb={L} id={id} onDone={refresh} /></div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="stats">
         <div className="stat dark">
@@ -95,7 +114,7 @@ function BusinessDesk() {
         <div className="stat">
           <div className="label"><Icon.Trend size={14} /> Collected</div>
           <div className="value">{collected !== null ? usdc(collected) : "–"} <small>USDC</small></div>
-          <div className="sub">{idx.error ? "Indexer offline" : "Paid"}</div>
+          <div className="sub">{idx.error || all.error ? "Indexer offline" : "Paid"}</div>
         </div>
       </div>
 
@@ -141,8 +160,13 @@ function BusinessDesk() {
                   })}
                   {s && s.invoices.length === 0 && s.archived.length === 0 ? <tr><td colSpan={7} className="muted">No invoices</td></tr> : null}
                   {s && s.archived.length > 0 ? (
-                    <tr data-testid="archived-invoices"><td colSpan={7} className="muted">
-                      Archived: {s.archived.join(", ")}
+                    <tr data-testid="archived-invoices"><td colSpan={7}>
+                      <div className="archived-list">
+                        <span className="muted">Archived</span>
+                        {s.archived.map((id) => (
+                          <span key={String(id)} className="archived-row"><span className="idchip">{String(id)}</span><RestoreButton lb={L} id={id} onDone={refresh} /></span>
+                        ))}
+                      </div>
                     </td></tr>
                   ) : null}
                   {!s ? <tr><td colSpan={7} className="muted">Loading…</td></tr> : null}
@@ -235,6 +259,7 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
           run={() => send(address!, L, "repay", [sc.i128(value!)], [usdcTransfer(address!, L, (v) => v > 0n && v <= value!)])}
           onDone={() => { setAmount(""); onDone(); }}
         />
+        <SweepButton lb={L} financed free={s.free} owed={s.owed} onDone={onDone} />
       </div>
     );
   }
@@ -263,7 +288,8 @@ function FinancingCard({ s, notBusiness, onDone }: { s: Snapshot | null; notBusi
 
 function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; onDone: (id: bigint) => void }) {
   const { address } = useWallet();
-  const [amount, setAmount] = useState("10");
+  // A sample amount on testnet; on mainnet the business types its own.
+  const [amount, setAmount] = useState(CONFIG.mainnet ? "" : "10");
   const [days, setDays] = useState("30");
   // The demo accounts fill the form only for the demo business itself (the scripted run); anyone else starts empty,
   // so a real invoice can't go to the demo client by mistake (D-078).
@@ -309,12 +335,18 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
   const [financier, setFinancier] = useState(address && address === CONFIG.demo.business ? CONFIG.demo.financier : "");
   const [principal, setPrincipal] = useState(usdc(cap));
   const [fee, setFee] = useState(inv ? usdc(inv.amount / 50n) : "0");
+  const [confirmCancel, setConfirmCancel] = useState(false);
   if (!inv) return null;
   const w = toW(L, id);
   const payLink = typeof window === "undefined" ? "" : `${window.location.origin}${withNetwork(`/pay/${L}/${id}`)}`;
   const p = parse(principal);
   const f = parse(fee);
   const status = STATUS[inv.status];
+  // The contract's own order of checks for cancel_invoice (AlreadyFinanced, NotOpen, RequestPending).
+  const cancelReason =
+    inv.ever_financed ? "Financed before (AlreadyFinanced)" :
+    status !== "Open" ? `${status} (NotOpen)` :
+    s.request?.invoice_id !== undefined && BigInt(s.request.invoice_id) === id ? "Requested (RequestPending)" : null;
   const reason =
     notBusiness ??
     (inv.ever_financed ? "Financed before (AlreadyFinanced)" :
@@ -354,9 +386,10 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
 
       <div style={{ borderTop: "1px solid var(--line)", margin: "18px -18px 0", padding: "16px 18px 0" }}>
         <div className="card-h"><h2>Advance</h2><span className="eyebrow">Max {usdc(cap)} USDC</span></div>
+        <p className="small muted" data-testid="inflow-rule"><Icon.Lock size={13} /> All inflows repay the lender first</p>
         {s.free > 0n && !s.active && !s.request ? (
           <div className="warnbox" data-testid="balance-warning">
-            Withdraw <b>{usdc(s.free)} USDC</b> first
+            Withdraw <b>{usdc(s.free)} USDC</b> first — otherwise it goes to the lender
           </div>
         ) : null}
         <form className="form" onSubmit={(e) => e.preventDefault()}>
@@ -376,6 +409,22 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
           disabledReason={reason}
           run={() => send(address!, L, "request_advance", [sc.u64(id), sc.addr(financier), sc.i128(p!), sc.i128(f!)])}
           onDone={onDone}
+        />
+      </div>
+
+      <div style={{ borderTop: "1px solid var(--line)", margin: "18px -18px 0", padding: "16px 18px 0" }}>
+        <h3>Cancel</h3>
+        <label className="check small" style={{ margin: "10px 0" }}>
+          <input type="checkbox" checked={confirmCancel} onChange={(e) => setConfirmCancel(e.target.checked)} data-testid="cancel-confirm" />
+          {" "}Confirm
+        </label>
+        <TxButton
+          label="Cancel"
+          testId="cancel"
+          variant="danger"
+          disabledReason={notBusiness ?? cancelReason ?? (!confirmCancel ? "Confirm first" : null)}
+          run={() => send(address!, L, "cancel_invoice", [sc.u64(id)])}
+          onDone={() => { setConfirmCancel(false); onDone(); }}
         />
       </div>
     </div>

@@ -2,13 +2,14 @@
 // Is everything this app relies on working? Stellar RPC, the indexer, the
 // sweep keeper and the contracts, each checked live.
 import { Icon } from "@/components/icons.tsx";
-import { Pill, TxLink } from "@/components/ui.tsx";
+import { Addr, Pill, TxLink } from "@/components/ui.tsx";
 import { read, sc, server, usdc } from "@/lib/chain.ts";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
 import { ago, when } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer } from "@/lib/indexer.ts";
-import proof from "@/lib/proof-data.json";
+import { activeIndexerUrl, indexer, IndexerError } from "@/lib/indexer.ts";
+import { useWorkspace } from "@/lib/workspace.tsx";
+import { PROOF } from "@/lib/proof-summary.ts";
 
 type Tone = "good" | "warn" | "bad";
 const STATE: Record<Tone, string> = { good: "Operational", warn: "Degraded", bad: "Down" };
@@ -40,6 +41,19 @@ export default function StatusPage() {
     ]);
     return { genuine, hash: toHex(hash), token, business };
   }, 30000);
+
+  // The connected wallet's own lockbox, when it has one other than the demo: the indexer follows it separately (D-074).
+  const ws = useWorkspace();
+  const own = ws.lockbox && ws.lockbox !== CONFIG.lockbox ? ws.lockbox : null;
+  const mine = usePoll(async () => {
+    if (!own) return null;
+    try {
+      return { followed: true as const, ...(await indexer.health(own)) };
+    } catch (e) {
+      if (e instanceof IndexerError && e.status === 404) return { followed: false as const };
+      throw e;
+    }
+  }, 10000, [own]);
 
   const latest = rpc.data?.latestLedger ?? null;
   const lag = latest !== null && idx.data ? Math.max(0, latest - idx.data.cursorLedger) : null;
@@ -84,7 +98,8 @@ export default function StatusPage() {
 
         <Service title="Indexer" tone={idxTone} detail={idx.error ?? (idx.data && idx.data.lockbox !== CONFIG.lockbox ? "Other lockbox" :
           idx.data?.historyGap ?? (idx.data?.ready === false ? `Not ready: ${idx.data.lastError ?? "syncing"}` : undefined))}>
-          <dt>Endpoint</dt><dd className="mono small">{CONFIG.indexerUrl}</dd>
+          <dt>Endpoint</dt><dd className="mono small">{activeIndexerUrl()}</dd>
+          {CONFIG.indexerStandbyUrl ? <><dt>Standby</dt><dd>{activeIndexerUrl() === CONFIG.indexerUrl ? <Pill tone="good">Ready</Pill> : <Pill tone="warn">In use</Pill>}</dd></> : null}
           <dt>Indexed to</dt><dd>{idx.data ? `ledger ${idx.data.cursorLedger.toLocaleString("en-US")}` : "…"}</dd>
           <dt>Behind RPC</dt><dd>{lag !== null ? `${lag} ledger${lag === 1 ? "" : "s"}` : "…"}</dd>
           <dt>Last poll</dt><dd>{idx.data?.lastPoll ? ago(idx.data.lastPoll.at) : "…"}</dd>
@@ -101,6 +116,8 @@ export default function StatusPage() {
           <dt>Last sweep</dt><dd>{lastSweep ? <>{when(lastSweep.closedAt)} <TxLink hash={lastSweep.txHash} /></> : ev.data ? "None" : "…"}</dd>
         </Service>
 
+        {own ? <OwnLockbox lockbox={own} latest={latest} h={mine.data} error={mine.error} /> : null}
+
         <Service title="Contracts" tone={chainTone} detail={contracts.error ?? undefined}>
           <dt>Factory</dt><dd><a className="tx" href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">{CONFIG.factory.slice(0, 10)}… ↗</a></dd>
           <dt>Lockbox</dt><dd><a className="tx" href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">{CONFIG.lockbox.slice(0, 10)}… ↗</a> {contracts.data ? (contracts.data.genuine ? <Pill tone="good">Genuine</Pill> : <Pill tone="bad">Not genuine</Pill>) : null}</dd>
@@ -113,6 +130,23 @@ export default function StatusPage() {
         App <Commit sha={process.env.NEXT_PUBLIC_BUILD_COMMIT} />, indexer <Commit sha={idx.data?.build ?? undefined} />
       </p>
     </>
+  );
+}
+
+type OwnHealth = ({ followed: true } & Awaited<ReturnType<typeof indexer.health>>) | { followed: false } | null;
+
+/** The indexer's view of the connected wallet's lockbox. */
+function OwnLockbox({ lockbox, latest, h, error }: { lockbox: string; latest: number | null; h: OwnHealth; error: string | null }) {
+  const lag = latest !== null && h?.followed ? Math.max(0, latest - h.cursorLedger) : null;
+  const tone: Tone = error ? "bad" : !h ? "warn" : !h.followed || h.ready === false || h.historyGap || (lag !== null && lag > 60) ? "warn" : "good";
+  return (
+    <Service title="Your lockbox" tone={tone} detail={error ?? (h && !h.followed ? "Not followed yet" : h?.followed ? h.historyGap ?? (h.ready === false ? "Syncing" : undefined) : undefined)}>
+      <dt>Lockbox</dt><dd><Addr value={lockbox} /></dd>
+      <dt>Indexed to</dt><dd>{h?.followed ? `ledger ${h.cursorLedger.toLocaleString("en-US")}` : "…"}</dd>
+      <dt>Behind RPC</dt><dd>{lag !== null ? `${lag} ledger${lag === 1 ? "" : "s"}` : "…"}</dd>
+      <dt>History</dt><dd>{h?.followed ? (h.historyGap ? <Pill tone="warn">gap</Pill> : <Pill tone="good">Complete</Pill>) : "…"}</dd>
+      <dt>Keeper</dt><dd>{h?.followed ? (h.keeper === "on" ? "On" : <Pill tone="warn">Off</Pill>) : "…"}</dd>
+    </Service>
   );
 }
 
@@ -132,5 +166,5 @@ function Service({ title, tone, detail, children }: { title: string; tone: Tone;
 /** A commit, linked to its source on GitHub (the repository named in the proof data), or "unknown". */
 function Commit({ sha }: { sha: string | undefined }) {
   if (!sha || !/^[0-9a-f]{7,40}$/.test(sha)) return <>unknown</>;
-  return <a className="tx" href={`${proof.repo}/commit/${sha}`} target="_blank" rel="noreferrer">{sha.slice(0, 7)} ↗</a>;
+  return <a className="tx" href={`${PROOF.repo}/commit/${sha}`} target="_blank" rel="noreferrer">{sha.slice(0, 7)} ↗</a>;
 }

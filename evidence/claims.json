@@ -4,12 +4,14 @@
     "testnet": {
       "factory": "CDY26XWWGLHG4YVYI4TDTOZNVYXQCUUQJW4QI4APJYOBGXMVZDAE63IR",
       "lockbox": "CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R",
-      "api": "https://lockbox-api-production.up.railway.app"
+      "api": "https://lockbox-api-production.up.railway.app",
+      "standby": "https://lockbox-api-standby-production.up.railway.app"
     },
     "mainnet": {
       "factory": "CCLY6WEIJJCNHO4GUGTGGEYW5EX4B2S3OKJ76PKY6VQHSC6AQR6UJ7MJ",
       "lockbox": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
-      "api": "https://lockbox-api-mainnet-production.up.railway.app"
+      "api": "https://lockbox-api-mainnet-production.up.railway.app",
+      "standby": "https://lockbox-api-mainnet-standby-production.up.railway.app"
     },
     "lockboxWasmSha256": "4b74ce3a6df3f4c597b281ecf5e64f5068c90c1c20348d89d1d5402e7bcadfc6",
     "maxAdvanceBps": 8000
@@ -28,8 +30,8 @@
     },
     {
       "id": "ts-tests",
-      "claim": "78 TypeScript tests pass (36 core, 42 indexer)",
-      "value": 78,
+      "claim": "113 TypeScript tests pass (44 core, 69 indexer)",
+      "value": 113,
       "evidence": "evidence/tests/js.txt",
       "check": {
         "kind": "tests",
@@ -39,15 +41,41 @@
     },
     {
       "id": "browser-e2e",
-      "claim": "36 browser steps pass on live testnet, and its 17 transactions succeeded",
-      "value": 36,
-      "evidence": "evidence/testnet/browser-e2e-2026-12-22.log",
+      "claim": "38 browser steps pass on live testnet, and its 17 transactions succeeded",
+      "value": 38,
+      "evidence": "evidence/testnet/browser-e2e-2026-12-25.log",
       "check": {
         "kind": "log",
         "network": "testnet",
         "passLine": "web e2e: PASS",
-        "steps": 36,
+        "steps": 38,
         "transactions": 17
+      }
+    },
+    {
+      "id": "failover",
+      "claim": "With the primary indexer down, the same 38-step browser run passes on the standby, whose keeper made the sweep",
+      "value": 38,
+      "evidence": "evidence/testnet/failover-2026-12-25/browser-e2e-failover.log",
+      "check": {
+        "kind": "failover",
+        "network": "testnet",
+        "events": "evidence/testnet/failover-2026-12-25/standby-events.log"
+      }
+    },
+    {
+      "id": "fleet-load",
+      "claim": "600 lockboxes from one factory on testnet: the indexer follows 500 (99 queued), a pass takes 1.4 s, and every live invoice was served within 6 s",
+      "value": 600,
+      "evidence": "evidence/testnet/fleet-load-2026-12-25/deploy.json",
+      "check": {
+        "kind": "fleet-load",
+        "measure": "evidence/testnet/fleet-load-2026-12-25/measure.json",
+        "followed": 500,
+        "waiting": 99,
+        "probes": 12,
+        "maxServedSeconds": 6,
+        "maxPassMs": 1500
       }
     },
     {
@@ -136,7 +164,7 @@
     },
     {
       "id": "hosted",
-      "claim": "Both hosted backends are caught up with the chain",
+      "claim": "Both hosted backends and their standbys are caught up with the chain",
       "value": 2,
       "evidence": "evidence/claims.json#deployments",
       "check": {
