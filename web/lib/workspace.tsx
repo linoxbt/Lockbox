@@ -1,0 +1,72 @@
+"use client";
+// Whose lockbox the app shows. A connected wallet's lockbox is the one the factory deployed for it
+// (factory.lockbox_of); without a wallet, or for a wallet that has none yet, the desks show the start screen instead
+// of anyone else's data (D-074). The answer is written to lib/active.ts, which the readers use.
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { setActiveLockbox } from "./active.ts";
+import { read, sc } from "./chain.ts";
+import { CONFIG } from "./config.ts";
+import { useWallet } from "./wallet.tsx";
+
+export type WorkspaceStatus = "disconnected" | "loading" | "none" | "ready" | "error";
+
+interface Workspace {
+  status: WorkspaceStatus;
+  /** The connected wallet's lockbox, once status is "ready". */
+  lockbox: string | null;
+  error: string | null;
+  /** Looks the lockbox up again (after creating one). */
+  refresh: () => void;
+}
+
+const Ctx = createContext<Workspace | null>(null);
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { address } = useWallet();
+  const [found, setFound] = useState<{ address: string; lockbox: string | null; error: string | null } | null>(null);
+  const [tries, setTries] = useState(0);
+
+  useEffect(() => {
+    if (!address) { setActiveLockbox(""); return; }
+    let live = true;
+    void (async () => {
+      // A new lockbox can take a few seconds to show in RPC's view: retry a missing answer briefly after a create.
+      for (let i = 0; ; i++) {
+        try {
+          const lb = await read<string | null | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(address)]);
+          if (!live) return;
+          if (lb || i >= (tries > 0 ? 5 : 0)) {
+            setActiveLockbox(lb ?? "");
+            setFound({ address, lockbox: lb ?? null, error: null });
+            return;
+          }
+        } catch (e) {
+          if (!live) return;
+          if (i >= 2) {
+            setActiveLockbox("");
+            setFound({ address, lockbox: null, error: e instanceof Error ? e.message : String(e) });
+            return;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+        if (!live) return;
+      }
+    })();
+    return () => { live = false; };
+  }, [address, tries]);
+
+  const refresh = useCallback(() => setTries((n) => n + 1), []);
+  const current = found && found.address === address ? found : null;
+  const status: WorkspaceStatus = !address ? "disconnected" : !current ? "loading" : current.error ? "error" : current.lockbox ? "ready" : "none";
+  return (
+    <Ctx.Provider value={{ status, lockbox: status === "ready" ? current!.lockbox : null, error: current?.error ?? null, refresh }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useWorkspace(): Workspace {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useWorkspace outside WorkspaceProvider");
+  return v;
+}

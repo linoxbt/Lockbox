@@ -1,6 +1,6 @@
 // Short labels and figures for what the lockbox did, shared by the
 // activity ledger, the invoice timeline and the overview.
-import { CONFIG } from "./config.ts";
+import { L } from "./active.ts";
 import type { IndexedEvent, IndexedInvoice, Payment } from "./indexer.ts";
 import { usdc } from "./chain.ts";
 
@@ -88,12 +88,12 @@ export function paymentEntry(p: Payment): Entry {
 }
 
 /** Events plus inflows, newest first. Event ids sort in ledger order. */
-export function ledgerOf(events: IndexedEvent[], invoices: IndexedInvoice[], extra: Payment[] = []): Entry[] {
+export function ledgerOf(events: IndexedEvent[], invoices: IndexedInvoice[], extra: Payment[] = [], lockbox = L): Entry[] {
   const seen = new Set<string>();
   const out: Entry[] = [];
   for (const e of events) out.push(eventEntry(e));
   for (const p of [...invoices.flatMap((i) => i.payments), ...extra]) {
-    if (p.to !== CONFIG.lockbox || seen.has(p.eventId)) continue;
+    if (p.to !== lockbox || seen.has(p.eventId)) continue;
     seen.add(p.eventId);
     out.push(paymentEntry(p));
   }

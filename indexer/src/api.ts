@@ -10,6 +10,8 @@
 //   GET /outflows               sweeps, withdrawals and clawbacks (USDC leaving the lockbox)
 //   GET /events                 lockbox events
 //   GET /keeper                 sweep() calls the keeper submitted
+//   GET /lockboxes              every lockbox this indexer follows (the primary first)
+//   GET /l/:lockbox/...         any route above for one of those lockboxes (D-074)
 //
 // List endpoints take ?limit= (default and maximum 5000), ?offset= and
 // ?order=desc (newest first), and send the total in an X-Total-Count header.
@@ -46,6 +48,13 @@ export interface ApiInfo {
    * forwarding header is ignored, since a client can send any of them.
    */
   clientIpHeader?: string;
+  /** The lockboxes beside the primary (fleet.ts). Without it, only the primary is served. */
+  members?: {
+    get: (id: string) => { store: Store; health: () => Record<string, unknown>; ready: () => boolean } | undefined;
+    list: () => unknown[];
+    /** An id the fleet doesn't follow was asked for: let it check the factory. */
+    request: (id: string) => void;
+  };
 }
 
 class BadRequest extends Error {}
@@ -100,14 +109,16 @@ export function baseAccount(a: string): string {
 const isAddress = (a: string) =>
   StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a) || StrKey.isValidMed25519PublicKey(a);
 
-export function startApi(store: Store, port: number, info: ApiInfo): Server {
+export function startApi(primary: Store, port: number, info: ApiInfo): Server {
   // Recomputed only when the store changed. A poll writes its whole batch in one synchronous transaction, so this
   // runs at most once per poll however many events arrive, and is never stale (a checklist must see every
   // indexed payment, so the view is not throttled).
-  let cache: { version: number; r: Reconciliation } | null = null;
-  const reconciled = () => {
-    if (!cache || cache.version !== store.version) {
-      cache = { version: store.version, r: reconcile(store.invoices(), store.transfers("in"), repayTxs(store.events())) };
+  const caches = new WeakMap<Store, { version: number; r: Reconciliation }>();
+  const reconcileOf = (st: Store) => {
+    let cache = caches.get(st);
+    if (!cache || cache.version !== st.version) {
+      cache = { version: st.version, r: reconcile(st.invoices(), st.transfers("in"), repayTxs(st.events())) };
+      caches.set(st, cache);
     }
     return cache.r;
   };
@@ -158,15 +169,34 @@ export function startApi(store: Store, port: number, info: ApiInfo): Server {
 
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
-      const path = url.pathname.replace(/\/+$/, "") || "/";
+      let path = url.pathname.replace(/\/+$/, "") || "/";
+      // /l/<lockbox>/... answers for one followed lockbox; the bare routes answer for the primary.
+      let store = primary;
+      let health = info.health;
+      let ready = info.ready;
+      const scoped = /^\/l\/([A-Z0-9]{56})(\/.*)?$/.exec(path);
+      if (scoped) {
+        const id = scoped[1]!;
+        path = scoped[2] || "/health";
+        if (id !== primary.lockbox) {
+          const m = info.members?.get(id);
+          if (!m) {
+            info.members?.request(id);
+            return send(404, { error: "lockbox not followed yet", lockbox: id });
+          }
+          ({ store, health, ready } = m);
+        }
+      } else if (path.startsWith("/l/")) throw new BadRequest("not a lockbox address");
+      const reconciled = () => reconcileOf(store);
       /** A list already in memory (derived views). */
       const list = <T>(rows: T[]) => {
         const { limit, offset, newestFirst } = page(url);
         const ordered = newestFirst ? [...rows].reverse() : rows;
         return send(200, ordered.slice(offset, offset + limit), rows.length);
       };
-      if (path === "/health") return send(200, info.health());
-      if (path === "/ready") return info.ready() ? send(200, { ready: true }) : send(503, { ready: false });
+      if (path === "/lockboxes" && !scoped) return list(info.members?.list() ?? [{ lockbox: primary.lockbox }]);
+      if (path === "/health") return send(200, health());
+      if (path === "/ready") return ready() ? send(200, { ready: true }) : send(503, { ready: false });
       if (path === "/invoices") return list(reconciled().invoices);
       const m = /^\/invoices\/(\d{1,20})$/.exec(path);
       if (m) {

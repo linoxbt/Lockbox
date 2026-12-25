@@ -11,13 +11,28 @@ import { InvoiceSlip } from "@/components/invoice-card.tsx";
 import { Addr, financingTone, Pill, paymentTone, Qr, TxLink } from "@/components/ui.tsx";
 import { read, sc, STATUS, usdc, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG, withNetwork } from "@/lib/config.ts";
-import { L } from "@/lib/lockbox.ts";
+import { StrKey } from "@stellar/stellar-sdk";
+import { Start } from "@/components/start.tsx";
+import { useWorkspace } from "@/lib/workspace.tsx";
 import { day, eventEntry, financings, paymentEntry, when, type Entry } from "@/lib/describe.ts";
-import { usePoll } from "@/lib/hooks.ts";
+import { useClientValue, usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
 
 
+/**
+ * The connected business's invoice, or, with ?lockbox=C…, any lockbox's (the proof page links the demo lockbox's
+ * invoices that way, D-074).
+ */
 export default function InvoicePage() {
+  const ws = useWorkspace();
+  const named = useClientValue(() => new URLSearchParams(window.location.search).get("lockbox") ?? "");
+  if (named === null) return null;
+  const lb = StrKey.isValidContract(named) ? named : ws.lockbox;
+  if (!lb) return <><header className="ph"><div><h1>Invoice</h1></div></header><Start /></>;
+  return <InvoiceView key={lb} L={lb} q={lb === ws.lockbox ? "" : `?lockbox=${lb}`} />;
+}
+
+function InvoiceView({ L, q }: { L: string; q: string }) {
   const params = useParams<{ id: string }>();
   const valid = /^[1-9]\d{0,19}$/.test(params.id) && BigInt(params.id) <= U64_MAX;
   const id = valid ? BigInt(params.id) : 0n;
@@ -31,7 +46,7 @@ export default function InvoicePage() {
     ]);
     return { inv, last: BigInt(next) - 1n, business, bps: Number(bps) };
   }, 8000, [params.id]);
-  const idx = usePoll(() => indexer.invoice(id).catch((e: unknown) => {
+  const idx = usePoll(() => indexer.invoice(id, L).catch((e: unknown) => {
     if (e instanceof Error && e.message.endsWith("HTTP 404")) return null;
     throw e;
   }), 6000, [params.id]);
@@ -73,12 +88,12 @@ export default function InvoicePage() {
     <>
       <header className="ph">
         <div>
-          <p className="crumbs"><Link href="/business">Invoices</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
+          <p className="crumbs"><Link href={q ? "/proof#demo" : "/business"}>Invoices</Link><span aria-hidden>/</span><span>No. {String(id)}</span></p>
           <h1>Invoice {String(id)}</h1>
         </div>
         <div className="ph-actions">
-          {c && id > 1n ? <Link className="btn btn-secondary" href={`/invoices/${id - 1n}`} aria-label="Previous invoice">← {String(id - 1n)}</Link> : null}
-          {c && id < c.last ? <Link className="btn btn-secondary" href={`/invoices/${id + 1n}`} aria-label="Next invoice">{String(id + 1n)} →</Link> : null}
+          {c && id > 1n ? <Link className="btn btn-secondary" href={`/invoices/${id - 1n}${q}`} aria-label="Previous invoice">← {String(id - 1n)}</Link> : null}
+          {c && id < c.last ? <Link className="btn btn-secondary" href={`/invoices/${id + 1n}${q}`} aria-label="Next invoice">{String(id + 1n)} →</Link> : null}
           <Link className="btn btn-primary" href={payPath}><Icon.Qr /> Pay page</Link>
         </div>
       </header>

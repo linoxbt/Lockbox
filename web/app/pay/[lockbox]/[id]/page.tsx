@@ -13,7 +13,7 @@ import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar
 import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG, NETWORKS, networkValues } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
+import { indexer, IndexerError, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
 type Loaded =
@@ -117,14 +117,22 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   const onChain = chain.data === null ? "wait" : chain.data.trusted && chain.data.invoice ? "yes" : "no";
   const pay = usePoll<History | null>(async () => {
     if (onChain !== "yes") return null;
-    const [h, latest] = await Promise.all([indexer.health(), server.getLatestLedger()]);
+    let h: Awaited<ReturnType<typeof indexer.health>>;
+    let latest: Awaited<ReturnType<typeof server.getLatestLedger>>;
+    try {
+      [h, latest] = await Promise.all([indexer.health(lockbox), server.getLatestLedger()]);
+    } catch (e) {
+      // A lockbox the indexer hasn't started following: asking just now made it check the factory (D-074).
+      if (e instanceof IndexerError && e.status === 404) return { inv: null, catchingUp: true, problem: "indexer is adding this lockbox" };
+      throw e;
+    }
     if (h.lockbox !== lockbox) {
       return {
         inv: null, catchingUp: false,
         problem: "this site tracks the payments of one lockbox only, and this invoice belongs to another. The invoice and its address are genuine, but this page can't show what's already been paid",
       };
     }
-    const inv = await indexer.invoice(id).catch((e: unknown) => {
+    const inv = await indexer.invoice(id, lockbox).catch((e: unknown) => {
       // A brand-new invoice: the indexer hasn't seen its creation yet.
       if (e instanceof Error && e.message.endsWith("HTTP 404")) return null;
       throw e;

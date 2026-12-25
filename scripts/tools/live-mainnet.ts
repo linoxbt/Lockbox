@@ -439,11 +439,11 @@ const RUNS: Record<string, { summary: string; go: (r: Run) => Promise<Record<str
     async go(r) {
       r.addresses.set("stranger", address("live-stranger"));
       const lockbox = await lockboxId();
-      await r.step("stranger", "connect a stranger's wallet on the business screen: read-only", async () => {
+      await r.step("stranger", "connect a stranger's wallet on the business screen: it has no lockbox, so only the start screen shows", async () => {
         const p = await r.open("stranger", "live-stranger", "/business");
-        const pill = p.getByText("Not the business");
-        await pill.first().waitFor({ timeout: 30_000 });
-        return { note: `${(await pill.first().textContent())?.trim()}; withdraw: ${await text(p, "withdraw-reason")}` };
+        await p.getByTestId("create-lockbox").waitFor({ timeout: 30_000 });
+        if (await p.getByTestId("invoices").count()) throw new Error("a stranger sees another business's invoices");
+        return { note: "start screen: Create lockbox; no other business's invoices shown" };
       });
       await r.step("stranger", "open the financier screen: read-only, cannot advance", async () => {
         const p = await r.open("stranger", "live-stranger", "/financier");

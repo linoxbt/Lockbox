@@ -1,5 +1,20 @@
-// Client for the indexer's read-only API (payment status lives only there).
+// Client for the indexer's read-only API (payment status lives only there). Every call is for one lockbox: the
+// active one (lib/active.ts) unless another is named. The demo lockbox is the indexer's primary and answers on the
+// bare routes; any other on /l/<lockbox>/... (D-074).
 import { CONFIG, onNetworkChange } from "./config.ts";
+import { L } from "./active.ts";
+
+/** The path prefix for `lb`'s routes. */
+const scope = (lb: string) => (!lb || lb === CONFIG.lockbox ? "" : `/l/${lb}`);
+/** The indexer base URL for one lockbox (the pre-advance checklist calls it directly). */
+export const indexerBase = (lb: string) => CONFIG.indexerUrl + scope(lb);
+
+/** A lockbox the indexer follows. */
+export interface FollowedLockbox {
+  lockbox: string;
+  business?: string;
+  deployLedger?: number;
+}
 
 export interface Payment {
   eventId: string;
@@ -48,8 +63,16 @@ async function fetchIndexer(path: string): Promise<Response> {
     }
     throw new Error(`the indexer can't be reached (${e instanceof Error ? e.message : String(e)})`);
   }
-  if (!res.ok) throw new Error(`indexer ${path}: HTTP ${res.status}`);
+  if (!res.ok) throw new IndexerError(`indexer ${path}: HTTP ${res.status}`, res.status);
   return res;
+}
+
+export class IndexerError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 const recent = new Map<string, { at: number; p: Promise<unknown> }>();
@@ -92,24 +115,27 @@ async function getAll<T>(path: string): Promise<T[]> {
  * after the first load each poll asks only for the rows after the ones held.
  * If the indexer's count drops (a new database), everything is reloaded.
  */
-let eventCache: IndexedEvent[] = [];
-let eventLoad: Promise<IndexedEvent[]> | null = null;
-function loadEvents(): Promise<IndexedEvent[]> {
-  eventLoad ??= (async () => {
+const eventCaches = new Map<string, { rows: IndexedEvent[]; load: Promise<IndexedEvent[]> | null }>();
+function loadEvents(lb: string): Promise<IndexedEvent[]> {
+  const base = scope(lb);
+  let c = eventCaches.get(base);
+  if (!c) { c = { rows: [], load: null }; eventCaches.set(base, c); }
+  const cache = c;
+  cache.load ??= (async () => {
     try {
-      const held = eventCache.length;
-      const p = await getPage<IndexedEvent>(`/events?offset=${held}`);
-      if (p.total < held) eventCache = await getAll<IndexedEvent>("/events");
+      const held = cache.rows.length;
+      const p = await getPage<IndexedEvent>(`${base}/events?offset=${held}`);
+      if (p.total < held) cache.rows = await getAll<IndexedEvent>(`${base}/events`);
       else {
-        if (p.rows.length) eventCache = [...eventCache, ...p.rows];
-        if (eventCache.length < p.total) eventCache = [...eventCache, ...(await getAll<IndexedEvent>(`/events?offset=${eventCache.length}`))];
+        if (p.rows.length) cache.rows = [...cache.rows, ...p.rows];
+        if (cache.rows.length < p.total) cache.rows = [...cache.rows, ...(await getAll<IndexedEvent>(`${base}/events?offset=${cache.rows.length}`))];
       }
-      return eventCache;
+      return cache.rows;
     } finally {
-      eventLoad = null;
+      cache.load = null;
     }
   })();
-  return eventLoad;
+  return cache.load;
 }
 
 const recentLists = new Map<string, { at: number; p: Promise<unknown> }>();
@@ -127,8 +153,7 @@ function getAllShared<T>(path: string): Promise<T[]> {
 onNetworkChange(() => {
   recent.clear();
   recentLists.clear();
-  eventCache = [];
-  eventLoad = null;
+  eventCaches.clear();
 });
 
 /** The indexer's /health payload (indexer/src/main.ts). */
@@ -155,10 +180,32 @@ export interface Health {
   lastError?: string | null;
 }
 
+/**
+ * A lockbox the indexer isn't following yet answers 404 (asking makes it check the factory and start, D-074). Its
+ * lists are empty until then, which is true: a lockbox that new has nothing in it yet.
+ */
+async function emptyUntilFollowed<T>(lb: string, read: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await read();
+  } catch (e) {
+    if (scope(lb) && e instanceof IndexerError && e.status === 404) return [];
+    throw e;
+  }
+}
+
 export const indexer = {
-  health: () => get<Health>("/health"),
-  invoices: () => getAllShared<IndexedInvoice>("/invoices"),
-  invoice: (id: string | bigint) => get<IndexedInvoice & { events: IndexedEvent[] }>(`/invoices/${id}`),
-  events: () => loadEvents(),
-  flags: () => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>("/flags"),
+  health: (lb = L) => get<Health>(`${scope(lb)}/health`),
+  invoices: (lb = L) => emptyUntilFollowed(lb, () => getAllShared<IndexedInvoice>(`${scope(lb)}/invoices`)),
+  invoice: (id: string | bigint, lb = L) => get<IndexedInvoice & { events: IndexedEvent[] }>(`${scope(lb)}/invoices/${id}`),
+  events: (lb = L) => emptyUntilFollowed(lb, () => loadEvents(lb)),
+  flags: (lb = L) => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>(`${scope(lb)}/flags`),
+  /** Every lockbox the indexer follows; an indexer from before D-074 follows only the demo lockbox. */
+  lockboxes: async (): Promise<FollowedLockbox[]> => {
+    try {
+      return await getAllShared<FollowedLockbox>("/lockboxes");
+    } catch (e) {
+      if (e instanceof IndexerError && e.status === 404) return [{ lockbox: CONFIG.lockbox, deployLedger: CONFIG.deployLedger }];
+      throw e;
+    }
+  },
 };

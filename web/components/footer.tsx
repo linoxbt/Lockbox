@@ -5,10 +5,9 @@ import { Logo } from "./logo.tsx";
 import { CONFIG, explorerContract } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
-import { L } from "@/lib/lockbox.ts";
 
 export function SiteFooter({ inApp = false }: { inApp?: boolean }) {
-  const health = usePoll(() => indexer.health(), 30000);
+  const health = usePoll(() => indexer.health(CONFIG.lockbox), 30000);
   return (
     <footer className={`l-foot${inApp ? " in-app" : ""}`}>
       <div className="l-wrap">
@@ -27,7 +26,7 @@ export function SiteFooter({ inApp = false }: { inApp?: boolean }) {
             <div><span>App</span><Link href="/overview">Overview</Link><Link href="/business">Business</Link><Link href="/financier">Lender</Link><Link href="/activity">Activity</Link></div>
             <div><span>Check</span><Link href="/verify">Verify</Link><Link href="/protocol">Protocol</Link><Link href="/proof">Proof</Link><Link href="/status">Status</Link></div>
             <div><span>Contracts</span>
-              <a href={explorerContract(L)} target="_blank" rel="noreferrer">Lockbox</a>
+              <a href={explorerContract(CONFIG.lockbox)} target="_blank" rel="noreferrer">Lockbox</a>
               <a href={explorerContract(CONFIG.factory)} target="_blank" rel="noreferrer">Factory</a>
               <a href={explorerContract(CONFIG.usdcSac)} target="_blank" rel="noreferrer">USDC</a>
             </div>

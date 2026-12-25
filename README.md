@@ -79,6 +79,9 @@ caller can only make the correct payment happen sooner. The keeper key holds XLM
 **Indexer API** (read-only, JSON, gzipped): `/health`, `/ready` (200 only when the history is complete and current),
 `/invoices`, `/invoices/<id>` (with its events), `/events`, `/payments?from=<account>`, `/outflows`, `/flags`
 (payments that could not be attributed, or that landed before their invoice existed) and `/keeper` (sweep runs).
+The indexer follows every lockbox the factory deploys (D-074): `/lockboxes` lists them, the bare routes serve the demo
+lockbox, and `/l/<lockbox>/…` serves any other with the same routes; a lockbox not followed yet answers 404 and is
+picked up within a poll.
 Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-Count`. Each client address may make
 300 requests a minute.
 
@@ -87,13 +90,14 @@ Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-C
 | Page | Path | For |
 |---|---|---|
 | Home | `/` | What Lockbox is, told through one real invoice from this network: an animated payment order of where its money went, then every transaction that moved it, with explorer links. |
-| Overview | `/overview` | Totals, charts of collections and financings, latest activity, current lock state, financing history. |
-| Business | `/business` | Balance and withdrawal, issuing invoices, each invoice's address, QR code and pay link, requesting or revoking an advance, repaying. |
-| Invoice | `/invoices/<id>` | One invoice: its card, a timeline of every event and payment, how to pay it, its details and its financing. |
-| Lender | `/financier` | The open request with the pre-advance checklist, Advance, the open financing and its repayment trail, Release, financing history. |
-| Activity | `/activity` | The lockbox's full on-chain history, filterable by kind and searchable by invoice, address or transaction hash. |
+| Overview | `/overview` | The connected business's lockbox: totals, charts of collections and financings, latest activity, current lock state, financing history. A wallet without a lockbox gets the start screen: Connect wallet, Create lockbox (one factory call), Issue invoice. |
+| Business | `/business` | The connected business's lockbox: balance and withdrawal, issuing invoices, each invoice's address, QR code and pay link, requesting or revoking an advance, repaying. |
+| Invoice | `/invoices/<id>` | One of the connected business's invoices, or any lockbox's with `?lockbox=<C…>`: its card, a timeline of every event and payment, how to pay it, its details and its financing. |
+| Lender | `/financier` | Requests addressed to the connected wallet in every lockbox, with the pre-advance checklist, Advance, its open financings and their repayment trail, Release, USDC held for it, its history. |
+| Activity | `/activity` | The connected business's full on-chain history, filterable by kind and searchable by invoice, address or transaction hash. |
 | Verify | `/verify` | Paste a pay link, invoice address, lockbox or business account to check it is a genuine lockbox before paying or lending. |
 | Protocol | `/protocol` | The rules both contracts enforce: lifecycle, roles, entry points, error codes, events, the checklist. |
+| Proof | `/proof` | Every mainnet transaction replayed and re-checkable on Horizon, each README claim with its record, the live runs step by step, and the demo lockbox: every test and live-run invoice with its activity. |
 | Status | `/status` | Live health of Stellar RPC, the indexer, the keeper and the contracts. |
 | Pay page | `/pay/<lockbox>/<id>` | What the client opens: checks the lockbox's origin, then acknowledges and pays the invoice with one ordinary USDC transfer. A lockbox the factory did not create gets a "Don't pay this link" warning. |
 

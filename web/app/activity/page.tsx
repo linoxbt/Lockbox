@@ -9,6 +9,8 @@ import { usdc } from "@/lib/chain.ts";
 import { ago, ledgerOf, when, type Kind } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
+import { useWorkspace } from "@/lib/workspace.tsx";
+import { Start } from "@/components/start.tsx";
 
 const FILTERS: Array<{ key: Kind | "all"; label: string }> = [
   { key: "all", label: "All" },
@@ -20,6 +22,12 @@ const FILTERS: Array<{ key: Kind | "all"; label: string }> = [
 const PAGE = 40;
 
 export default function ActivityPage() {
+  const ws = useWorkspace();
+  if (ws.status !== "ready") return <><header className="ph"><div><h1>Activity</h1></div></header><Start /></>;
+  return <ActivityDesk key={ws.lockbox!} />;
+}
+
+function ActivityDesk() {
   const ev = usePoll(() => indexer.events(), 6000);
   const inv = usePoll(() => indexer.invoices(), 6000);
   const flags = usePoll(() => indexer.flags(), 15000);

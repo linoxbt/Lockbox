@@ -9,6 +9,7 @@ import { Shell } from "@/components/shell.tsx";
 import { BOOT_NETWORK } from "@/lib/config.ts";
 import { SmoothScroll } from "@/lib/motion.tsx";
 import { WalletProvider } from "@/lib/wallet.tsx";
+import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import "./globals.css";
 
 // Shared links (the preview image above all) need an absolute address. Netlify sets URL to the site's main address
@@ -51,9 +52,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <NetworkGate>
           <SmoothScroll>
             <WalletProvider>
-              <ActivityProvider>
-                <Shell>{children}</Shell>
-              </ActivityProvider>
+              <WorkspaceProvider>
+                <ActivityProvider>
+                  <Shell>{children}</Shell>
+                </ActivityProvider>
+              </WorkspaceProvider>
             </WalletProvider>
           </SmoothScroll>
         </NetworkGate>

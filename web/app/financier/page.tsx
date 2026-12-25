@@ -5,38 +5,66 @@
 import { useEffect, useState } from "react";
 import { preAdvanceChecklist, type Check } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
-import { Addr, financingTone, Pill, paymentTone, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
-import { read, sc, send, server, STATUS, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
+import { Addr, financingTone, Pill, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
+import { Start } from "@/components/start.tsx";
+import { read, sc, send, server, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
-import { isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
+import { indexer, indexerBase, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
+import { financings } from "@/lib/describe.ts";
+import { isAddress, loadCore, loadLockbox, type Core, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-/** Runs the pre-advance checklist for `r` as `financier`. */
-const checklistFor = (r: Request, financier: string) =>
+/** Runs the pre-advance checklist for `r` as `financier`, on lockbox `lb`. */
+const checklistFor = (r: Request, financier: string, lb: string, fromLedger: number) =>
   preAdvanceChecklist({
-    server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: L,
+    server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: lb,
     invoiceId: BigInt(r.invoice_id), financier, principal: BigInt(r.principal), fee: BigInt(r.fee), seq: BigInt(r.seq),
-    indexerUrl: CONFIG.indexerUrl, fromLedger: CONFIG.deployLedger,
+    indexerUrl: indexerBase(lb), fromLedger,
   });
 
 export default function FinancierPage() {
   const { address } = useWallet();
-  const [limit, setLimit] = useState(PAGE);
-  const chain = usePoll(() => loadLockbox(limit), 5000, [limit]);
-  const idx = usePoll(() => indexer.invoices(), 5000);
-  const events = usePoll(() => indexer.events(), 6000);
-  const s = chain.data;
-  const refresh = () => { void chain.reload(); void idx.reload(); void events.reload(); };
+  if (!address) {
+    return (
+      <>
+        <header className="ph"><div><h1>Lender</h1></div><WalletBar role="lender" /></header>
+        <Start lender />
+      </>
+    );
+  }
+  return <LenderDesk key={address} address={address} />;
+}
 
-  // Lifetime figures from the indexed events.
-  const ev = events.data ?? [];
-  const advanced = ev.filter((e) => e.name === "advanced").reduce((t, e) => t + BigInt(e.data.principal ?? "0"), 0n);
-  const settledCount = ev.filter((e) => e.name === "settled").length;
-  const financedCount = ev.filter((e) => e.name === "advanced").length;
+/**
+ * Everything that names the connected wallet, in every lockbox the indexer follows: requests addressed to it,
+ * financings it funded, USDC held for it. Other lenders' business never shows here (D-074).
+ */
+function LenderDesk({ address }: { address: string }) {
+  const boxes = usePoll(() => indexer.lockboxes(), 30_000);
+  const list = boxes.data ?? [];
+  const ids = list.map((b) => b.lockbox).join(",");
+  const cores = usePoll(
+    () => Promise.all(list.map(async (b) => ({ info: b, core: await loadCore(b.lockbox).catch(() => null) }))),
+    5000, [ids],
+  );
+  const events = usePoll(
+    () => Promise.all(list.map(async (b) => ({ lb: b.lockbox, ev: await indexer.events(b.lockbox).catch(() => [] as IndexedEvent[]) }))),
+    8000, [ids],
+  );
+  const refresh = () => { void cores.reload(); void events.reload(); };
+
+  const loaded = !!cores.data;
+  const mine = (cores.data ?? []).filter((x): x is { info: FollowedLockbox; core: Core } =>
+    !!x.core && (x.core.request?.financier === address || x.core.active?.financier === address || x.core.held > 0n));
+  const open = mine.filter((x) => x.core.request?.financier === address || x.core.active?.financier === address);
+  const fins = (events.data ?? []).flatMap(({ lb, ev }) => financings(ev).filter((f) => f.financier === address).map((f) => ({ ...f, lb })));
+  const requests = mine.filter((x) => x.core.request?.financier === address).length;
+  const owed = mine.reduce((t, x) => t + (x.core.active?.financier === address ? x.core.owed : 0n), 0n);
+  const advanced = fins.reduce((t, f) => t + f.principal, 0n);
+  const settled = fins.filter((f) => f.outcome === "Settled").length;
 
   return (
     <>
@@ -46,44 +74,58 @@ export default function FinancierPage() {
         </div>
         <WalletBar role="lender" />
       </header>
-      {chain.error ? <p className="err">Chain read failed: {chain.error}</p> : null}
+      {boxes.error ? <p className="err">Indexer offline: {boxes.error}</p> : null}
 
       <div className="stats">
         <div className="stat dark">
           <div className="label"><Icon.Clock size={14} /> Requests</div>
-          <div className="value">{!s ? "…" : s.request && (!address || s.request.financier === address) ? 1 : 0}</div>
-          <div className="sub">{!s ? "…" : !s.request ? "None" :
-            address && s.request.financier !== address ? "Another lender" :
-            `${usdc(BigInt(s.request.principal))} USDC`}</div>
+          <div className="value">{loaded ? requests : "…"}</div>
+          <div className="sub">{!loaded ? "…" : requests ? "Waiting" : "None"}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Bank size={14} /> Owed</div>
-          <div className="value">{!s ? "…" : usdc(s.active ? s.owed : 0n)} <small>USDC</small></div>
-          <div className="sub">{!s ? "…" : s.active ? `Invoice ${s.active.invoice_id}` : "None"}</div>
+          <div className="value">{loaded ? usdc(owed) : "…"} <small>USDC</small></div>
+          <div className="sub">{!loaded ? "…" : `${mine.filter((x) => x.core.active?.financier === address).length} open`}</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Trend size={14} /> Advanced</div>
           <div className="value">{events.data ? usdc(advanced) : "–"} <small>USDC</small></div>
-          <div className="sub">{financedCount} advances</div>
+          <div className="sub">{fins.length} advances</div>
         </div>
         <div className="stat">
           <div className="label"><Icon.Check size={14} /> Settled</div>
-          <div className="value">{events.data ? settledCount : "–"}</div>
+          <div className="value">{events.data ? settled : "–"}</div>
         </div>
       </div>
 
       <div className="stack">
-        {s && s.held > 0n ? <HeldCard onDone={refresh} /> : null}
-        {s?.request ? <RequestCard s={s} onDone={refresh} /> : null}
-        {s?.active ? <ActiveCard s={s} events={ev} onDone={refresh} /> : null}
-        {s && !s.request && !s.active ? (
+        {mine.map((x) => (
+          <LockboxCards key={x.info.lockbox} info={x.info} address={address} onDone={refresh}
+            events={events.data?.find((e) => e.lb === x.info.lockbox)?.ev ?? []} />
+        ))}
+        {loaded && !open.length ? (
           <div className="card" data-testid="no-request">
             <div className="card-h"><h2>Requests</h2><Pill>none</Pill></div>
           </div>
         ) : null}
-        <Book s={s} idx={idx.data ?? null} idxError={idx.error} more={s && s.total > limit ? { loading: chain.loading, next: () => setLimit((n) => n + PAGE) } : null} />
-        <History events={ev} />
+        <History address={address} sets={events.data ?? []} />
       </div>
+    </>
+  );
+}
+
+/** One lockbox's cards for this lender: held USDC, the request to it, the financing it funded. */
+function LockboxCards({ info, address, events, onDone }: { info: FollowedLockbox; address: string; events: IndexedEvent[]; onDone: () => void }) {
+  const lb = info.lockbox;
+  const snap = usePoll(() => loadLockbox(1, lb), 5000, [lb]);
+  const s = snap.data;
+  if (!s) return snap.error ? <p className="err">Chain read failed: {snap.error}</p> : null;
+  const done = () => { void snap.reload(); onDone(); };
+  return (
+    <>
+      {s.held > 0n ? <HeldCard lb={lb} onDone={done} /> : null}
+      {s.request?.financier === address ? <RequestCard lb={lb} fromLedger={info.deployLedger ?? CONFIG.deployLedger} s={s} onDone={done} /> : null}
+      {s.active?.financier === address ? <ActiveCard lb={lb} s={s} events={events} onDone={done} /> : null}
     </>
   );
 }
@@ -92,12 +134,13 @@ export default function FinancierPage() {
  * USDC the lockbox is holding for the connected financier because the token
  * refused a payout (no trustline, frozen). It already counts as repaid (D-039).
  */
-function HeldCard({ onDone }: { onDone: () => void }) {
+function HeldCard({ lb, onDone }: { lb: string; onDone: () => void }) {
   const { address } = useWallet();
-  const held = usePoll(() => (address ? read<bigint>(L, "held", [sc.addr(address)]) : Promise.resolve(null)), 8000, [address]);
+  const held = usePoll(() => (address ? read<bigint>(lb, "held", [sc.addr(address)]) : Promise.resolve(null)), 8000, [address, lb]);
   const amount = held.data === null || held.data === undefined ? null : BigInt(held.data);
   const [to, setTo] = useState("");
   const dest = to.trim() || address || "";
+  if (amount === 0n) return null;
   return (
     <div className="card" data-testid="held">
       <div className="card-h"><h2>Held</h2><Pill tone="warn">{amount !== null ? `${usdc(amount)} USDC` : "…"}</Pill></div>
@@ -108,14 +151,14 @@ function HeldCard({ onDone }: { onDone: () => void }) {
       </form>
       <TxButton label="Claim" testId="claim"
         disabledReason={!address ? "Connect wallet" : amount === null ? "Loading…" : amount <= 0n ? "Nothing held" :
-          !isAddress(dest) ? "Invalid address" : dest === L ? "Invalid address" : null}
-        run={() => send(address!, L, "claim", [sc.addr(address!), sc.addr(dest)])}
+          !isAddress(dest) ? "Invalid address" : dest === lb ? "Invalid address" : null}
+        run={() => send(address!, lb, "claim", [sc.addr(address!), sc.addr(dest)])}
         onDone={() => { void held.reload(); onDone(); }} />
     </div>
   );
 }
 
-function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
+function RequestCard({ lb, fromLedger, s, onDone }: { lb: string; fromLedger: number; s: Snapshot; onDone: () => void }) {
   const { address } = useWallet();
   const r = s.request!;
   const inv = s.invoices.find((i) => i.id === BigInt(r.invoice_id));
@@ -129,7 +172,7 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
     setRunning(true);
     setRunError(null);
     try {
-      const list = await checklistFor(r, address ?? r.financier);
+      const list = await checklistFor(r, address ?? r.financier, lb, fromLedger);
       setChecks({ key, list });
     } catch (e) {
       setRunError(e instanceof Error ? e.message : String(e));
@@ -201,12 +244,12 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
           run={async () => {
             // The chain may have moved since the list above was drawn: check again
             // against the exact request about to be signed.
-            const again = await checklistFor(r, address!);
+            const again = await checklistFor(r, address!, lb, fromLedger);
             setChecks({ key, list: again });
             const failed = again.filter((c) => !c.ok);
             if (failed.length) throw new Error(`Failed: ${failed.map((c) => c.label).join("; ")}`);
             return send(
-              address!, L, "advance",
+              address!, lb, "advance",
               [sc.u64(BigInt(r.invoice_id)), sc.i128(BigInt(r.principal)), sc.i128(BigInt(r.fee)), sc.u64(BigInt(r.seq))],
               [usdcTransfer(address!, s.business, BigInt(r.principal))],
             );
@@ -218,7 +261,7 @@ function RequestCard({ s, onDone }: { s: Snapshot; onDone: () => void }) {
   );
 }
 
-function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]; onDone: () => void }) {
+function ActiveCard({ lb, s, events, onDone }: { lb: string; s: Snapshot; events: IndexedEvent[]; onDone: () => void }) {
   const { address } = useWallet();
   const a = s.active!;
   const total = BigInt(a.principal) + BigInt(a.fee);
@@ -277,65 +320,10 @@ function ActiveCard({ s, events, onDone }: { s: Snapshot; events: IndexedEvent[]
           variant="danger"
           disabledReason={!address ? "Connect wallet" : !forMe ? "Another lender" :
             !confirmRelease ? "Confirm first" : null}
-          run={() => send(address!, L, "release")}
+          run={() => send(address!, lb, "release")}
           onDone={onDone}
         />
       </div>
-    </div>
-  );
-}
-
-function Book({ s, idx, idxError, more }: {
-  s: Snapshot | null; idx: IndexedInvoice[] | null; idxError: string | null; more: { loading: boolean; next: () => void } | null;
-}) {
-  if (!s) return null;
-  const rows = s.invoices
-    .filter((inv) => STATUS[inv.status] === "Open" && inv.acknowledged && !inv.ever_financed)
-    .map((inv) => [String(inv.id), inv] as const);
-  const pay = (id: string) => idx?.find((i) => i.id === id);
-  const debtorHistory = (debtor: string) => {
-    if (!idx) return null;
-    const theirs = idx.filter((i) => i.debtor === debtor);
-    const paid = theirs.filter((i) => i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid").length;
-    return `${paid}/${theirs.length} paid`;
-  };
-  return (
-    <div className="card" data-testid="book">
-      <div className="card-h">
-        <h2>Invoices</h2>
-      </div>
-      {idxError ? <p className="err">Indexer offline: {idxError}</p> : null}
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>#</th><th>Client</th><th className="num">Amount</th><th className="num">Max advance</th><th>Due</th><th>Client history</th><th>Payment</th></tr></thead>
-          <tbody>
-            {rows.map(([id, inv]) => {
-              const p = pay(id);
-              const past = Number(inv.due) <= Date.now() / 1000;
-              return (
-                <tr key={id}>
-                  <td><span className="idchip">{id}</span></td>
-                  <td><Addr value={inv.debtor} /></td>
-                  <td className="num cell-main">{usdc(inv.amount)}</td>
-                  <td className="num">{usdc((inv.amount * BigInt(s.maxBps)) / 10_000n)}</td>
-                  <td className="small">{date(inv.due)} {past ? <Pill tone="bad">past due</Pill> : null}</td>
-                  <td className="small">{debtorHistory(inv.debtor) ?? "–"}</td>
-                  <td>
-                    {p ? <Pill tone={paymentTone(p.paymentStatus)}>{p.paymentStatus}</Pill> : "–"}
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 ? <tr><td colSpan={7} className="muted">None</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
-      {more ? (
-        <div className="table-more">
-          <span className="muted small">{s.invoices.length} of {s.total}</span>
-          <button type="button" className="link" disabled={more.loading} onClick={more.next}>{more.loading ? "Loading…" : "Load older"}</button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -346,23 +334,38 @@ const LABEL: Record<string, string> = {
   settled: "settled (repaid in full)", released: "released by lender",
 };
 
-function History({ events }: { events: IndexedEvent[] }) {
-  const rows = events.filter((e) => HISTORY.has(e.name)).slice(-12).reverse();
+/** This lender's history: its requests and financings, in every lockbox, newest first. */
+function History({ address, sets }: { address: string; sets: Array<{ lb: string; ev: IndexedEvent[] }> }) {
+  const rows: Array<IndexedEvent & { lb: string }> = [];
+  for (const { lb, ev } of sets) {
+    // Whose request or financing each event belongs to, walking the lockbox's events in order.
+    const requestOf = new Map<string, string>();
+    const financingOf = new Map<string, string>();
+    for (const e of [...ev].sort((a, b) => (a.eventId < b.eventId ? -1 : 1))) {
+      const id = e.invoiceId ?? "";
+      if (e.name === "advance_requested") requestOf.set(id, e.data.financier ?? "");
+      if (e.name === "advanced") financingOf.set(id, e.data.financier ?? requestOf.get(id) ?? "");
+      const who = e.name === "advance_requested" || e.name === "request_revoked" ? requestOf.get(id) : financingOf.get(id);
+      if (HISTORY.has(e.name) && who === address) rows.push({ ...e, lb });
+    }
+  }
+  rows.sort((a, b) => (a.closedAt < b.closedAt ? 1 : a.closedAt > b.closedAt ? -1 : 0));
   if (!rows.length) return null;
   return (
     <div className="card" data-testid="history">
-      <div className="card-h"><h2>Financing history</h2></div>
+      <div className="card-h"><h2>History</h2></div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Ledger</th><th>Invoice</th><th>Event</th><th className="num">USDC</th><th className="num">Tx</th></tr></thead>
+          <thead><tr><th>Ledger</th><th>Invoice</th><th>Event</th><th className="num">USDC</th><th className="num">Tx</th><th>Lockbox</th></tr></thead>
           <tbody>
-            {rows.map((e) => (
-              <tr key={e.eventId}>
+            {rows.slice(0, 20).map((e) => (
+              <tr key={`${e.lb}-${e.eventId}`}>
                 <td className="mono small">{e.ledger}</td>
                 <td>{e.invoiceId}</td>
                 <td><Pill tone={financingTone(e.name === "settled" ? "Settled" : e.name === "released" ? "Released" : e.name === "advanced" ? "Financed" : "")}>{LABEL[e.name]}</Pill></td>
                 <td className="num cell-main">{e.data.principal ? usdc(BigInt(e.data.principal)) : e.data.unpaid ? `${usdc(BigInt(e.data.unpaid))} unpaid` : ""}</td>
                 <td className="num"><TxLink hash={e.txHash} /></td>
+                <td><Addr value={e.lb} /></td>
               </tr>
             ))}
           </tbody>

@@ -8,7 +8,7 @@
 // Reads ../.env (written by scripts/deploy.sh).
 
 import { existsSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, nativeToScVal, rpc, StrKey } from "@stellar/stellar-sdk";
 import { ContractError, cursorLedger, fromStroops, invoke, resolveNetwork, view } from "@lockbox/core";
@@ -16,6 +16,7 @@ import { Store } from "./db.ts";
 import { Ingestor } from "./ingest.ts";
 import { ActivityGate, Keeper, rpcKeeperChain } from "./keeper.ts";
 import { startApi } from "./api.ts";
+import { Fleet, type Member } from "./fleet.ts";
 import { Backups, restore, type BackupTarget } from "./backup.ts";
 import { reconcile, repayTxs } from "./status.ts";
 import { liveUntilFromRpc, runUpkeep, type UpkeepResult } from "./upkeep.ts";
@@ -149,6 +150,31 @@ const keeper = opt["no-keeper"]
   });
 
 const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
+
+// Every other lockbox the factory deploys, each in its own file beside the primary's (fleet.ts, D-074).
+// INDEXER_FLEET=off follows the primary only.
+const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off" && !opt["clear-gap"]
+  ? new Fleet(server, {
+    passphrase: cfg.passphrase, usdcSac: cfg.usdcSac, factory: cfg.factory, primary: cfg.lockbox, dataDir: dirname(dbPath),
+    startLedger: cfg.deployLedger, keeperSecret: keeper ? need("KEEPER_SECRET") : null,
+    minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(process.env.KEEPER_MIN_SWEEP) : undefined,
+  }, log)
+  : null;
+let primaryBusiness: string | null = null;
+try { primaryBusiness = String(await view<string>(server, cfg.passphrase, cfg.lockbox, "business")); } catch { /* listed without it */ }
+const memberReady = (m: Member) => m.ready && Date.now() - m.lastSuccessMs < 3 * interval + 30_000;
+
+/** Finds new lockboxes and polls every one; never fails the primary's tick. */
+async function fleetTick(): Promise<void> {
+  if (!fleet) return;
+  try {
+    const added = await fleet.discover();
+    if (added) log(`fleet: ${added} new lockbox${added === 1 ? "" : "es"}, ${fleet.members.size} followed`);
+  } catch (e) {
+    log("fleet: factory scan failed, retrying:", publicError(e instanceof Error ? e.message : String(e)));
+  }
+  await fleet.poll(3 * interval + 30_000);
+}
 /**
  * Below this the keeper can't pay many more fees: shown on /health and logged. A sweep costs about 0.001 XLM and an
  * account must keep 1 XLM, so on mainnet 1.5 XLM still pays for hundreds of sweeps (D-057); a testnet keeper is
@@ -288,6 +314,7 @@ async function tick(): Promise<void> {
   state.lastSuccessMs = Date.now();
   state.lastError = null;
   await resolveMissingInvoices();
+  await fleetTick();
   if (backups) {
     try {
       const n = await backups.maybeSave();
@@ -315,7 +342,9 @@ function health(): Record<string, unknown> {
   return {
     network: net.name,
     lockbox: cfg.lockbox,
+    business: primaryBusiness,
     usdcSac: cfg.usdcSac,
+    lockboxes: fleet ? fleet.members.size + 1 : 1,
     ready: isReady(),
     startLedger: Number(store.getMeta("start_ledger") ?? cfg.deployLedger),
     // Where the event cursor really is, not RPC's latest ledger (audit S2).
@@ -359,12 +388,24 @@ if (opt.once) {
   await tick();
   await runKeeper();
   summary();
+  if (fleet) console.log(`fleet: ${fleet.members.size} other lockbox(es): ${[...fleet.members.keys()].join(", ") || "none"}`);
   store.close();
+  fleet?.close();
 } else {
   if (!opt["no-api"]) {
     // Railway's edge sets X-Real-IP to the client's address (docs: public networking specs).
     const clientIpHeader = process.env.INDEXER_CLIENT_IP_HEADER || (process.env.RAILWAY_ENVIRONMENT ? "x-real-ip" : undefined);
-    startApi(store, port, { health, ready: isReady, log, clientIpHeader });
+    startApi(store, port, {
+      health, ready: isReady, log, clientIpHeader,
+      members: fleet ? {
+        get: (id) => {
+          const m = fleet.members.get(id);
+          return m ? { store: m.store, health: () => m.health(net.name, memberReady(m), state.keeperXlm), ready: () => memberReady(m) } : undefined;
+        },
+        list: () => fleet.list({ lockbox: cfg.lockbox, business: primaryBusiness ?? "", deployLedger: cfg.deployLedger }),
+        request: (id) => fleet.request(id),
+      } : undefined,
+    });
     log(`API on http://localhost:${port}`);
   }
   log(`indexing ${cfg.lockbox} from ledger ${cfg.deployLedger}${keeper ? ", keeper on" : ""}${backups ? ", backups on" : ""}`);
@@ -375,6 +416,7 @@ if (opt.once) {
         try { await backups.maybeSave(true); log("backup: saved before shutdown"); } catch (e) { log("backup on shutdown failed:", String(e)); }
       }
       store.close();
+      fleet?.close();
       process.exit(0);
     });
   }
@@ -402,6 +444,10 @@ if (opt.once) {
           wait = Math.min(wait * 2, 60_000);
         }
         await runUpkeepIfDue();
+        if (fleet) {
+          await fleet.keep();
+          await fleet.upkeep();
+        }
       }
     })();
   }

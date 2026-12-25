@@ -4,10 +4,10 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { CONFIG, onNetworkChange } from "./config.ts";
 import { lastSentAt, read, sc, server, usdcBalance, type ChainInvoice, type Financing, type Request } from "./chain.ts";
 import { readInvoices, readLockboxStorage } from "./state.ts";
+import { L } from "./active.ts";
 
-/** The active network's lockbox (a live binding: it follows a network change). */
-export let L = CONFIG.lockbox;
-onNetworkChange(() => { L = CONFIG.lockbox; });
+/** The lockbox being shown (lib/active.ts): the connected business's own. */
+export { L };
 /** Invoices read per page: each is one simulation. */
 export const PAGE = 25;
 
@@ -43,23 +43,25 @@ export interface Core {
   total: number;
 }
 
-let coreCache: { at: number; lockbox: string; p: Promise<Core> } | null = null;
-onNetworkChange(() => { coreCache = null; });
+const coreCache = new Map<string, { at: number; p: Promise<Core> }>();
+onNetworkChange(() => { coreCache.clear(); });
 
 /**
  * The lockbox's state from one getLedgerEntries request (audit P1), shared: the header and the page asking within
  * 3 seconds of each other get the same read. Falls back to one simulation per view if storage can't be read.
  */
-export function loadCore(): Promise<Core> {
+export function loadCore(lb = L): Promise<Core> {
+  if (!lb) return Promise.reject(new Error("no lockbox"));
   // Shared for 3 s, but never across a transaction this page sent: the read after it must see the change.
-  if (coreCache && coreCache.lockbox === L && Date.now() - coreCache.at < 3000 && coreCache.at > lastSentAt()) return coreCache.p;
-  const p = readCore();
-  coreCache = { at: Date.now(), lockbox: L, p };
-  p.catch(() => { if (coreCache?.p === p) coreCache = null; });
+  const hit = coreCache.get(lb);
+  if (hit && Date.now() - hit.at < 3000 && hit.at > lastSentAt()) return hit.p;
+  const p = readCore(lb);
+  coreCache.set(lb, { at: Date.now(), p });
+  p.catch(() => { if (coreCache.get(lb)?.p === p) coreCache.delete(lb); });
   return p;
 }
 
-async function readCore(): Promise<Core> {
+async function readCore(L: string): Promise<Core> {
   try {
     const s = await readLockboxStorage(server, L, CONFIG.usdcSac, []);
     return { business: s.business, maxBps: s.maxBps, balance: s.balance, held: s.heldTotal, active: s.active, request: s.request, owed: s.owed, total: Number(s.nextId - 1n) };
@@ -79,8 +81,9 @@ async function readCore(): Promise<Core> {
   }
 }
 
-export async function loadLockbox(limit: number): Promise<Snapshot> {
-  const core = await loadCore();
+export async function loadLockbox(limit: number, L_ = L): Promise<Snapshot> {
+  const L = L_;
+  const core = await loadCore(L);
   const ids: bigint[] = [];
   for (let i = BigInt(core.total); i >= 1n && ids.length < limit; i--) ids.push(i);
   // The invoices behind an open request or financing are always loaded, even if older than the page.

@@ -11,11 +11,19 @@ import { usdc } from "@/lib/chain.ts";
 import { financings, ledgerOf, when } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
+import { useWorkspace } from "@/lib/workspace.tsx";
+import { Start } from "@/components/start.tsx";
 
 const n = (v: bigint) => Number(v) / 1e7;
 const pct = (a: bigint, b: bigint) => (b > 0n ? `${(Number((a * 1000n) / b) / 10).toFixed(1)}%` : "–");
 
 export default function OverviewPage() {
+  const ws = useWorkspace();
+  if (ws.status !== "ready") return <><header className="ph"><div><h1>Overview</h1></div></header><Start /></>;
+  return <OverviewDesk key={ws.lockbox!} />;
+}
+
+function OverviewDesk() {
   const inv = usePoll(() => indexer.invoices(), 8000);
   const ev = usePoll(() => indexer.events(), 8000);
   const st = usePoll(loadLockState, 8000);

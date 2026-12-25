@@ -15,6 +15,7 @@ onNetworkChange(() => { server = new rpc.Server(CONFIG.rpcUrl); });
 
 export const sc = {
   u64: (v: bigint | number) => nativeToScVal(BigInt(v), { type: "u64" }),
+  u32: (v: number) => nativeToScVal(v, { type: "u32" }),
   i128: (v: bigint) => nativeToScVal(v, { type: "i128" }),
   addr: (a: string) => new Address(a).toScVal(),
   bytes: (b: Uint8Array) => nativeToScVal(b, { type: "bytes" }),

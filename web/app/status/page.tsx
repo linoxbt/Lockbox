@@ -27,10 +27,10 @@ export default function StatusPage() {
   }, 5000);
   const idx = usePoll(async () => {
     const t = performance.now();
-    const h = await indexer.health();
+    const h = await indexer.health(CONFIG.lockbox);
     return { ...h, ms: Math.round(performance.now() - t) };
   }, 5000);
-  const ev = usePoll(() => indexer.events(), 15000);
+  const ev = usePoll(() => indexer.events(CONFIG.lockbox), 15000);
   const contracts = usePoll(async () => {
     const [genuine, hash, token, business] = await Promise.all([
       read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(CONFIG.lockbox)]),

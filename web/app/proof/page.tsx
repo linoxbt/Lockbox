@@ -7,6 +7,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { MAINNET } from "@lockbox/core";
 import { Pill, short } from "@/components/ui.tsx";
 import { Replay, type LedgerTx } from "@/components/replay.tsx";
+import { DemoLockbox } from "@/components/demo-lockbox.tsx";
 import data from "@/lib/proof-data.json";
 
 type Step = (typeof data.live.runs)[number]["attempts"][number]["steps"][number];
@@ -65,7 +66,7 @@ export default function ProofPage() {
       </header>
 
       <nav className="toc" aria-label="On this page">
-        {[["replay", "Replay"], ["claims", "Claims"], ["runs", "Live runs"], ["found", "Findings"], ["wallets", "Wallets"], ["yourself", "Verify"]].map(([id, label]) => (
+        {[["replay", "Replay"], ["demo", "Demo"], ["claims", "Claims"], ["runs", "Live runs"], ["found", "Findings"], ["wallets", "Wallets"], ["yourself", "Verify"]].map(([id, label]) => (
           <a key={id} href={`#${id}`}>{label}</a>
         ))}
       </nav>
@@ -97,6 +98,8 @@ export default function ProofPage() {
         <div className="card-h"><h2>Replay</h2></div>
         <Replay txs={L.transactions as LedgerTx[]} explorer={txUrl} receipts={data.live.receipts as Record<string, string>} repoBlob={GH} checks={mark} />
       </section>
+
+      <DemoLockbox />
 
       <section className="card doc" id="claims">
         <div className="card-h"><h2>Claims</h2></div>

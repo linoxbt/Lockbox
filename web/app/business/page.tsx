@@ -11,6 +11,8 @@ import { useClientValue, usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedInvoice } from "@/lib/indexer.ts";
 import { isAccount, isAddress, L, loadLockbox, PAGE, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
+import { useWorkspace } from "@/lib/workspace.tsx";
+import { Start } from "@/components/start.tsx";
 
 const DAY = 86_400;
 const date = (secs: bigint | number) => new Date(Number(secs) * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -24,6 +26,19 @@ const parse = (v: string): bigint | null => {
 };
 
 export default function BusinessPage() {
+  const ws = useWorkspace();
+  if (ws.status !== "ready") {
+    return (
+      <>
+        <header className="ph"><div><h1>Business</h1></div><WalletBar role="business" /></header>
+        <Start />
+      </>
+    );
+  }
+  return <BusinessDesk key={ws.lockbox!} />;
+}
+
+function BusinessDesk() {
   const { address } = useWallet();
   const [limit, setLimit] = useState(PAGE);
   const chain = usePoll(() => loadLockbox(limit), 5000, [limit]);

@@ -171,3 +171,36 @@ test("rate-limit keys group IPv6 by /64", async () => {
   assert.notEqual(clientKey("2001:db8:1:2::1"), clientKey("2001:db8:1:3::1"));
   assert.equal(clientKey("::ffff:10.0.0.1"), "10.0.0.1");
 });
+
+test("/l/<lockbox>/ routes answer for a followed lockbox; an unknown one is a 404 that asks the fleet", async () => {
+  const primary = new Store(":memory:", "C".padEnd(56, "A"));
+  const other = new Store(":memory:", "C".padEnd(56, "B"));
+  const asked: string[] = [];
+  other.addEvent({ eventId: "o1", ledger: 7, closedAt: "t", txHash: "t7", name: "invoice_created", invoiceId: 1n,
+    data: { amount: 55n, due: 9, debtor: DEBTOR } }, STATUS_AFTER);
+  const server = startApi(primary, 0, {
+    health: () => ({ lockbox: primary.lockbox }), ready: () => true,
+    members: {
+      get: (id) => (id === other.lockbox ? { store: other, health: () => ({ lockbox: other.lockbox }), ready: () => false } : undefined),
+      list: () => [{ lockbox: primary.lockbox }, { lockbox: other.lockbox }],
+      request: (id) => asked.push(id),
+    },
+  });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  const get = async (p: string) => { const r = await fetch(`http://127.0.0.1:${port}${p}`); return { status: r.status, body: await r.json() }; };
+  try {
+    assert.equal((await get("/invoices")).body.length, 0);
+    assert.equal((await get(`/l/${other.lockbox}/invoices`)).body[0].amount, "55");
+    assert.equal((await get(`/l/${other.lockbox}`)).body.lockbox, other.lockbox);
+    assert.equal((await get(`/l/${other.lockbox}/ready`)).status, 503);
+    assert.equal((await get(`/l/${primary.lockbox}/health`)).body.lockbox, primary.lockbox);
+    assert.equal((await get("/lockboxes")).body.length, 2);
+    const unknown = "C".padEnd(56, "Z");
+    assert.equal((await get(`/l/${unknown}/invoices`)).status, 404);
+    assert.deepEqual(asked, [unknown]);
+    assert.equal((await get("/l/nope/invoices")).status, 400);
+  } finally {
+    server.close();
+  }
+});

@@ -652,3 +652,33 @@ html.motion .l-foot-status::before, html.motion .dash-chip i, html.motion .hot-c
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Start screen: a wallet with nothing to show yet (components/start.tsx, D-074). */
+.start {
+  max-width: 640px; margin: 24px auto 0; padding: 28px 32px 22px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--hi);
+}
+.start-steps { display: flex; gap: 8px; list-style: none; margin: 0 0 28px; padding: 0; flex-wrap: wrap; }
+.start-steps li {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--faint); font-size: 13px;
+}
+.start-steps li.now { color: var(--text); border-color: var(--line-2); background: var(--raised); }
+.start-steps li.done { color: var(--green-text); }
+.start-n {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--raised); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.start-steps li.now .start-n { background: var(--blue); color: #fff; }
+.start-steps li.done .start-n { background: var(--green-bg); }
+.start-body { display: grid; justify-items: start; gap: 14px; }
+.start-body h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0; }
+.start-icon {
+  display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 14px;
+  background: var(--blue-bg); color: var(--blue-text);
+}
+.start-form { width: 100%; max-width: 260px; }
+.start-foot { display: flex; justify-content: flex-end; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.demo-stats { margin: 4px 0 18px; }
+#demo h3 { margin: 18px 0 8px; }

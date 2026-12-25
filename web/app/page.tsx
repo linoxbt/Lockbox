@@ -21,7 +21,7 @@ import { CONFIG, explorerContract } from "@/lib/config.ts";
 import { financings } from "@/lib/describe.ts";
 import { usePoll } from "@/lib/hooks.ts";
 import { indexer, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
-import { L, loadCore } from "@/lib/lockbox.ts";
+import { loadCore } from "@/lib/lockbox.ts";
 import proof from "@/lib/proof-data.json";
 import { pickStory, type Story } from "@/lib/story.ts";
 import "./landing.css";
@@ -46,10 +46,10 @@ function totals(invoices: IndexedInvoice[], events: IndexedEvent[]) {
 }
 
 export default function Home() {
-  const events = usePoll(() => indexer.events(), 20000);
-  const invoices = usePoll(() => indexer.invoices(), 20000);
-  const health = usePoll(() => indexer.health(), 10000);
-  const state = usePoll(loadLockState, 10000);
+  const events = usePoll(() => indexer.events(CONFIG.lockbox), 20000);
+  const invoices = usePoll(() => indexer.invoices(CONFIG.lockbox), 20000);
+  const health = usePoll(() => indexer.health(CONFIG.lockbox), 10000);
+  const state = usePoll(() => loadLockState(CONFIG.lockbox), 10000);
   const core = usePoll(loadCore, 30000);
   const story = useMemo(
     () => (events.data && invoices.data ? pickStory(events.data, invoices.data) : null),
@@ -134,7 +134,7 @@ export default function Home() {
                 {t?.latest ? (
                   <div className="frow">
                     <span className="idchip">{t.latest.id}</span>
-                    <span className="mono fpath">/pay/{L.slice(0, 6)}…{L.slice(-4)}/{t.latest.id}</span>
+                    <span className="mono fpath">/pay/{CONFIG.lockbox.slice(0, 6)}…{CONFIG.lockbox.slice(-4)}/{t.latest.id}</span>
                     <b>{usdc(BigInt(t.latest.amount))} USDC</b>
                     <Pill tone={t.latest.paymentStatus === "Paid" ? "good" : t.latest.paymentStatus === "Unpaid" ? "neutral" : "warn"}>{t.latest.paymentStatus}</Pill>
                   </div>
@@ -168,7 +168,7 @@ export default function Home() {
               <h3>Verified pay links</h3>
               <div className="fvis">
                 <div className="fverify">
-                  <span className="mono">/pay/{L.slice(0, 6)}…{L.slice(-4)}/1</span>
+                  <span className="mono">/pay/{CONFIG.lockbox.slice(0, 6)}…{CONFIG.lockbox.slice(-4)}/1</span>
                   <Pill tone="good">Genuine</Pill>
                 </div>
               </div>

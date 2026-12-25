@@ -1665,3 +1665,31 @@ an address is labelled Address, not "Payment address, unique to this invoice".
   new labels (`scripts/tools/live-mainnet.ts` now looks for "Lender", "Not the business" and "No USDC"), the 10-page
   sweep on both networks at desktop and phone width, and the landing motion check.
 
+
+## D-074 Work pages belong to the connected wallet; the demo lockbox moves to the proof page (Dec 25)
+
+- **Finding (owner):** Overview, Business, Activity and Lender all showed the demo lockbox, so every scripted test and
+  live run filled the pages a new user lands on, and a fresh account had no visible place to start.
+- **Workspace:** the work pages show the connected wallet's own data. The business's lockbox comes from the factory
+  (`lockbox_of(wallet)`); without a wallet, or with a wallet that has no lockbox, Overview, Business and Activity show a
+  start screen with three steps: Connect wallet, Create lockbox, Issue invoice. Create lockbox calls `factory.deploy`
+  with an advance cap (default 80 %). The lock strip, balance and sidebar lockbox appear only when there is one.
+- **Lender:** shows requests and financings that name the connected wallet in every lockbox the indexer follows, USDC
+  held for it, and its own history (the table gains a Lockbox column). The demo lockbox's book of all financings is gone
+  from this page.
+- **Demo lockbox:** its invoices, payments and activity are on the proof page under "Demo lockbox", with links to
+  `/invoices/<id>?lockbox=<demo>`. Verify keeps its demo examples. The landing page, footer and status page still read
+  the demo lockbox, named explicitly.
+- **Indexer:** follows every lockbox the factory deploys (`indexer/src/fleet.ts`): it pages the factory's
+  `lockbox_deployed` events from the deploy ledger (or the oldest ledger RPC still keeps), and a request for an unknown
+  lockbox makes it check `is_lockbox` and add it at once. Each lockbox has its own SQLite store, ingestor, payment
+  status, keeper sweeps and storage upkeep (every 6 hours) under the same keeper key. The demo lockbox keeps its original
+  loop and the bare routes; others are at `/l/<lockbox>/…`, and `/lockboxes` lists them. At most 500 lockboxes are
+  followed per indexer (`INDEXER_FLEET=off` turns the fleet off).
+- **Unverified:** a lockbox deployed while the indexer is down for longer than RPC's retention window (about 7 days on
+  testnet) is picked up only when someone opens it; its earlier payments are then outside the indexed history, and
+  `/health` for it reports that start ledger, so the pay page and the checklist refuse it as they do any gap.
+- **Checked:** typecheck, 80 TypeScript tests (two new: the `/l` routes and the deploy-event decoder), a production
+  build, the browser end-to-end on testnet 36 of 36 against the new indexer, a fresh testnet account through the browser
+  (start screen on every work page, Create lockbox, first invoice shown Unpaid by the indexer in 16 s, empty lender,
+  proof page's demo section, pay page), and the 10-page sweep on both networks at desktop and phone width.

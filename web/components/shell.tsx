@@ -16,9 +16,10 @@ import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
 import { usdc, type Financing, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
-import { L, loadCore } from "@/lib/lockbox.ts";
+import { loadCore } from "@/lib/lockbox.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer } from "@/lib/indexer.ts";
+import { indexer, IndexerError } from "@/lib/indexer.ts";
+import { useWorkspace } from "@/lib/workspace.tsx";
 
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -38,9 +39,15 @@ function Brand() {
 
 /** "Synced 4s ago" from the indexer's last poll; amber when it can't be reached. */
 function SyncChip() {
-  const h = usePoll(() => indexer.health(), 5000);
+  const ws = useWorkspace();
+  const lb = ws.lockbox ?? CONFIG.lockbox;
+  // A lockbox created moments ago answers 404 until the indexer picks it up: that is syncing, not offline.
+  const h = usePoll(() => indexer.health(lb).catch((e: unknown) => {
+    if (e instanceof IndexerError && e.status === 404) return null;
+    throw e;
+  }), 5000, [lb]);
   const at = h.data?.lastPoll?.at ? Date.parse(h.data.lastPoll.at) : null;
-  if (h.error || (h.data && h.data.lockbox !== L)) {
+  if (h.error || (h.data && h.data.lockbox !== lb)) {
     return <Link href="/status" className="sync off" title={h.error ?? "indexer follows another lockbox"}>Indexer offline</Link>;
   }
   if (!at) return <Link href="/status" className="sync off">Syncing</Link>;
@@ -57,8 +64,8 @@ export interface LockState {
 }
 
 /** The header's view of the lockbox: one shared storage read (lib/lockbox.ts loadCore). */
-export async function loadLockState(): Promise<LockState> {
-  const c = await loadCore();
+export async function loadLockState(lb?: string): Promise<LockState> {
+  const c = await loadCore(lb);
   return { balance: c.balance, invoices: c.total, active: c.active, request: c.request, owed: c.owed };
 }
 
@@ -83,12 +90,12 @@ const ICONS: Record<string, (p: { size?: number }) => ReactNode> = {
 };
 
 function AppShell({ path, children }: { path: string; children: ReactNode }) {
-  const st = usePoll(loadLockState, 6000);
-  const s = st.data;
+  const ws = useWorkspace();
+  const st = usePoll(() => (ws.lockbox ? loadLockState() : Promise.resolve(null)), 6000, [ws.lockbox]);
+  const s = ws.lockbox ? st.data : null;
   const d = s ? describe(s) : null;
   const extra = (href: string) => {
     if (href === "/business" && s) return <span className="count" title="Invoices issued">{s.invoices}</span>;
-    if (href === "/financier" && s?.request) return <span className="badge" title="Request">1</span>;
     return null;
   };
 
@@ -113,7 +120,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           ))}
         </nav>
         <div className="side-foot">
-          <div className="side-box">This lockbox<Addr value={L} /></div>
+          {ws.lockbox ? <div className="side-box">Lockbox<Addr value={ws.lockbox} /></div> : null}
           <SyncChip />
           <NetworkSwitch />
         </div>
@@ -124,7 +131,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
           <SyncChip />
           <SiteMenu />
         </header>
-        <div className={`lockstrip${d?.locked ? " locked" : ""}`}>
+        {ws.lockbox ? <div className={`lockstrip${d?.locked ? " locked" : ""}`}>
           <span className="lock-word">
             {d?.locked ? <Icon.Lock size={15} /> : <Icon.Unlock size={15} />}
             {d ? d.word : "…"}
@@ -134,7 +141,7 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
             <span>{d?.text ?? ""}</span>
           </div>
           <div className="lock-bal">Balance<b>{s ? usdc(s.balance) : "…"} USDC</b></div>
-        </div>
+        </div> : null}
         <main className="page">
           {children}
           <Activity />
