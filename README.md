@@ -2,6 +2,8 @@
 
 **Get paid today for an invoice your client pays next month, with the lender repaid automatically from that payment.**
 
+[Demo video (3 min)](https://youtu.be/DrtSaxAYw8E) · [Live app](https://lockbox-stellar.netlify.app) · [Proof](https://lockbox-stellar.netlify.app/proof)
+
 ## One person
 
 Maya runs a small design studio. She has finished a job and sent the invoice, but her client won't pay for weeks and
