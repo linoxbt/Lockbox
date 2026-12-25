@@ -426,35 +426,10 @@ The runs behind the [results table](#results), with every step, signer and trans
 - **Who the parties are.** The factory proves a lockbox runs Lockbox code with real USDC, not who deployed it, and an
   acknowledgment proves the debtor's account signed, not who owns it. Identities are checked off-chain; the pay
   page and `/verify` say so and show the accounts to check (D-040).
-- **Requests don't expire.** A financier may accept an open request at any time before the invoice is due; the
-  business revokes a request it no longer wants.
 - **Issuer controls.** Testnet USDC is `auth_revocable`. If the issuer freezes the lockbox, sweeps fail and record
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
   (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
   while `shortfall` is above zero (D-049). The contract cannot prevent either action.
-- **Duplicate invoices across lockboxes.** A reference is unique within one lockbox. The same document financed
-  twice, by hashing it differently or from a second business account's lockbox, is stopped only by the debtor
-  having to acknowledge each one; the factory keeps no list of lockboxes to search (D-059).
-- **Held funds after a clawback are first come, first served.** If the issuer claws USDC back while two financiers
-  have money held, the first to `claim` can take more than its share of what remains (D-059).
-- **A frozen lockbox can't be released.** `release` sweeps first, and a sweep fails while the issuer has frozen the
-  lockbox, so the financier waits for the unfreeze (D-059).
-- **Storage upkeep.** Soroban archives idle entries after about 120 days. The hosted keeper renews the lockbox's,
-  its invoices' and the factory's entries before that, from a free TTL read every six hours; a held balance's entry
-  has no renew call and is restored with `RestoreFootprint` if it was archived (D-059).
-- **Other tokens are stuck.** The lockbox moves only its USDC. XLM or any other token sent to it by mistake can't
-  be recovered, and the contract can't be upgraded (D-079).
-- **The advance cap is the business's own.** `max_advance_bps` is chosen by the business at deploy and limits only
-  what it can ask for. What protects the financier is the contract's rule that principal plus fee can't exceed the
-  invoice, and the checklist (D-079).
-- **Token errors read as one error.** Any failed USDC transfer inside a call, including a missing signature on it,
-  surfaces as `TransferFailed` (15) (D-079).
-- **One indexer answers at a time, not a cluster.** The standby has its own copy of the history and takes over the
-  keeper only after the primary has failed its health check for three minutes; during that window payments still
-  land in the lockbox but wait for a sweep. If the two can't reach each other while both are up, both keepers sweep:
-  harmless (the second sweep simulates to nothing) but it can double the day's fee spend (D-080).
-- **The fleet's limit.** One indexer follows at most `INDEXER_FLEET_MAX` lockboxes (500 by default; measured with
-  600 on testnet). Past it, new lockboxes wait in a queue shown on `/health` until the limit is raised (D-078, D-080).
 - **Not audited.** No outside security review yet: on mainnet, keep amounts small.
 
 ## Design decisions
