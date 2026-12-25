@@ -259,7 +259,7 @@ if (role === "standby") {
   if (!/^https:\/\//.test(peerUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(peerUrl)) throw new Error("INDEXER_PEER_URL must be https (or http://localhost)");
 }
 const peer = role === "standby"
-  ? new PeerWatch(peerUrl, { takeoverMs: int("INDEXER_TAKEOVER_SECONDS", process.env.INDEXER_TAKEOVER_SECONDS || "180", 30, 86_400) * 1000 })
+  ? new PeerWatch(peerUrl, { expect: { network: net.name, lockbox: cfg.lockbox }, takeoverMs: int("INDEXER_TAKEOVER_SECONDS", process.env.INDEXER_TAKEOVER_SECONDS || "180", 30, 86_400) * 1000 })
   : null;
 let peerCheckedMs = 0;
 /** Whether this indexer's keeper may work now: always on a primary; on a standby, only while the peer is down. */
@@ -295,7 +295,7 @@ const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off"
   ? new Fleet(server, {
     passphrase: cfg.passphrase, usdcSac: cfg.usdcSac, factory: cfg.factory, primary: cfg.lockbox, dataDir: dirname(dbPath),
     startLedger: cfg.deployLedger, keeperSecret: keeper && fleetKeeper ? need("KEEPER_SECRET") : null,
-    minSweep, max: fleetMax, budget, archive,
+    minSweep, max: fleetMax, budget, archive, keeperState: peer ? () => (peer.keeperActive() ? "on" : "standby") : undefined,
   }, log)
   : null;
 let primaryBusiness: string | null = null;
@@ -408,13 +408,8 @@ async function runUpkeepIfDue(): Promise<void> {
     const signer = Keypair.fromSecret(need("KEEPER_SECRET"));
     const latest = (await server.getLatestLedger()).sequence;
     const retired = retiredInvoices(store.terminalInvoices(), latest, Number(store.getMeta("start_ledger") ?? cfg.deployLedger));
-    const paid = async (contract: string, arg: ReturnType<typeof nativeToScVal>) => {
-      const refused = budget.refuses(cfg.lockbox, "renew");
-      if (refused) throw new Error(refused);
-      const sent = await invoke(server, cfg.passphrase, signer, contract, "extend", [arg], [], { maxFee: budgetLimits.maxRenewFee });
-      budget.record(cfg.lockbox, sent.fee);
-      return sent.hash;
-    };
+    const paid = async (contract: string, arg: ReturnType<typeof nativeToScVal>) =>
+      (await budget.renew(cfg.lockbox, () => invoke(server, cfg.passphrase, signer, contract, "extend", [arg], [], { maxFee: budgetLimits.maxRenewFee }))).hash;
     const r = await runUpkeep({
       latestLedger: async () => latest,
       liveUntil: (t) => liveUntilFromRpc(server, t, ids),
@@ -498,7 +493,8 @@ function health(): Record<string, unknown> {
     historyGapUntil: store.getMeta("history_gap_until") ? Number(store.getMeta("history_gap_until")) : null,
     // Every open gap as a ledger range; empty once each is backfilled (--backfill-gap).
     historyGaps: store.gaps({ open: true }).map((g) => ({ from: g.from, to: g.to, why: g.why })),
-    keeper: keeper ? "on" : "off",
+    // A standby's keeper reads "standby" while the primary's does the work: the status page must not show it as on.
+    keeper: !keeper ? "off" : peer && !peer.keeperActive() ? "standby" : "on",
     role,
     // A standby's view of its primary, and whether this keeper is doing the primary's work (D-080).
     peer: peer ? peer.status() : null,

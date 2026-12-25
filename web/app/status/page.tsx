@@ -108,9 +108,9 @@ export default function StatusPage() {
         </Service>
 
         <Service title="Keeper" tone={keeperTone} detail={!idx.data ? undefined :
-          idx.data.keeper !== "on" ? "Off" :
+          idx.data.keeper === "standby" ? "Standby" : idx.data.keeper !== "on" ? "Off" :
           idx.data.keeperLowBalance ? "Low XLM" : undefined}>
-          <dt>State</dt><dd>{idx.data ? (idx.data.keeper === "on" ? "On" : idx.data.keeper) : "…"}</dd>
+          <dt>State</dt><dd>{idx.data ? (idx.data.keeper === "on" ? "On" : idx.data.keeper === "standby" ? "Standby" : idx.data.keeper) : "…"}</dd>
           <dt>Fee balance</dt><dd>{idx.data?.keeperXlm != null ? `${Number(idx.data.keeperXlm).toFixed(2)} XLM` : "…"}</dd>
           <dt>Sweeps</dt><dd>{ev.data ? `${sweeps.length}, ${usdc(swept)} USDC` : "…"}</dd>
           <dt>Last sweep</dt><dd>{lastSweep ? <>{when(lastSweep.closedAt)} <TxLink hash={lastSweep.txHash} /></> : ev.data ? "None" : "…"}</dd>
@@ -145,7 +145,7 @@ function OwnLockbox({ lockbox, latest, h, error }: { lockbox: string; latest: nu
       <dt>Indexed to</dt><dd>{h?.followed ? `ledger ${h.cursorLedger.toLocaleString("en-US")}` : "…"}</dd>
       <dt>Behind RPC</dt><dd>{lag !== null ? `${lag} ledger${lag === 1 ? "" : "s"}` : "…"}</dd>
       <dt>History</dt><dd>{h?.followed ? (h.historyGap ? <Pill tone="warn">gap</Pill> : <Pill tone="good">Complete</Pill>) : "…"}</dd>
-      <dt>Keeper</dt><dd>{h?.followed ? (h.keeper === "on" ? "On" : <Pill tone="warn">Off</Pill>) : "…"}</dd>
+      <dt>Keeper</dt><dd>{h?.followed ? (h.keeper === "on" ? "On" : <Pill tone="warn">{h.keeper === "standby" ? "Standby" : "Off"}</Pill>) : "…"}</dd>
     </Service>
   );
 }

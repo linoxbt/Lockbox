@@ -21,8 +21,25 @@ export function activeIndexerUrl(): string {
 /** Whether the page is reading from the standby. */
 export const onStandby = () => activeIndexerUrl() !== CONFIG.indexerUrl;
 
-/** The indexer base URL for one lockbox (the pre-advance checklist calls it directly). */
+/** The indexer base URL for one lockbox. */
 export const indexerBase = (lb: string) => activeIndexerUrl() + scope(lb);
+
+/**
+ * What the pre-advance checklist needs to read the indexer for `lb` through the same failover as every other read
+ * (review, Dec 25): a relative base and a fetch that tries the primary, then the standby. Its answers keep their HTTP
+ * status (the checklist accepts a 404 for some reads) and a network error still throws.
+ */
+export function checklistIndexer(lb: string): { indexerUrl: string; fetchImpl: typeof fetch } {
+  const fetchImpl = (async (input: string | URL | Request) => {
+    try {
+      return await fetchIndexer(String(input));
+    } catch (e) {
+      if (e instanceof IndexerError) return new Response(null, { status: e.status });
+      throw e;
+    }
+  }) as typeof fetch;
+  return { indexerUrl: scope(lb), fetchImpl };
+}
 
 /** A lockbox the indexer follows. */
 export interface FollowedLockbox {
@@ -147,16 +164,25 @@ async function getPage<T>(path: string): Promise<{ rows: T[]; total: number }> {
   return { rows, total: Number.isSafeInteger(total) ? total : rows.length };
 }
 
-/** Every row of a list, page by page (the API sends at most 5000 per request). */
+/**
+ * Every row of a list, page by page (the API sends at most 5000 per request). Pages are offsets into one indexer's
+ * rows, so a list that switched between the primary and the standby part way is read again from the start, once
+ * (review, Dec 25).
+ */
 async function getAll<T>(path: string): Promise<T[]> {
   const sep = path.includes("?") ? "&" : "?";
-  const rows: T[] = [];
-  for (let i = 0; i < 100; i++) {
-    const p = await getPage<T>(`${path}${sep}offset=${rows.length}`);
-    rows.push(...p.rows);
-    if (rows.length >= p.total || p.rows.length === 0) return rows;
+  for (let attempt = 0; ; attempt++) {
+    const source = activeIndexerUrl();
+    const rows: T[] = [];
+    let switched = false;
+    for (let i = 0; i < 100; i++) {
+      const p = await getPage<T>(`${path}${sep}offset=${rows.length}`);
+      if (activeIndexerUrl() !== source) { switched = true; break; }
+      rows.push(...p.rows);
+      if (rows.length >= p.total || p.rows.length === 0) break;
+    }
+    if (!switched || attempt >= 1) return rows;
   }
-  return rows;
 }
 
 /**
@@ -164,7 +190,7 @@ async function getAll<T>(path: string): Promise<T[]> {
  * after the first load each poll asks only for the rows after the ones held.
  * If the indexer's count drops (a new database), everything is reloaded.
  */
-const eventCaches = new Map<string, { rows: IndexedEvent[]; load: Promise<IndexedEvent[]> | null }>();
+const eventCaches = new Map<string, { rows: IndexedEvent[]; load: Promise<IndexedEvent[]> | null; source?: string }>();
 function loadEvents(lb: string): Promise<IndexedEvent[]> {
   const base = scope(lb);
   let c = eventCaches.get(base);
@@ -172,9 +198,15 @@ function loadEvents(lb: string): Promise<IndexedEvent[]> {
   const cache = c;
   cache.load ??= (async () => {
     try {
+      // Rows held are offsets into one indexer's list: after a switch between primary and standby, start over.
+      const source = activeIndexerUrl();
+      if (cache.source !== source) { cache.rows = []; cache.source = source; }
       const held = cache.rows.length;
       const p = await getPage<IndexedEvent>(`${base}/events?offset=${held}`);
-      if (p.total < held) cache.rows = await getAll<IndexedEvent>(`${base}/events`);
+      if (activeIndexerUrl() !== source) {
+        cache.rows = await getAll<IndexedEvent>(`${base}/events`);
+        cache.source = activeIndexerUrl();
+      } else if (p.total < held) cache.rows = await getAll<IndexedEvent>(`${base}/events`);
       else {
         if (p.rows.length) cache.rows = [...cache.rows, ...p.rows];
         if (cache.rows.length < p.total) cache.rows = [...cache.rows, ...(await getAll<IndexedEvent>(`${base}/events?offset=${cache.rows.length}`))];

@@ -282,7 +282,9 @@ async function check(c: Claim): Promise<Result> {
           if (r?.status !== 200) problems.push(`${name} ${role}: /ready answered ${r?.status ?? "nothing"}`);
           else if (h?.network !== name || h?.lockbox !== d.lockbox) problems.push(`${name} ${role}: /health serves another deployment`);
           else if ((h?.role ?? "primary") !== role) problems.push(`${name} ${role}: /health says it is the ${h?.role}`);
-          else if (role === "standby") standbys++;
+          else if (role === "standby" && (h?.peer?.url !== d.api.replace(/\/+$/, "") || h?.peer?.healthy !== true)) {
+            problems.push(`${name} standby: watches ${h?.peer?.url ?? "nothing"} (healthy: ${h?.peer?.healthy}), not its primary ${d.api}`);
+          } else if (role === "standby") standbys++;
         }
       }
       return problems.length
@@ -297,6 +299,8 @@ async function check(c: Claim): Promise<Result> {
       const s = m.summary;
       const problems: string[] = [];
       if (dep.lockboxes.length !== c.value) problems.push(`${dep.lockboxes.length} lockboxes recorded, not ${c.value}`);
+      const distinct = new Set(dep.lockboxes.map((b) => b.lockbox)).size;
+      if (distinct !== dep.lockboxes.length) problems.push(`only ${distinct} distinct lockboxes recorded`);
       if (m.factory !== dep.factory) problems.push("the measurement is of another factory");
       if (s.followed !== k.followed || s.waiting !== k.waiting) problems.push(`followed ${s.followed} / waiting ${s.waiting}, not ${k.followed} / ${k.waiting}`);
       if (s.probes !== s.probesServed || s.probes < k.probes) problems.push(`${s.probesServed} of ${s.probes} probes served`);
@@ -324,6 +328,8 @@ async function check(c: Claim): Promise<Result> {
         ...(steps === c.value ? [] : [`${steps} steps, not ${c.value}`]),
         ...(/this keeper takes over/.test(events) ? [] : ["no takeover recorded"]),
         ...(/this keeper stands down/.test(events) ? [] : ["no stand-down recorded"]),
+        // In order: the takeover, then the standby's sweep, then the stand-down.
+        ...(events.search(/takes over/) < events.search(/sweep\(\) paid/) && events.search(/sweep\(\) paid/) < events.search(/stands down/) ? [] : ["takeover, sweep and stand-down are out of order"]),
         ...(sweeps.length ? [] : ["no sweep by the standby recorded"]),
         ...(await allSucceeded(net(k.network), [...txs, ...sweeps])),
       ];

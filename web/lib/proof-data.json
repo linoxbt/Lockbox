@@ -3743,7 +3743,7 @@
     },
     {
       "id": "ts-tests",
-      "claim": "113 TypeScript tests pass (44 core, 69 indexer)",
+      "claim": "115 TypeScript tests pass (44 core, 71 indexer)",
       "evidence": "evidence/tests/js.txt"
     },
     {

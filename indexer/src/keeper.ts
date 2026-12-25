@@ -16,7 +16,7 @@
 // anyone can deploy lockboxes and give the keeper work).
 
 import { Keypair, rpc, scValToNative } from "@stellar/stellar-sdk";
-import { fromStroops, invoke, TxPendingError, view } from "@lockbox/core";
+import { fromStroops, invoke, TxFailedError, TxPendingError, view } from "@lockbox/core";
 import type { Store } from "./db.ts";
 
 export type KeeperOutcome =
@@ -129,6 +129,8 @@ export class Keeper {
         this.#budget?.record(this.#lockbox, undefined);
         return { kind: "pending", hash: e.hash, paid: wouldPay };
       }
+      // A transaction that failed on-chain still paid its fee (review, Dec 25): count it at the cap.
+      if (e instanceof TxFailedError) this.#budget?.record(this.#lockbox, undefined);
       throw e;
     }
   }
@@ -167,10 +169,13 @@ export const DEFAULT_BUDGET: BudgetLimits = { maxTxFee: 1_000_000n, daily: 50_00
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** The key a renewal's spend is kept under: it counts toward the day's total, never toward a lockbox's sweep cap. */
+const renewKey = (lockbox: string) => `renew:${lockbox}`;
+
 /**
  * The keeper's fee budget, shared by the primary lockbox and the fleet (one key pays for all). Spend is kept in the
- * primary's database, so a restart doesn't reset the day's count. A fee that isn't known (a sweep still pending) is
- * counted at the per-transaction cap.
+ * primary's database, so a restart doesn't reset the day's count. A fee that isn't known (a transaction still
+ * pending, or one that failed on-chain, which pays its fee too) is counted at that kind's per-transaction cap.
  */
 export class SpendBudget {
   readonly limits: BudgetLimits;
@@ -219,13 +224,34 @@ export class SpendBudget {
     return why;
   }
 
-  /** Counts a fee paid for `lockbox` (undefined: unknown, counted at the per-transaction cap). */
-  record(lockbox: string, fee: bigint | undefined): void {
+  /**
+   * Counts a fee paid for `lockbox` (undefined: unknown, counted at that kind's per-transaction cap). A renewal's fee
+   * is kept apart from the lockbox's sweeps, so renewing many entries never stops its sweeps (review, Dec 25).
+   */
+  record(lockbox: string, fee: bigint | undefined, kind: "sweep" | "renew" = "sweep"): void {
     this.#roll();
-    const f = fee ?? this.limits.maxTxFee;
+    const f = fee ?? (kind === "renew" ? this.limits.maxRenewFee : this.limits.maxTxFee);
+    const key = kind === "renew" ? renewKey(lockbox) : lockbox;
     this.#total += f;
-    this.#by.set(lockbox, (this.#by.get(lockbox) ?? 0n) + f);
-    this.#store.addSpend(this.#day, lockbox, f);
+    this.#by.set(key, (this.#by.get(key) ?? 0n) + f);
+    this.#store.addSpend(this.#day, key, f);
+  }
+
+  /**
+   * Sends a renewal within the budget: refuses past the day's total, and counts its fee whether it lands, fails
+   * on-chain (it still paid) or is left pending (counted at the renewal cap).
+   */
+  async renew<T extends { fee?: bigint }>(lockbox: string, send: () => Promise<T>): Promise<T> {
+    const refused = this.refuses(lockbox, "renew");
+    if (refused) throw new Error(refused);
+    try {
+      const sent = await send();
+      this.record(lockbox, sent.fee, "renew");
+      return sent;
+    } catch (e) {
+      if (e instanceof TxFailedError || e instanceof TxPendingError) this.record(lockbox, undefined, "renew");
+      throw e;
+    }
   }
 
   /** For /health. */
@@ -240,7 +266,7 @@ export class SpendBudget {
       maxTxFeeXlm: fromStroops(cap),
       maxRenewFeeXlm: fromStroops(this.limits.maxRenewFee),
       exhausted: this.#total + cap > this.limits.daily,
-      lockboxesAtCap: [...this.#by.values()].filter((v) => v + cap > this.limits.perLockboxDaily).length,
+      lockboxesAtCap: [...this.#by].filter(([k, v]) => !k.startsWith("renew:") && v + cap > this.limits.perLockboxDaily).length,
     };
   }
 }

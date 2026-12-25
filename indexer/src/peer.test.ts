@@ -51,3 +51,19 @@ test("time passing between checks never turns the standby's keeper on by itself"
   await w.check(); // a check confirms it is still down
   assert.equal(w.keeperActive(), true);
 });
+
+test("a peer that is the wrong network, lockbox or another standby counts as down", async () => {
+  const expect = { network: "testnet", lockbox: "CLB" };
+  const ok = { ready: true, keeper: "on", network: "testnet", lockbox: "CLB", role: "primary" };
+  for (const [body, why] of [
+    [{ ...ok, network: "mainnet" }, /serves mainnet/],
+    [{ ...ok, lockbox: "COTHER" }, /lockbox COTHER/],
+    [{ ...ok, role: "standby" }, /is a standby/],
+  ] as const) {
+    const w = new PeerWatch("https://p.example", { fetch: reply(200, body), now: () => 0, takeoverMs: 0, expect });
+    assert.equal(await w.check(), false);
+    assert.match(w.status().lastError ?? "", why);
+  }
+  const w = new PeerWatch("https://p.example", { fetch: reply(200, ok), now: () => 0, expect });
+  assert.equal(await w.check(), true);
+});

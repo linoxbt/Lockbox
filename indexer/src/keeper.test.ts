@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TxPendingError } from "@lockbox/core";
+import { TxFailedError, TxPendingError } from "@lockbox/core";
 import { Keeper, type KeeperChain } from "./keeper.ts";
 
 function chain(wouldPay: bigint, owed: bigint, sweep?: () => Promise<{ hash: string; ledger: number; paid: bigint }>) {
@@ -96,7 +96,7 @@ test("the fee budget stops sweeps past the daily total and the per-lockbox cap, 
   now += 86_400_000;
   assert.equal(again.refuses("CA"), null);
   // A renewal has its own cap and is held to the daily total only: a lockbox past its sweep cap still renews.
-  again.record("CA", 240n);
+  again.record("CA", 240n); // a sweep
   assert.match(again.refuses("CA") ?? "", /lockbox's daily fee budget/);
   assert.equal(again.refuses("CA", "renew"), null);
   again.record("CB", 300n);
@@ -132,4 +132,32 @@ test("a pending sweep that landed paying nothing is 'noop', not 'expired'; a fai
   assert.deepEqual(by, { landed: "noop", failed: "failed", unknown: "pending" });
   await settlePending(st, async () => ({ status: "NOT_FOUND" }), Date.now() + 11 * 60_000);
   assert.equal(st.keeperRuns().find((r) => r.txHash === "unknown")!.status, "expired");
+});
+
+test("renewals never use up a lockbox's sweep cap, and failed or pending transactions still count (review, Dec 25)", async () => {
+  const st = new Store(":memory:", "CPRIMARY");
+  let now = Date.parse("2026-12-25T10:00:00Z");
+  const limits = { maxTxFee: 100n, daily: 10_000n, perLockboxDaily: 250n, maxRenewFee: 400n };
+  const budget = new SpendBudget(st, limits, () => now);
+  // Nine renewals of 45 on one lockbox: 405, past its 250 sweep cap, but renewals are kept apart.
+  for (let i = 0; i < 9; i++) await budget.renew("CA", async () => ({ hash: `r${i}`, fee: 45n }));
+  assert.equal(budget.refuses("CA"), null, "the lockbox still sweeps");
+  assert.equal(budget.status().spentXlm, "0.0000405");
+  assert.equal(budget.status().lockboxesAtCap, 0);
+  // A restart reads them back the same way.
+  const again = new SpendBudget(st, limits, () => now);
+  assert.equal(again.refuses("CA"), null);
+  // A renewal that fails on-chain or is left pending is counted at the renewal cap, and the error still surfaces.
+  await assert.rejects(again.renew("CB", async () => { throw new TxFailedError("hf", "resource limit exceeded"); }), TxFailedError);
+  await assert.rejects(again.renew("CB", async () => { throw new TxPendingError("hp", "slow"); }), TxPendingError);
+  assert.equal(again.status().spentXlm, "0.0001205", "405 + 400 + 400");
+  // One that fails before it is sent (simulation) paid nothing.
+  await assert.rejects(again.renew("CB", async () => { throw new Error("simulation failed"); }));
+  assert.equal(again.status().spentXlm, "0.0001205");
+  // A sweep that fails on-chain counts at the sweep cap.
+  const failing = new Keeper(chain(5_000_000n, 5_000_000n, async () => { throw new TxFailedError("hs", "failed"); }).c, { budget: again, lockbox: "CC", minIntervalMs: 0 });
+  await assert.rejects(failing.run(), TxFailedError);
+  assert.equal(again.status().spentXlm, "0.0001305");
+  now += 86_400_000;
+  assert.equal(again.status().spentXlm, "0");
 });

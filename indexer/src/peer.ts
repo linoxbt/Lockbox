@@ -23,6 +23,7 @@ export class PeerWatch {
   readonly #fetch: Fetch;
   readonly #now: () => number;
   readonly #takeoverMs: number;
+  readonly #expect: { network: string; lockbox: string } | null;
   #healthy: boolean | null = null;
   #lastHealthy: number | null = null;
   #unhealthySince: number | null = null;
@@ -30,7 +31,8 @@ export class PeerWatch {
   #lastCheck: number | null = null;
   #lastError: string | null = null;
 
-  constructor(url: string, opts: { fetch?: Fetch; now?: () => number; takeoverMs?: number } = {}) {
+  constructor(url: string, opts: { fetch?: Fetch; now?: () => number; takeoverMs?: number; expect?: { network: string; lockbox: string } } = {}) {
+    this.#expect = opts.expect ?? null;
     this.#url = url.replace(/\/+$/, "");
     this.#fetch = opts.fetch ?? ((u, i) => fetch(u, i));
     this.#now = opts.now ?? Date.now;
@@ -39,14 +41,22 @@ export class PeerWatch {
 
   /**
    * Reads the peer's /health. Healthy means it answers, is caught up (`ready`), runs its keeper and that keeper is not
-   * failing: a primary that is up but can't sweep (out of XLM, a stuck key) needs the standby just the same.
+   * failing: a primary whose keeper is failing (a stuck RPC, a bad deploy) needs the standby just the same. Both use the same
+   * keeper key (D-080), so a key out of XLM stops both: that is for the low-balance warning, not failover.
    */
   async check(): Promise<boolean> {
     let ok = false;
     try {
       const res = await this.#fetch(`${this.#url}/health`, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const h = (await res.json()) as { ready?: unknown; keeper?: unknown; keeperFailingSince?: unknown };
+      const h = (await res.json()) as { ready?: unknown; keeper?: unknown; keeperFailingSince?: unknown; network?: unknown; lockbox?: unknown; role?: unknown };
+      // The peer must be this network's primary for this lockbox: a URL pointing at this standby itself, another
+      // standby or the other network would otherwise look healthy forever (review, Dec 25). A wrong peer counts as
+      // down, so the keeper still works, and lastError says why.
+      if (this.#expect && (h.network !== this.#expect.network || h.lockbox !== this.#expect.lockbox)) {
+        throw new Error(`the peer serves ${String(h.network)} lockbox ${String(h.lockbox)}, not ${this.#expect.network} ${this.#expect.lockbox}`);
+      }
+      if (h.role === "standby") throw new Error("the peer is a standby, not the primary");
       if (h.ready !== true) throw new Error("not ready");
       if (h.keeper !== "on") throw new Error("its keeper is off");
       if (h.keeperFailingSince) throw new Error(`its keeper is failing since ${String(h.keeperFailingSince)}`);

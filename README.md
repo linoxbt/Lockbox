@@ -21,7 +21,7 @@ trust Maya to pay anyone back, so a lender can say yes.
 | What was checked | Result | Record |
 |---|---|---|
 | Contract tests | 118 pass | [tests/contracts.txt](evidence/tests/contracts.txt) |
-| TypeScript tests | 113 pass | [tests/js.txt](evidence/tests/js.txt) |
+| TypeScript tests | 115 pass | [tests/js.txt](evidence/tests/js.txt) |
 | Browser test on live testnet | 38 steps pass; its 17 transactions all succeeded | [browser-e2e log](evidence/testnet/browser-e2e-2026-12-25.log) |
 | The same test with the primary indexer down | 38 steps pass on the standby; its keeper took over in 52 s and made the sweep, then stood down when the primary returned | [failover record](evidence/testnet/failover-2026-12-25/README.md) |
 | 600 lockboxes from one factory on testnet | The indexer follows 500 and queues 99; ready 19 s from a cold start; a pass over all 500 takes 1.4 s in 100 RPC calls; 12 of 12 new invoices served within 5.1 s | [fleet load record](evidence/testnet/fleet-load-2026-12-25/README.md) |

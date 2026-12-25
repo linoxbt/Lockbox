@@ -11,7 +11,7 @@ import { Start } from "@/components/start.tsx";
 import { read, sc, send, server, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll, withTimeout } from "@/lib/hooks.ts";
-import { indexer, indexerBase, type BookEntry, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
+import { checklistIndexer, indexer, type BookEntry, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
 import { financings } from "@/lib/describe.ts";
 import { isAddress, loadCore, loadLockbox, type Core, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
@@ -27,7 +27,7 @@ const checklistFor = (r: Request, financier: string, lb: string, fromLedger: num
   withTimeout(preAdvanceChecklist({
     server, passphrase: CONFIG.passphrase, factory: CONFIG.factory, usdcSac: CONFIG.usdcSac, lockbox: lb,
     invoiceId: BigInt(r.invoice_id), financier, principal: BigInt(r.principal), fee: BigInt(r.fee), seq: BigInt(r.seq),
-    indexerUrl: indexerBase(lb), fromLedger,
+    ...checklistIndexer(lb), fromLedger,
   }), CHECKLIST_TIMEOUT_MS, "The checks");
 
 /** Where this browser keeps the lockboxes the indexer last named for a lender, to read them from the chain when the

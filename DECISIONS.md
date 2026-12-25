@@ -1950,3 +1950,32 @@ standby's keeper takes over; it hands back at the first healthy check. `/health`
   standby could report itself active without a check that still saw the primary down.
 - **Unverified:** a regional outage on Railway; the hosted standbys' takeover (their window is 180 s, and the primaries
   were not stopped). During the window, payments land in the lockbox but wait for a sweep.
+
+## D-081 Fixes from the final review of D-079 and D-080 (Dec 25)
+
+An independent review of the D-079/D-080 commit (`2088470`) found nothing critical. Fixed:
+
+- **Renewals stopped a lockbox's sweeps.** Renewal fees were refused against the daily total only, as D-079 says, but
+  recorded against the lockbox's sweep cap: nine renewals of 0.045 XLM used up a lockbox's 0.5 XLM and stopped its
+  sweeps for the day, and the keeper reported "skipped", not failing, so the standby would not take over either.
+  Renewal spend is now kept under its own key (`renew:<lockbox>`), counted in the day's total only, through one
+  `SpendBudget.renew()` used by both the primary's and the fleet's upkeep.
+- **Fees of failed transactions weren't counted.** A transaction that fails on-chain still pays its fee. A failed
+  sweep now counts at the sweep cap, and a failed or pending renewal at the renewal cap; one refused before sending
+  (simulation) counts nothing.
+- **The lender's checklist bypassed failover.** It read the indexer with plain `fetch` from a base chosen once. It now
+  reads through the same failover as every other request (`checklistIndexer`), keeping each answer's HTTP status.
+- **The standby didn't check which indexer it watched.** A peer URL pointing at itself, the other standby or the other
+  network looked healthy forever. The peer must now report this network and lockbox and not be a standby; otherwise
+  it counts as down (so a keeper still works) and `/health`'s `peer.lastError` says why. `pnpm verify` checks that each
+  hosted standby watches its own primary and finds it healthy.
+- **Cached events across a switch.** The app's event cache and paged lists use row offsets, which belong to one
+  indexer. Both now start over when the page moves between the primary and the standby.
+- **"Keeper on" on an idle standby.** A standby's `/health` (and each fleet member's) reports `keeper: "standby"` while
+  the primary's keeper does the work; the status page shows "Standby".
+- **Verify:** the load-test record must list distinct lockboxes, and the failover record must show the takeover, the
+  standby's sweep and the stand-down in that order.
+- **Not fixed (low):** the primary and fleet keeper loops share the budget without a lock, so near the cap both can
+  pass the check and overshoot the day's total by at most one renewal plus one sweep fee.
+- **Checked:** 115 TypeScript tests (44 core, 71 indexer; new: renewal spend kept apart, failed and pending fees,
+  the peer's identity); typecheck.

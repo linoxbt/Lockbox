@@ -58,6 +58,8 @@ export interface FleetConfig {
   budget?: SpendBudget;
   /** An RPC that keeps older ledgers (INDEXER_ARCHIVE_RPC_URL): repairs factory-scan gaps. */
   archive?: rpc.Server | null;
+  /** On a standby (D-080): "standby" while its keeper is idle, for /health. Absent on a primary. */
+  keeperState?: () => "on" | "standby";
   /** Ledgers without any event (and no open request or financing) before a member counts as idle (default 30 days). */
   idleLedgers?: number;
   /** A member followed for less than this is never displaced (default 1 hour), so two can't evict each other in turn. */
@@ -162,6 +164,7 @@ export class Member {
   readonly store: Store;
   readonly ingestor: Ingestor;
   readonly #keeper: Keeper | null;
+  readonly #keeperState: (() => "on" | "standby") | undefined;
   readonly #gate = new ActivityGate();
   ready = false;
   lastSuccessMs = 0;
@@ -180,6 +183,7 @@ export class Member {
   constructor(server: rpc.Server, cfg: FleetConfig, info: MemberInfo, now = Date.now()) {
     this.info = info;
     this.addedAtMs = now;
+    this.#keeperState = cfg.keeperState;
     this.store = new Store(resolve(cfg.dataDir, `indexer-${info.lockbox}.sqlite`), info.lockbox);
     const other = this.store.getMeta("lockbox");
     if (other && other !== info.lockbox) {
@@ -268,7 +272,7 @@ export class Member {
       historyGap: this.store.getMeta("history_gap"),
       historyGapUntil: this.store.getMeta("history_gap_until") ? Number(this.store.getMeta("history_gap_until")) : null,
       historyGaps: this.store.gaps({ open: true }).map((g) => ({ from: g.from, to: g.to, why: g.why })),
-      keeper: this.#keeper ? "on" : "off",
+      keeper: this.#keeper ? (this.#keeperState?.() ?? "on") : "off",
       keeperLastRunAt: this.keeperLastRunAt,
       keeperLastError: this.keeperLastError,
       keeperXlm,
@@ -765,11 +769,8 @@ export class Fleet {
       m.upkeepCheckedMs = this.#now();
       const lb = m.info.lockbox;
       const paid = async (contract: string, arg: xdr.ScVal) => {
-        const refused = budget?.refuses(lb, "renew");
-        if (refused) throw new Error(refused);
-        const sent = await invoke(s, p, signer, contract, "extend", [arg], [], { maxFee });
-        budget?.record(lb, sent.fee);
-        return sent.hash;
+        const send = () => invoke(s, p, signer, contract, "extend", [arg], [], { maxFee });
+        return (budget ? await budget.renew(lb, send) : await send()).hash;
       };
       try {
         const ids = { lockbox: lb, factory: f, business: m.info.business };
