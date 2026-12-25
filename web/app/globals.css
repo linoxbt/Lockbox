@@ -682,3 +682,29 @@ html.motion .l-foot-status::before, html.motion .dash-chip i, html.motion .hot-c
 .start-foot { display: flex; justify-content: flex-end; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
 .demo-stats { margin: 4px 0 18px; }
 #demo h3 { margin: 18px 0 8px; }
+
+/* Collapsible sidebar: folds to a rail of icons; the grid column follows --side. */
+.app { transition: grid-template-columns 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.app.folded { --side: 72px; }
+.side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 2px; }
+.side-top .brand { padding: 4px 10px 0; }
+.side-fold { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; transition: background 0.25s, color 0.25s; }
+.side-fold:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.side-fold:focus-visible { outline: 2px solid var(--blue, #3b82f6); outline-offset: 2px; }
+.app.folded .side { padding: 22px 10px 18px; align-items: center; }
+.app.folded .side-top { flex-direction: column; gap: 14px; padding: 0; }
+.app.folded .side-top .brand { padding: 0; }
+.app.folded .side-nav { justify-items: center; width: 100%; }
+.app.folded .side-h { font-size: 0; padding: 10px 0 4px; }
+.app.folded .side-h::after { content: ""; display: block; width: 18px; height: 1px; margin: 0 auto; background: var(--line); }
+.app.folded .side-nav a { width: 44px; height: 40px; justify-content: center; padding: 0; gap: 0; }
+.app.folded .side-label, .app.folded .side-nav .count, .app.folded .side-nav .badge, .app.folded .side-box { display: none; }
+.app.folded .side-foot { padding: 14px 0 0; justify-items: center; width: 100%; }
+.app.folded .side-foot .sync { font-size: 0; gap: 0; }
+.app.folded .side-foot .netswitch { flex-direction: column; width: auto; border-radius: 14px; }
+.app.folded .side-foot .netswitch button { font-size: 0; width: 34px; height: 26px; padding: 0; border-radius: 10px; }
+.app.folded .side-foot .netswitch button::before { content: attr(data-short); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .app { transition: none; } }
+.start-fund { display: grid; gap: 8px; justify-items: start; margin: 4px 0 18px; }
+.start-fund .addr.block { font-size: 13px; word-break: break-all; text-align: left; }
+.app.folded .side-foot .netchip { display: none; }

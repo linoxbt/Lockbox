@@ -103,7 +103,7 @@ const dev = !process.argv.includes("build") && !process.argv.includes("start") &
 // http is allowed only for a local indexer in development.
 const origin = (u: string | undefined) => { try { return new URL(u ?? "").origin; } catch { return null; } };
 const connectHosts = [...new Set([testnet, mainnet].flatMap((n) => [origin(n?.rpcUrl), origin(n?.indexerUrl)])
-  .concat("https://horizon.stellar.org")
+  .concat("https://horizon.stellar.org", "https://friendbot.stellar.org")
   .filter((o): o is string => !!o && o !== "null"))];
 
 const csp = [

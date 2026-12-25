@@ -5,8 +5,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Icon } from "./icons.tsx";
-import { TxButton } from "./ui.tsx";
-import { sc, send } from "@/lib/chain.ts";
+import { Addr, TxButton } from "./ui.tsx";
+import { sc, send, server } from "@/lib/chain.ts";
+import { usePoll } from "@/lib/hooks.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 import { useWorkspace } from "@/lib/workspace.tsx";
@@ -67,6 +68,12 @@ function CreateLockbox({ address }: { address: string }) {
   const [cap, setCap] = useState("80");
   const pct = Number(cap);
   const valid = /^\d{1,3}$/.test(cap) && pct >= 1 && pct <= 100;
+  // Stellar creates an account only when it first receives XLM; until then it can't sign anything, so say so first.
+  const acct = usePoll(() => server.getAccount(address).then(() => true, (e: unknown) => {
+    if (e instanceof Error && /not found/i.test(e.message)) return false;
+    throw e;
+  }), 6000, [address]);
+  if (acct.data === false) return <FundWallet address={address} onFunded={() => void acct.reload()} />;
   return (
     <div className="start-body">
       <span className="start-icon"><Icon.Lock size={22} /></span>
@@ -83,6 +90,43 @@ function CreateLockbox({ address }: { address: string }) {
         run={() => send(address, CONFIG.factory, "deploy", [sc.addr(address), sc.u32(pct * 100)])}
         onDone={() => ws.refresh()}
       />
+    </div>
+  );
+}
+
+/** A wallet Stellar hasn't created yet: it needs XLM before it can create a lockbox. */
+function FundWallet({ address, onFunded }: { address: string; onFunded: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const friendbot = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await fetch(`https://friendbot.stellar.org/?addr=${address}`, { signal: AbortSignal.timeout(30_000) });
+      if (!r.ok && r.status !== 400) throw new Error(`Friendbot: HTTP ${r.status}`);
+      onFunded();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="start-body" data-testid="fund-wallet">
+      <span className="start-icon"><Icon.Wallet size={22} /></span>
+      <h2>Unfunded wallet</h2>
+      <div className="start-fund">
+        <span className="muted small">{CONFIG.mainnet ? "Send 2 XLM to" : "Address"}</span>
+        <Addr value={address} full />
+      </div>
+      {CONFIG.mainnet ? null : (
+        <div className="row-actions">
+          <button type="button" className="btn btn-primary" onClick={() => void friendbot()} disabled={busy} data-testid="friendbot">
+            {busy ? "Funding…" : "Get test XLM"}
+          </button>
+          {err ? <span className="err small">{err}</span> : null}
+        </div>
+      )}
     </div>
   );
 }

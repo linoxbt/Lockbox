@@ -1693,3 +1693,16 @@ an address is labelled Address, not "Payment address, unique to this invoice".
   build, the browser end-to-end on testnet 36 of 36 against the new indexer, a fresh testnet account through the browser
   (start screen on every work page, Create lockbox, first invoice shown Unpaid by the indexer in 16 s, empty lender,
   proof page's demo section, pay page), and the 10-page sweep on both networks at desktop and phone width.
+
+## D-075 A collapsible sidebar, and an unfunded wallet told so before it signs (Dec 25)
+
+- **Sidebar:** a button beside the logo folds the sidebar to a 72 px rail of icons (each with its name on hover) and
+  back; the choice is kept per browser (`localStorage`, read after mount so the first render matches the server's).
+  Folded, the sync dot and a T / M network switch stay.
+- **Finding (owner):** a wallet Stellar has never funded saw "This account doesn't exist on Stellar mainnet yet" only
+  after pressing Create lockbox. The account is created by its first XLM, so nothing can be signed before that. The
+  create step now checks the account first and shows "Unfunded wallet" with the address: on mainnet "Send 2 XLM to"
+  (1 XLM keeps the account, a lockbox deploy cost 0.11 XLM in fees), on testnet a "Get test XLM" button (Friendbot,
+  added to the Content-Security-Policy).
+- **Checked:** a new testnet keypair in the browser: Unfunded wallet, Get test XLM, Create lockbox, the desk; the
+  sidebar folds to 72 px, stays folded after a reload and expands to 248 px; no page errors.

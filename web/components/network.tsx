@@ -56,6 +56,7 @@ export function NetworkSwitch({ compact = false }: { compact?: boolean }) {
           onClick={() => pick(n)}
           title={n === "mainnet" ? "Stellar mainnet: real USDC. The contracts have not had an outside security audit: use small amounts." : "Stellar testnet: test money only"}
           data-testid={`network-${n}`}
+          data-short={n === "mainnet" ? "M" : "T"}
         >
           {n === "mainnet" ? "Mainnet" : "Testnet"}
         </button>

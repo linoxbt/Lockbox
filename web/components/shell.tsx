@@ -6,11 +6,11 @@
 // payment belongs to: the lender while the lockbox is locked, else the business.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Activity } from "./activity.tsx";
 import { SiteFooter } from "./footer.tsx";
 import { Icon } from "./icons.tsx";
-import { Logo } from "./logo.tsx";
+import { Logo, Mark } from "./logo.tsx";
 import { MENU, SiteMenu } from "./menu.tsx";
 import { NetworkSwitch } from "./network.tsx";
 import { Addr } from "./ui.tsx";
@@ -84,6 +84,8 @@ export function describe(s: LockState): { word: string; text: string; locked: bo
 }
 
 // One icon per page in the sidebar.
+const FOLD_KEY = "lockbox.sidebar.folded";
+
 const ICONS: Record<string, (p: { size?: number }) => ReactNode> = {
   "/overview": Icon.Overview, "/business": Icon.Invoice, "/financier": Icon.Bank, "/activity": Icon.Clock,
   "/verify": Icon.Shield, "/protocol": Icon.Lock, "/proof": Icon.Check, "/status": Icon.Trend,
@@ -99,10 +101,30 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
     return null;
   };
 
+  // The sidebar folds to icons; the choice is kept per browser (read after mount, so the first render matches the server's).
+  const [folded, setFolded] = useState(false);
+  useEffect(() => { try { setFolded(localStorage.getItem(FOLD_KEY) === "1"); } catch { /* storage off */ } }, []);
+  const fold = () => {
+    const next = !folded;
+    setFolded(next);
+    try { localStorage.setItem(FOLD_KEY, next ? "1" : "0"); } catch { /* storage off */ }
+  };
+
   return (
-    <div className="app">
+    <div className={`app${folded ? " folded" : ""}`}>
       <aside className="side">
-        <Brand />
+        <div className="side-top">
+          {folded
+            ? <Link href="/" className="brand" aria-label="Lockbox home"><Mark size={24} /></Link>
+            : <Brand />}
+          <button type="button" className="side-fold" onClick={fold} aria-label={folded ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!folded} title={folded ? "Expand" : "Collapse"} data-testid="side-fold">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" />
+              <path d={folded ? "M13.5 10l2 2-2 2" : "M16 10l-2 2 2 2"} />
+            </svg>
+          </button>
+        </div>
         <nav className="side-nav" aria-label="Pages">
           {MENU.map((g) => (
             <div key={g.title} className="side-group">
@@ -111,8 +133,8 @@ function AppShell({ path, children }: { path: string; children: ReactNode }) {
                 const on = [i.href, ...(i.also ?? [])].some((p) => path.startsWith(p));
                 const I = ICONS[i.href];
                 return (
-                  <Link key={i.href} href={i.href} className={on ? "active" : ""} aria-current={on ? "page" : undefined}>
-                    {I ? <I size={17} /> : null}{i.label}{extra(i.href)}
+                  <Link key={i.href} href={i.href} className={on ? "active" : ""} aria-current={on ? "page" : undefined} title={folded ? i.label : undefined}>
+                    {I ? <I size={17} /> : null}<span className="side-label">{i.label}</span>{extra(i.href)}
                   </Link>
                 );
               })}
