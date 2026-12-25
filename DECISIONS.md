@@ -1706,3 +1706,19 @@ an address is labelled Address, not "Payment address, unique to this invoice".
   added to the Content-Security-Policy).
 - **Checked:** a new testnet keypair in the browser: Unfunded wallet, Get test XLM, Create lockbox, the desk; the
   sidebar folds to 72 px, stays folded after a reload and expands to 248 px; no page errors.
+
+## D-076 Full live end-to-end on both networks after the wallet-scoped app (Dec 25)
+
+- **Offline:** 118 contract tests, clippy and `cargo fmt` clean, typecheck clean, 80 TypeScript tests, all passing.
+- **Testnet:** the scripted demo passes (12 transactions, 8 wrong moves refused, invoices 63 and 64); the browser
+  end-to-end passes 36 of 36 steps against the hosted backend; a new keypair goes Unfunded wallet, Get test XLM,
+  Create lockbox, desk (D-075).
+- **Mainnet, real USDC:** the advance run passes 12 of 12 first time through the hosted site (`d9004ac`) with every
+  transaction approved in Varial (invoice 10, 0.30 USDC: advanced 0.20 + 0.01 fee, repaid 0.21 by the keeper from the
+  client's payment, 0.09 withdrawn). 6 setup and 7 run transactions are in
+  `evidence/mainnet/browser-2026-12-24/transactions.json` (receipts `advance/31` to `37`, screenshots in
+  `evidence/mainnet/browser-2026-12-25-0904/`, record `evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json`).
+  Both throwaway wallets were closed back into the owner's wallet: 0.70 USDC as before, 0.129 XLM of fees.
+- **Numbers:** the live runs now total 54 real-USDC transactions (49 signed in the wallet) and the mainnet ledger 166
+  transactions (148, plus this run's 13 and the 5 that closed its wallets). Claims, README and the proof page's data
+  are updated, and `pnpm verify` holds all 12 claims.

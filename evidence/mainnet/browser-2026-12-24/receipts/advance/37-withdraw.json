@@ -1,0 +1,36 @@
+{
+  "what": "advance run: withdraw what is left after repayment",
+  "proves": "The business took out only what belongs to it: USDC the lockbox holds for nobody else, with no financing open.",
+  "network": "Stellar mainnet",
+  "hash": "520e1d49e59903f831b18527ffbbcc6c5ab365934de8ac258657bd3f8f72391b",
+  "explorer": "https://stellar.expert/explorer/public/tx/520e1d49e59903f831b18527ffbbcc6c5ab365934de8ac258657bd3f8f72391b",
+  "ledger": 66179654,
+  "time": "2026-12-25T09:08:28Z",
+  "status": "success",
+  "feeXlm": "0.0007144",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "withdraw",
+  "arguments": [
+    "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK (business)",
+    "900000"
+  ],
+  "usdcTransfers": [
+    {
+      "from": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+      "fromRole": "lockbox contract",
+      "to": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+      "toRole": "business",
+      "amount": "0.0900000 USDC"
+    }
+  ],
+  "runRecord": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+  "step": "12",
+  "screens": {
+    "app": null,
+    "walletPrompt": null
+  }
+}

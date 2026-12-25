@@ -1,0 +1,30 @@
+{
+  "what": "advance run: request a 0.20 USDC advance with a 0.01 fee",
+  "proves": "The business named this lender and these terms. Withdrawals stay locked until the request is revoked or the financing closes.",
+  "network": "Stellar mainnet",
+  "hash": "37b252637fd03df00ff7ea71adea28dfcaacda004cce822ab3d04e997d2705d3",
+  "explorer": "https://stellar.expert/explorer/public/tx/37b252637fd03df00ff7ea71adea28dfcaacda004cce822ab3d04e997d2705d3",
+  "ledger": 66179627,
+  "time": "2026-12-25T09:06:13Z",
+  "status": "success",
+  "feeXlm": "0.0381963",
+  "signedBy": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
+  "signedByRole": "business",
+  "signedWith": "Varial 5.55.0 browser extension (formerly Freighter), approved in its own prompt",
+  "contract": "CCXDOPVKUOMAASLJY3GD4O3SBVHIDL6KNBVFRDCXBXXYTNFTR2HOIQ4V",
+  "contractRole": "the business's lockbox",
+  "function": "request_advance",
+  "arguments": [
+    "10",
+    "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B (live-fin-1)",
+    "2000000",
+    "100000"
+  ],
+  "usdcTransfers": [],
+  "runRecord": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+  "step": "6",
+  "screens": {
+    "app": null,
+    "walletPrompt": null
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "what": "Every mainnet transaction of the Dec 24 live browser runs (overnight, the afternoon advance run on invoice 7, the evening advance run on invoice 8 through the Swiper-rebuilt app, and the late-evening advance run on invoice 9 through the lighter landing page), read from Horizon: the setup that created and funded the throwaway wallets, then each run transaction with the run record and step it belongs to. Transactions sent to these wallets by other accounts are left out: see address-poisoning.json.",
+  "what": "Every mainnet transaction of the Dec 24 and 25 live browser runs (overnight, the afternoon advance run on invoice 7, the evening advance run on invoice 8 through the Swiper-rebuilt app, the late-evening advance run on invoice 9 through the lighter landing page, and the Dec 25 advance run on invoice 10 through the wallet-scoped app), read from Horizon: the setup that created and funded the throwaway wallets, then each run transaction with the run record and step it belongs to. Transactions sent to these wallets by other accounts are left out: see address-poisoning.json.",
   "wallets": {
     "business": "GBBTIHTMSPJ6YBDLCHCFNR2H6A2ICXFEGPKU246K3TQWO3VOF67UWOHK",
     "live-fin-1": "GBXTCMS6B55YWNN27E4CCYLFR2ZMPPZTYCWYTPFPMRHI64MJ4IGQIW6B",
@@ -12,13 +12,13 @@
     "keeper-2": "GDE4TSB4KJQVURP2BF76IVAPEMOXNKUERUQJ2SKKX4ZXN7HD4OYVZK6L"
   },
   "summary": {
-    "setupTransactions": 35,
-    "runTransactions": 47,
-    "signedInVarial": 43,
-    "keeper": 4,
+    "setupTransactions": 41,
+    "runTransactions": 54,
+    "signedInVarial": 49,
+    "keeper": 5,
     "allSuccessful": true,
-    "feesStroops": 8603628,
-    "runFeesStroops": 8600028
+    "feesStroops": 9909083,
+    "runFeesStroops": 9904883
   },
   "transactions": [
     {
@@ -1061,6 +1061,170 @@
       "hash": "bd79b9b8f4bf0710f421e01dc958c552a15149948d1ebf6c3a7aaa8d5f7238f3",
       "ledger": 66171451,
       "at": "2026-12-24T21:44:47Z",
+      "successful": true,
+      "feeStroops": 7144
+    },
+    {
+      "phase": "setup",
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "what": "create live-fin-1 with 1.6 XLM",
+      "hash": "accdbcd96feba996270fdea5184dbcdcfc544dd9d2ce9705d8016f97c96f1bfd",
+      "ledger": 66179586,
+      "at": "2026-12-25T09:02:48Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "setup",
+      "signedBy": "live-fin-1",
+      "signedWith": "Stellar CLI",
+      "what": "live-fin-1: USDC trustline",
+      "hash": "49c64551bf9735eda7d1e4a082eb0c11acd978031f7ba52bc750fa54970d017e",
+      "ledger": 66179589,
+      "at": "2026-12-25T09:03:03Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "setup",
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "what": "send 0.21 USDC to live-fin-1",
+      "hash": "3164cdcc0964a95e0fb57226399c540d20df4f9ecea69c9455eb7f0ea4f5599a",
+      "ledger": 66179592,
+      "at": "2026-12-25T09:03:18Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "setup",
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "what": "create live-client-1 with 1.6 XLM",
+      "hash": "2a09a72e6df777a293060bf8f89bfe7e9c599fc4bcb972cbd5bc5c7090e28c26",
+      "ledger": 66179594,
+      "at": "2026-12-25T09:03:28Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "setup",
+      "signedBy": "live-client-1",
+      "signedWith": "Stellar CLI",
+      "what": "live-client-1: USDC trustline",
+      "hash": "46d884f8360614adaa4c8a9addd2e16f6c9e79833f27f5a6d829a64779102e93",
+      "ledger": 66179596,
+      "at": "2026-12-25T09:03:38Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "setup",
+      "signedBy": "business",
+      "signedWith": "Stellar CLI",
+      "what": "send 0.30 USDC to live-client-1",
+      "hash": "6f2ad4fcf7f7be1ada7da813a6ebc8242d55784d89c7f64e917dae6f225618ea",
+      "ledger": 66179598,
+      "at": "2026-12-25T09:03:48Z",
+      "successful": true,
+      "feeStroops": 100
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "3",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "create a 0.30 USDC invoice for the client",
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "hash": "e4f03008220271df7829beb1e0354a0e0faef26baf974e7901ae47eca7e1391b",
+      "ledger": 66179607,
+      "at": "2026-12-25T09:04:33Z",
+      "successful": true,
+      "feeStroops": 863548
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "5",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "acknowledge the invoice with its number",
+      "signedBy": "live-client-1",
+      "signedWith": "Varial",
+      "hash": "d7537c779809a49d34cae18cb8b17cc0e0417bd5452ace2a804e4975734aab8e",
+      "ledger": 66179613,
+      "at": "2026-12-25T09:05:03Z",
+      "successful": true,
+      "feeStroops": 4034
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "6",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "request a 0.20 USDC advance with a 0.01 fee",
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "hash": "37b252637fd03df00ff7ea71adea28dfcaacda004cce822ab3d04e997d2705d3",
+      "ledger": 66179627,
+      "at": "2026-12-25T09:06:13Z",
+      "successful": true,
+      "feeStroops": 381963
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "8",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "advance 0.20 USDC to the business",
+      "signedBy": "live-fin-1",
+      "signedWith": "Varial",
+      "hash": "6e7d9aaadd7bb7decc1dd1b8df369b450684733fda2bb8c2070a4a3f1f830850",
+      "ledger": 66179644,
+      "at": "2026-12-25T09:07:38Z",
+      "successful": true,
+      "feeStroops": 31039
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "10",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "pay the invoice in full: 0.30 USDC",
+      "signedBy": "live-client-1",
+      "signedWith": "Varial",
+      "hash": "6b6ba3fd98ae34ed063f4ecb8f603de608a5cfd6ca8c20b85dc2d508af8d163f",
+      "ledger": 66179648,
+      "at": "2026-12-25T09:07:58Z",
+      "successful": true,
+      "feeStroops": 6718
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "11",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "the keeper repays the financier from the payment (financing settles)",
+      "signedBy": "keeper-2",
+      "signedWith": "keeper (no wallet)",
+      "hash": "67c73c98d2ec873b9fedd8f6c6247dc34b466e89c587bc9752f9b54aa6d40c6f",
+      "ledger": 66179651,
+      "at": "2026-12-25T09:08:13Z",
+      "successful": true,
+      "feeStroops": 10409
+    },
+    {
+      "phase": "run",
+      "run": "advance",
+      "step": "12",
+      "record": "evidence/runs/2026-12-25T09-04-07-806Z-mainnet-browser-advance-PASS.json",
+      "what": "withdraw what is left after repayment",
+      "signedBy": "business",
+      "signedWith": "Varial",
+      "hash": "520e1d49e59903f831b18527ffbbcc6c5ab365934de8ac258657bd3f8f72391b",
+      "ledger": 66179654,
+      "at": "2026-12-25T09:08:28Z",
       "successful": true,
       "feeStroops": 7144
     }
