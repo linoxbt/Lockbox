@@ -269,7 +269,7 @@ rather than passing ([D-034](DECISIONS.md)). See [D-042](DECISIONS.md) for the m
 ### Mainnet
 
 Lockbox also runs on **Stellar mainnet with Circle's real USDC**, next to the testnet deployment, from the same
-contract code (identical wasm hashes). **The contracts have not had an outside security audit: use small amounts.**
+contract code (identical wasm hashes).
 Accounts, deploy transactions and costs are in [DEPLOYMENTS.mainnet.md](DEPLOYMENTS.mainnet.md); the reasoning and
 safeguards are in [D-051](DECISIONS.md).
 
