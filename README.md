@@ -430,7 +430,6 @@ The runs behind the [results table](#results), with every step, signer and trans
   nothing until it is unfrozen; if it claws USDC back, `shortfall` reports the gap and `claim` pays what is there
   (D-045). New inflows would refill that gap before a later financier is paid, so the checklist refuses to advance
   while `shortfall` is above zero (D-049). The contract cannot prevent either action.
-- **Not audited.** No outside security review yet: on mainnet, keep amounts small.
 
 ## Design decisions
 
