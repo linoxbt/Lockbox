@@ -153,10 +153,14 @@ const STATUS_NAMES = ["Open", "Financed", "Settled", "Released", "Cancelled"];
 
 // Every other lockbox the factory deploys, each in its own file beside the primary's (fleet.ts, D-074).
 // INDEXER_FLEET=off follows the primary only.
+// The keeper pays fees for whatever lockboxes it sweeps and renews, and anyone can deploy one. On mainnet that is real
+// XLM spent for strangers, so the fleet's sweeps and upkeep are off there unless INDEXER_FLEET_KEEPER=on; sweep() is
+// open to anyone, so a lender can still trigger their own (audit, Dec 25).
+const fleetKeeper = process.env.INDEXER_FLEET_KEEPER ? process.env.INDEXER_FLEET_KEEPER === "on" : net.name !== "mainnet";
 const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off" && !opt["clear-gap"]
   ? new Fleet(server, {
     passphrase: cfg.passphrase, usdcSac: cfg.usdcSac, factory: cfg.factory, primary: cfg.lockbox, dataDir: dirname(dbPath),
-    startLedger: cfg.deployLedger, keeperSecret: keeper ? need("KEEPER_SECRET") : null,
+    startLedger: cfg.deployLedger, keeperSecret: keeper && fleetKeeper ? need("KEEPER_SECRET") : null,
     minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(process.env.KEEPER_MIN_SWEEP) : undefined,
   }, log)
   : null;

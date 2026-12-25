@@ -50,7 +50,7 @@ export default function Home() {
   const invoices = usePoll(() => indexer.invoices(CONFIG.lockbox), 20000);
   const health = usePoll(() => indexer.health(CONFIG.lockbox), 10000);
   const state = usePoll(() => loadLockState(CONFIG.lockbox), 10000);
-  const core = usePoll(loadCore, 30000);
+  const core = usePoll(() => loadCore(CONFIG.lockbox), 30000);
   const story = useMemo(
     () => (events.data && invoices.data ? pickStory(events.data, invoices.data) : null),
     [events.data, invoices.data],
@@ -218,7 +218,7 @@ export default function Home() {
                 <div data-rise style={rise(2)}><span>Repaid first</span><b className="lender">{story ? <CountUp value={n(story.repaid)} decimals={2} /> : "…"}</b></div>
                 <div data-rise style={rise(3)}><span>Kept</span><b className="business">{story ? <CountUp value={n(story.rest)} decimals={2} /> : "…"}</b></div>
               </div>
-              {story ? <Link className="btn btn-secondary story-go" href={`/invoices/${story.invoice}`}><span className="chev">Transactions</span></Link> : null}
+              {story ? <Link className="btn btn-secondary story-go" href={`/invoices/${story.invoice}?lockbox=${CONFIG.lockbox}`}><span className="chev">Transactions</span></Link> : null}
             </div>
           </div>
         </div>

@@ -240,7 +240,10 @@ export class Fleet {
 
   /**
    * Someone asked the API for a lockbox the fleet doesn't follow. If the factory says it deployed it, follow it
-   * from the start of RPC's window (or the primary's deploy ledger, if later). Asked at most once every 10 minutes
+   * from the primary's deploy ledger, the earliest any factory lockbox can start. Its real deploy ledger isn't known
+   * here, so when that start is older than RPC's window the ingestor records a history gap, and the pre-advance
+   * checklist refuses its invoices as it does any gap (audit, Dec 25: starting at the window's edge recorded none, so
+   * payments from before it went unseen). Asked at most once every 10 minutes
    * per id, so a stream of made-up ids costs one view call each at most.
    */
   request(id: string): void {
@@ -254,8 +257,7 @@ export class Fleet {
         const mine = await view<boolean>(this.#server, this.#cfg.passphrase, this.#cfg.factory, "is_lockbox", [nativeToScVal(id, { type: "address" })]);
         if (!mine) return;
         const business = String(await view<string>(this.#server, this.#cfg.passphrase, id, "business"));
-        const { oldestLedger } = await this.#server.getHealth();
-        this.#add({ lockbox: id, business, deployLedger: Math.max(this.#cfg.startLedger, oldestLedger) });
+        this.#add({ lockbox: id, business, deployLedger: this.#cfg.startLedger });
       } catch (e) {
         this.#log(`fleet: check of ${id} failed: ${errorText(e).slice(0, 200)}`);
       }

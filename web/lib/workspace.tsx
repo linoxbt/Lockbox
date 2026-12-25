@@ -2,7 +2,7 @@
 // Whose lockbox the app shows. A connected wallet's lockbox is the one the factory deployed for it
 // (factory.lockbox_of); without a wallet, or for a wallet that has none yet, the desks show the start screen instead
 // of anyone else's data (D-074). The answer is written to lib/active.ts, which the readers use.
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { setActiveLockbox } from "./active.ts";
 import { read, sc } from "./chain.ts";
 import { CONFIG } from "./config.ts";
@@ -27,7 +27,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
-    if (!address) { setActiveLockbox(""); return; }
+    if (!address) return;
     let live = true;
     void (async () => {
       // A new lockbox can take a few seconds to show in RPC's view: retry a missing answer briefly after a create.
@@ -36,14 +36,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const lb = await read<string | null | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(address)]);
           if (!live) return;
           if (lb || i >= (tries > 0 ? 5 : 0)) {
-            setActiveLockbox(lb ?? "");
             setFound({ address, lockbox: lb ?? null, error: null });
             return;
           }
         } catch (e) {
           if (!live) return;
           if (i >= 2) {
-            setActiveLockbox("");
             setFound({ address, lockbox: null, error: e instanceof Error ? e.message : String(e) });
             return;
           }
@@ -58,8 +56,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setTries((n) => n + 1), []);
   const current = found && found.address === address ? found : null;
   const status: WorkspaceStatus = !address ? "disconnected" : !current ? "loading" : current.error ? "error" : current.lockbox ? "ready" : "none";
+  const lockbox = status === "ready" ? current!.lockbox : null;
+  // A layout effect runs before any page's data effects in the same commit, so a desk never reads with an empty or
+  // stale active lockbox (an empty one would mean the demo lockbox's routes; audit, Dec 25).
+  useLayoutEffect(() => { setActiveLockbox(lockbox ?? ""); }, [lockbox]);
   return (
-    <Ctx.Provider value={{ status, lockbox: status === "ready" ? current!.lockbox : null, error: current?.error ?? null, refresh }}>
+    <Ctx.Provider value={{ status, lockbox, error: current?.error ?? null, refresh }}>
       {children}
     </Ctx.Provider>
   );

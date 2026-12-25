@@ -14,6 +14,7 @@ import { CONFIG, withNetwork } from "@/lib/config.ts";
 import { StrKey } from "@stellar/stellar-sdk";
 import { Start } from "@/components/start.tsx";
 import { useWorkspace } from "@/lib/workspace.tsx";
+import { checkLockbox } from "@/lib/trust.ts";
 import { day, eventEntry, financings, paymentEntry, when, type Entry } from "@/lib/describe.ts";
 import { useClientValue, usePoll } from "@/lib/hooks.ts";
 import { indexer } from "@/lib/indexer.ts";
@@ -29,7 +30,25 @@ export default function InvoicePage() {
   if (named === null) return null;
   const lb = StrKey.isValidContract(named) ? named : ws.lockbox;
   if (!lb) return <><header className="ph"><div><h1>Invoice</h1></div></header><Start /></>;
-  return <InvoiceView key={lb} L={lb} q={lb === ws.lockbox ? "" : `?lockbox=${lb}`} />;
+  // A lockbox named in the URL is shown only once the factory vouches for it: this page has a QR code and a payment
+  // address, and a crafted link must not put a stranger's contract behind them (audit, Dec 25).
+  if (lb === ws.lockbox || lb === CONFIG.lockbox) return <InvoiceView key={lb} L={lb} q={lb === ws.lockbox ? "" : `?lockbox=${lb}`} />;
+  return <Vouched key={lb} lockbox={lb} />;
+}
+
+function Vouched({ lockbox }: { lockbox: string }) {
+  const t = usePoll(() => checkLockbox(lockbox), 60_000, [lockbox]);
+  if (t.error && !t.data) return <div className="card empty-state"><h2>Invoice</h2><p className="err">Can&apos;t check this lockbox. Don&apos;t pay.</p></div>;
+  if (!t.data) return <div className="card empty-state"><h2>Invoice</h2><p className="muted">Checking…</p></div>;
+  if (!t.data.trusted) {
+    return (
+      <div className="card empty-state" data-testid="untrusted">
+        <h2>Don&apos;t pay this link</h2>
+        <p className="err">{t.data.why}</p>
+      </div>
+    );
+  }
+  return <InvoiceView L={lockbox} q={`?lockbox=${lockbox}`} />;
 }
 
 function InvoiceView({ L, q }: { L: string; q: string }) {

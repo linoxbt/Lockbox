@@ -13,6 +13,7 @@ import { Addr, financingTone, Pill, paymentTone, Qr, TxButton, TxLink, WalletBar
 import { read, sc, send, SendError, server, STATUS, usdc, usdcBalance, type ChainInvoice } from "@/lib/chain.ts";
 import { CONFIG, NETWORKS, networkValues } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
+import { checkLockbox } from "@/lib/trust.ts";
 import { indexer, IndexerError, type IndexedEvent, type IndexedInvoice } from "@/lib/indexer.ts";
 import { useWallet } from "@/lib/wallet.tsx";
 
@@ -94,15 +95,13 @@ function Pay({ lockbox, id }: { lockbox: string; id: bigint }) {
   const final = useRef<Loaded | null>(null);
   const chain = usePoll<Loaded>(async () => {
     if (final.current) return final.current;
-    const genuine = await read<boolean>(CONFIG.factory, "is_lockbox", [sc.addr(lockbox)]);
-    if (!genuine) {
-      final.current = { trusted: false, why: "Not a Lockbox contract", elsewhere: await otherNetworkOf(lockbox) };
+    const t = await checkLockbox(lockbox);
+    if (!t.trusted) {
+      if (t.why !== "Not a Lockbox contract") return t;
+      final.current = { trusted: false, why: t.why, elsewhere: await otherNetworkOf(lockbox) };
       return final.current;
     }
-    const [business, token] = await Promise.all([read<string>(lockbox, "business"), read<string>(lockbox, "usdc")]);
-    if (token !== CONFIG.usdcSac) return { trusted: false, why: "Wrong token" };
-    const registered = (await read<string | undefined>(CONFIG.factory, "lockbox_of", [sc.addr(business)])) === lockbox;
-    if (!registered) return { trusted: false, why: "Not registered" };
+    const { business } = t;
     const invoice = await read<ChainInvoice>(lockbox, "get_invoice", [sc.u64(id)]).catch((e: unknown) => {
       if (e instanceof ContractError && e.code === 1) return null; // NotFound
       throw e;

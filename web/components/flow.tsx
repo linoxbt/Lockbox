@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usdc } from "@/lib/chain.ts";
+import { CONFIG } from "@/lib/config.ts";
 import { reducedMotion } from "@/lib/motion.tsx";
 import type { Story } from "@/lib/story.ts";
 
@@ -80,7 +81,7 @@ export function PaymentFlow({ story, loading }: { story: Story | null; loading: 
     <figure className="flow" aria-busy={loading}>
       <div className="flow-h">
         <b>{s ? `Invoice ${s.invoice}` : loading ? "…" : "Flow"}</b>
-        {s ? <Link href={`/invoices/${s.invoice}`}>Open</Link> : null}
+        {s ? <Link href={`/invoices/${s.invoice}?lockbox=${CONFIG.lockbox}`}>Open</Link> : null}
       </div>
       <svg ref={svg} viewBox="0 0 600 380" role="img" aria-label={label}>
         {(Object.keys(PATHS) as (keyof typeof PATHS)[]).map((k) => {

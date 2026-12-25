@@ -193,12 +193,19 @@ async function emptyUntilFollowed<T>(lb: string, read: () => Promise<T[]>): Prom
   }
 }
 
+/** The lockbox a read is for. With none named and no active one, refuse: an empty scope is the demo lockbox's routes. */
+function want(lb: string | undefined): string {
+  const id = lb ?? L;
+  if (!id) throw new Error("no lockbox");
+  return id;
+}
+
 export const indexer = {
-  health: (lb = L) => get<Health>(`${scope(lb)}/health`),
-  invoices: (lb = L) => emptyUntilFollowed(lb, () => getAllShared<IndexedInvoice>(`${scope(lb)}/invoices`)),
-  invoice: (id: string | bigint, lb = L) => get<IndexedInvoice & { events: IndexedEvent[] }>(`${scope(lb)}/invoices/${id}`),
-  events: (lb = L) => emptyUntilFollowed(lb, () => loadEvents(lb)),
-  flags: (lb = L) => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>(`${scope(lb)}/flags`),
+  health: (lb?: string) => get<Health>(`${scope(want(lb))}/health`),
+  invoices: async (lb?: string) => { const id = want(lb); return emptyUntilFollowed(id, () => getAllShared<IndexedInvoice>(`${scope(id)}/invoices`)); },
+  invoice: (id: string | bigint, lb?: string) => get<IndexedInvoice & { events: IndexedEvent[] }>(`${scope(want(lb))}/invoices/${id}`),
+  events: async (lb?: string) => { const id = want(lb); return emptyUntilFollowed(id, () => loadEvents(id)); },
+  flags: (lb?: string) => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>(`${scope(want(lb))}/flags`),
   /** Every lockbox the indexer follows; an indexer from before D-074 follows only the demo lockbox. */
   lockboxes: async (): Promise<FollowedLockbox[]> => {
     try {

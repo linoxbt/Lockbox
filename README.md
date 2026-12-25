@@ -37,14 +37,15 @@ transaction's success, ledger and fee on Horizon, and for each contract call the
 
 No wallet needed; this is the live testnet app.
 
-1. Open [invoice 7](https://lockbox-stellar.netlify.app/invoices/7?network=testnet). Its timeline shows the lender's
-   advance, the client's payment, and the payment going to the lender before anything else.
-2. Click the transaction next to **Swept to financier**. The explorer shows the lender's repayment moving out of the
-   lockbox contract, sent by the contract itself.
-3. Back on the invoice, click **Open pay page**: what Maya's client sees. It checks that the lockbox really came from
-   the Lockbox factory before it shows where to pay.
-4. Click **Activity** at the foot of the invoice: every event and payment of this lockbox, each linked to its
-   transaction.
+1. Open [invoice 7](https://lockbox-stellar.netlify.app/invoices/7?network=testnet&lockbox=CCRFPF4MEXKQRXNALMLNLJDSALYLZWTDIAE7Q76KIDXZIPP3ON67NG4R).
+   Its timeline shows the lender's advance, the client's payment, and the payment going to the lender before anything
+   else.
+2. Click the transaction next to **Swept**. The explorer shows the lender's repayment moving out of the lockbox
+   contract, sent by the contract itself.
+3. Back on the invoice, click **Pay page**: what Maya's client sees. It checks that the lockbox really came from the
+   Lockbox factory before it shows where to pay.
+4. Open the [Proof page's demo lockbox](https://lockbox-stellar.netlify.app/proof?network=testnet#demo): every invoice
+   and event of this lockbox, each linked to its transaction.
 
 The same app also runs on mainnet with real USDC: use the **Testnet / Mainnet** switch in its header, or open https://lockbox-stellar.netlify.app/?network=mainnet.
 

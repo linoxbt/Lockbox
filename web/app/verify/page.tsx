@@ -193,10 +193,10 @@ export default function VerifyPage() {
                 </>
               ) : null}
             </dl>
-            {passed && result.target.lockbox === CONFIG.lockbox && result.target.invoice !== null ? (
+            {passed && result.target.invoice !== null ? (
               <div className="row-actions">
                 <Link className="btn btn-primary" href={withNetwork(`/pay/${result.target.lockbox}/${result.target.invoice}`)}>Pay page</Link>
-                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}`}>Invoice</Link>
+                <Link className="btn btn-secondary" href={`/invoices/${result.target.invoice}?lockbox=${result.target.lockbox}`}>Invoice</Link>
               </div>
             ) : null}
           </section>

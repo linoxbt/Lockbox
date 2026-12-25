@@ -1722,3 +1722,34 @@ an address is labelled Address, not "Payment address, unique to this invoice".
 - **Numbers:** the live runs now total 54 real-USDC transactions (49 signed in the wallet) and the mainnet ledger 166
   transactions (148, plus this run's 13 and the 5 that closed its wallets). Claims, README and the proof page's data
   are updated, and `pnpm verify` holds all 12 claims.
+
+## D-077 Audit fixes before submission (Dec 25)
+
+A read-only audit of the wallet-scoped app (D-074 to D-076) found one critical issue and several high ones. Fixed:
+
+- **Forged invoice links (critical).** The invoice page took any contract in `?lockbox=` and showed its invoice, QR
+  code and payment address. A contract that answers four view calls could put its own address behind the genuine
+  domain. A lockbox named in the URL is now shown only after the same check the pay page makes (`is_lockbox`, Circle's
+  USDC, `lockbox_of(business)` names it), shared in `web/lib/trust.ts`; otherwise "Don't pay this link". The browser
+  end-to-end checks it.
+- **Broken quick-start (high).** The README's 4 clicks opened the start screen and named labels that no longer
+  exist. They now carry `?lockbox=`, use the current labels (Swept, Pay page) and end on the proof page's demo
+  lockbox. The landing page's and the verify page's invoice links carry the lockbox too; the landing page reads the
+  demo lockbox's cap.
+- **Demo data on a desk after reconnecting (high).** The active lockbox was set in a passive effect, after the desk's
+  first reads, and an empty one meant the demo lockbox's routes. It is now set in a layout effect, which runs before
+  any page's data effects, and an indexer read with no lockbox fails instead of reading the demo's.
+- **Mainnet keeper paying for strangers (high).** Anyone can deploy a lockbox, and the keeper paid sweep fees and
+  storage rent for every one the fleet follows. The fleet's sweeps and upkeep are now off on mainnet unless
+  `INDEXER_FLEET_KEEPER=on`; `sweep()` is open to anyone, so a lender can trigger their own. Testnet is unchanged.
+- **No history gap for a lockbox added on demand (high).** It started at the edge of RPC's window, so payments from
+  before it went unseen without a gap being recorded. It now starts at the primary's deploy ledger, the earliest any
+  factory lockbox can start, so the ingestor records a gap when that is past retention and the checklist refuses its
+  invoices. Unverified: a lockbox added on demand before this change keeps its stored start; every lockbox the hosted
+  indexers follow was found from its deploy event, which this doesn't affect.
+- **Checked:** typecheck, 80 TypeScript tests, the browser end-to-end on testnet (37 of 37 steps, including the forged
+  invoice link), a new keypair through Unfunded wallet, Get test XLM, Create lockbox and the desk.
+- **Open (recorded, not fixed):** the lender page's book of acknowledged, never-financed invoices (removed in D-074);
+  the fleet runs inside the primary's poll loop, so a large fleet can delay `/ready`; the 500-lockbox limit drops
+  later lockboxes; unknown `/l/<id>` requests each cost one RPC check; the lender page polls every followed lockbox;
+  the wallet connection is not kept across reloads.

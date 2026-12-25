@@ -278,11 +278,18 @@ try {
   log("the business screen shows the lockbox unlocked");
 
   // D. A pay link for a contract the factory didn't create.
-  const fake = await open(browser, null, `/pay/${process.env.FAKE_LOCKBOX ?? "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z"}/1`);
-  const banner = fake.getByTestId("untrusted").or(fake.getByText("Could not load this invoice"));
+  const fakeId = process.env.FAKE_LOCKBOX ?? "CAOWBIPICUQGLVGHZ5VUUEISTVWCGAWNYGDOG2MVSXPPFDDIWQQFIR6Z";
+  const fake = await open(browser, null, `/pay/${fakeId}/1`);
+  const banner = fake.getByTestId("untrusted").or(fake.getByText("Can't check this invoice"));
   await banner.waitFor({ timeout: 30_000 });
   log(`untrusted link: "${((await banner.textContent()) ?? "").trim()}"`);
   await shot(fake, "d-untrusted");
+  // The invoice page with that contract named in its URL: refused the same way, with no QR code or address.
+  const forged = await open(browser, null, `/invoices/1?lockbox=${fakeId}`);
+  await forged.getByTestId("untrusted").waitFor({ timeout: 30_000 });
+  if (await forged.locator("main svg[role=img][aria-label*=QR], main .qr").count()) throw new Error("forged invoice link shows a QR code");
+  log("forged invoice link refused");
+  await forged.close();
   await shot(biz, "e-business-end");
 
   console.log("web e2e: PASS");
