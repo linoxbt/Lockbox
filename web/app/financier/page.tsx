@@ -3,6 +3,7 @@
 // pre-advance checklist passes (packages/core/src/checklist.ts), the request
 // names the connected wallet, and that wallet holds the principal.
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { preAdvanceChecklist, type Check } from "@lockbox/core";
 import { Icon } from "@/components/icons.tsx";
 import { Addr, financingTone, Pill, TxButton, TxLink, WalletBar } from "@/components/ui.tsx";
@@ -10,7 +11,7 @@ import { Start } from "@/components/start.tsx";
 import { read, sc, send, server, usdc, usdcBalance, usdcTransfer, type Request } from "@/lib/chain.ts";
 import { CONFIG } from "@/lib/config.ts";
 import { usePoll } from "@/lib/hooks.ts";
-import { indexer, indexerBase, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
+import { indexer, indexerBase, type BookEntry, type FollowedLockbox, type IndexedEvent } from "@/lib/indexer.ts";
 import { financings } from "@/lib/describe.ts";
 import { isAddress, loadCore, loadLockbox, type Core, type Snapshot } from "@/lib/lockbox.ts";
 import { useWallet } from "@/lib/wallet.tsx";
@@ -40,23 +41,21 @@ export default function FinancierPage() {
 
 /**
  * Everything that names the connected wallet, in every lockbox the indexer follows: requests addressed to it,
- * financings it funded, USDC held for it. Other lenders' business never shows here (D-074).
+ * financings it funded, USDC held for it. Other lenders' business never shows here (D-074). One indexer request
+ * finds the lockboxes that name this wallet, with their events; only those are read from the chain (D-078).
  */
 function LenderDesk({ address }: { address: string }) {
-  const boxes = usePoll(() => indexer.lockboxes(), 30_000);
+  const boxes = usePoll(() => indexer.lender(address), 8000, [address]);
   const list = boxes.data ?? [];
   const ids = list.map((b) => b.lockbox).join(",");
   const cores = usePoll(
-    () => Promise.all(list.map(async (b) => ({ info: b, core: await loadCore(b.lockbox).catch(() => null) }))),
+    () => Promise.all(list.map(async (b) => ({ info: b as FollowedLockbox, core: await loadCore(b.lockbox).catch(() => null) }))),
     5000, [ids],
   );
-  const events = usePoll(
-    () => Promise.all(list.map(async (b) => ({ lb: b.lockbox, ev: await indexer.events(b.lockbox).catch(() => [] as IndexedEvent[]) }))),
-    8000, [ids],
-  );
-  const refresh = () => { void cores.reload(); void events.reload(); };
+  const events = { data: boxes.data ? list.map((b) => ({ lb: b.lockbox, ev: b.events })) : null };
+  const refresh = () => { void cores.reload(); void boxes.reload(); };
 
-  const loaded = !!cores.data;
+  const loaded = !!boxes.data && !!cores.data;
   const mine = (cores.data ?? []).filter((x): x is { info: FollowedLockbox; core: Core } =>
     !!x.core && (x.core.request?.financier === address || x.core.active?.financier === address || x.core.held > 0n));
   const open = mine.filter((x) => x.core.request?.financier === address || x.core.active?.financier === address);
@@ -108,6 +107,7 @@ function LenderDesk({ address }: { address: string }) {
             <div className="card-h"><h2>Requests</h2><Pill>none</Pill></div>
           </div>
         ) : null}
+        <Book />
         <History address={address} sets={events.data ?? []} />
       </div>
     </>
@@ -371,6 +371,49 @@ function History({ address, sets }: { address: string; sets: Array<{ lb: string;
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+const BOOK_ROWS = 5;
+
+/** The book: acknowledged, never-financed, unpaid invoices in every lockbox, with each debtor's raw history (no score). */
+function Book() {
+  const book = usePoll(() => indexer.book(), 30_000);
+  const [all, setAll] = useState(false);
+  const rows: BookEntry[] = book.data ?? [];
+  const shown = all ? rows : rows.slice(0, BOOK_ROWS);
+  return (
+    <div className="card" data-testid="book">
+      <div className="card-h"><h2>Book</h2><Pill>{book.data ? rows.length : "…"}</Pill></div>
+      {book.error && !book.data ? <p className="err">Indexer offline: {book.error}</p> : null}
+      {book.data && !rows.length ? <p className="muted small">None</p> : null}
+      {shown.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Business</th><th>Invoice</th><th className="num">USDC</th><th>Due</th><th>Debtor</th><th className="num">Debtor paid</th><th className="num">Paid in full</th><th /></tr></thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={`${r.lockbox}-${r.id}`} data-testid="book-row">
+                  <td><Addr value={r.business || r.lockbox} /></td>
+                  <td>{r.id}</td>
+                  <td className="num cell-main">{usdc(BigInt(r.amount))}</td>
+                  <td className="fig">{date(r.due)}</td>
+                  <td><Addr value={r.debtor} /></td>
+                  <td className="num fig">{usdc(BigInt(r.debtorHistory.paid))} <span className="muted small">({r.debtorHistory.payments})</span></td>
+                  <td className="num fig">{r.debtorHistory.paidInFull}/{r.debtorHistory.invoices}</td>
+                  <td className="num"><Link className="link" href={`/invoices/${r.id}?lockbox=${r.lockbox}`}>Open</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {rows.length > BOOK_ROWS ? (
+        <button type="button" className="link" onClick={() => setAll(!all)} style={{ marginTop: 14 }}>
+          {all ? "Less" : `All ${rows.length}`}
+        </button>
+      ) : null}
     </div>
   );
 }

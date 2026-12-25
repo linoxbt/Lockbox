@@ -204,3 +204,73 @@ test("/l/<lockbox>/ routes answer for a followed lockbox; an unknown one is a 40
     server.close();
   }
 });
+
+test("/book lists acknowledged, never-financed, unpaid invoices in every lockbox with the debtor's raw history", async () => {
+  const primary = new Store(":memory:", "C".padEnd(56, "A"));
+  const other = new Store(":memory:", "C".padEnd(56, "B"));
+  const far = Math.floor(Date.now() / 1000) + 86_400 * 30;
+  const create = (s: Store, id: bigint, amount: bigint, due: number, ev: string) =>
+    s.addEvent({ eventId: `${ev}c`, ledger: 5, closedAt: "t", txHash: `${ev}t`, name: "invoice_created", invoiceId: id,
+      data: { amount, due, debtor: DEBTOR } }, STATUS_AFTER);
+  const ack = (s: Store, id: bigint, ev: string) =>
+    s.addEvent({ eventId: `${ev}a`, ledger: 6, closedAt: "t", txHash: `${ev}u`, name: "acknowledged", invoiceId: id, data: {} }, STATUS_AFTER);
+  create(primary, 1n, 100n, far, "p1"); ack(primary, 1n, "p1"); // in the book
+  create(primary, 2n, 100n, far, "p2"); // not acknowledged
+  create(primary, 3n, 100n, 5, "p3"); ack(primary, 3n, "p3"); // past due
+  create(other, 1n, 50n, far - 10, "o1"); ack(other, 1n, "o1"); // in the book, due first
+  create(other, 2n, 40n, far, "o2"); ack(other, 2n, "o2");
+  other.addEvent({ eventId: "o2f", ledger: 7, closedAt: "t", txHash: "o2g", name: "advanced", invoiceId: 2n,
+    data: { financier: "G".padEnd(56, "F"), principal: 30n, fee: 1n } }, STATUS_AFTER); // financed: not in the book
+  other.addTransfer({ eventId: "pay", ledger: 8, closedAt: "t", txHash: "py", direction: "in", from: DEBTOR, to: other.lockbox,
+    amount: 50n, muxedId: 9n, memo: null });
+  const server = startApi(primary, 0, {
+    health: () => ({}), ready: () => true,
+    members: {
+      get: () => undefined, list: () => [], request: () => {},
+      all: () => [
+        { lockbox: primary.lockbox, business: "GBUS1", deployLedger: 1, store: primary },
+        { lockbox: other.lockbox, business: "GBUS2", deployLedger: 1, store: other },
+      ],
+    },
+  });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const body = await (await fetch(`http://127.0.0.1:${port}/book`)).json();
+    assert.deepEqual(body.map((b: { lockbox: string; id: string }) => [b.lockbox, b.id]), [[other.lockbox, "1"], [primary.lockbox, "1"]]);
+    assert.equal(body[0].business, "GBUS2");
+    assert.deepEqual(body[0].debtorHistory, { payments: 1, paid: "50", invoices: 5, paidInFull: 0 });
+  } finally {
+    server.close();
+  }
+});
+
+test("/lender/<address> returns only the lockboxes that name the address as financier", async () => {
+  const primary = new Store(":memory:", "C".padEnd(56, "A"));
+  const other = new Store(":memory:", "C".padEnd(56, "B"));
+  const lender = Keypair.random().publicKey();
+  other.addEvent({ eventId: "r1", ledger: 7, closedAt: "t", txHash: "r1t", name: "advance_requested", invoiceId: 1n,
+    data: { financier: lender, principal: 30n, fee: 1n, seq: 1n } }, STATUS_AFTER);
+  const server = startApi(primary, 0, {
+    health: () => ({}), ready: () => true,
+    members: {
+      get: () => undefined, list: () => [], request: () => {},
+      all: () => [
+        { lockbox: primary.lockbox, business: "GBUS1", deployLedger: 1, store: primary },
+        { lockbox: other.lockbox, business: "GBUS2", deployLedger: 3, store: other },
+      ],
+    },
+  });
+  await new Promise((r) => server.once("listening", r));
+  const port = (server.address() as AddressInfo).port;
+  const get = async (p: string) => { const r = await fetch(`http://127.0.0.1:${port}${p}`); return { status: r.status, body: await r.json() }; };
+  try {
+    const mine = await get(`/lender/${lender}`);
+    assert.deepEqual(mine.body.map((b: { lockbox: string; deployLedger: number }) => [b.lockbox, b.deployLedger]), [[other.lockbox, 3]]);
+    assert.equal(mine.body[0].events[0].name, "advance_requested");
+    assert.deepEqual((await get(`/lender/${Keypair.random().publicKey()}`)).body, []);
+    assert.equal((await get("/lender/nope")).status, 400);
+  } finally {
+    server.close();
+  }
+});

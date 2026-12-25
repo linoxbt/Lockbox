@@ -11,6 +11,9 @@
 //   GET /events                 lockbox events
 //   GET /keeper                 sweep() calls the keeper submitted
 //   GET /lockboxes              every lockbox this indexer follows (the primary first)
+//   GET /book                   acknowledged, never-financed, unpaid invoices in every followed lockbox, with each
+//                               debtor's raw payment history (the spec's lender book; no score)
+//   GET /lender/:address        the lockboxes where :address requested or funded a financing, with their events
 //   GET /l/:lockbox/...         any route above for one of those lockboxes (D-074)
 //
 // List endpoints take ?limit= (default and maximum 5000), ?offset= and
@@ -52,6 +55,8 @@ export interface ApiInfo {
   members?: {
     get: (id: string) => { store: Store; health: () => Record<string, unknown>; ready: () => boolean } | undefined;
     list: () => unknown[];
+    /** Every followed lockbox with its history, the primary first (for /book and /lender). */
+    all?: () => Array<{ lockbox: string; business: string; deployLedger: number; store: Store }>;
     /** An id the fleet doesn't follow was asked for: let it check the factory. */
     request: (id: string) => void;
   };
@@ -106,6 +111,78 @@ export function baseAccount(a: string): string {
   return StrKey.encodeEd25519PublicKey(Buffer.from(StrKey.decodeMed25519PublicKey(a).subarray(0, 32)));
 }
 
+/** A debtor's raw payment record across every followed lockbox. */
+export interface DebtorHistory {
+  payments: number;
+  paid: bigint;
+  invoices: number;
+  paidInFull: number;
+}
+
+/** One row of the lender book. */
+export interface BookEntry {
+  lockbox: string;
+  business: string;
+  id: bigint;
+  amount: bigint;
+  due: number;
+  debtor: string;
+  paid: bigint;
+  outstanding: bigint;
+  paymentStatus: string;
+  debtorHistory: DebtorHistory;
+}
+
+/**
+ * The book: invoices a lender could be asked to finance. Acknowledged by the debtor, never financed (status Open: a
+ * financed invoice ends Settled or Released), not yet paid, not yet due. Each with its debtor's raw history in every
+ * followed lockbox: payments sent, USDC paid, invoices and how many were paid in full. Soonest due first.
+ */
+export function book(
+  boxes: Array<{ lockbox: string; business: string; r: Reconciliation; inflows: Array<{ from: string; amount: bigint }> }>,
+  nowSecs: number,
+): BookEntry[] {
+  const hist = new Map<string, DebtorHistory>();
+  const of = (d: string) => {
+    let h = hist.get(d);
+    if (!h) hist.set(d, (h = { payments: 0, paid: 0n, invoices: 0, paidInFull: 0 }));
+    return h;
+  };
+  for (const b of boxes) {
+    for (const t of b.inflows) {
+      const h = of(t.from);
+      h.payments++;
+      h.paid += t.amount;
+    }
+    for (const i of b.r.invoices) {
+      const h = of(i.debtor);
+      h.invoices++;
+      if (i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid") h.paidInFull++;
+    }
+  }
+  const out: BookEntry[] = [];
+  for (const b of boxes) {
+    for (const i of b.r.invoices) {
+      if (!i.acknowledged || i.status !== "Open" || i.due <= nowSecs) continue;
+      if (i.paymentStatus === "Paid" || i.paymentStatus === "Overpaid") continue;
+      out.push({
+        lockbox: b.lockbox, business: b.business, id: i.id, amount: i.amount, due: i.due, debtor: i.debtor,
+        paid: i.paid, outstanding: i.outstanding, paymentStatus: i.paymentStatus, debtorHistory: { ...of(i.debtor) },
+      });
+    }
+  }
+  return out.sort((a, b) => a.due - b.due || (a.id < b.id ? -1 : 1));
+}
+
+/** Every address named as financier in a lockbox's events (a request to it, or a financing it funded). */
+export function financiersIn(events: Array<{ name: string; data: Record<string, unknown> }>): Set<string> {
+  const out = new Set<string>();
+  for (const e of events) {
+    if ((e.name === "advance_requested" || e.name === "advanced") && typeof e.data.financier === "string") out.add(e.data.financier);
+  }
+  return out;
+}
+
 const isAddress = (a: string) =>
   StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a) || StrKey.isValidMed25519PublicKey(a);
 
@@ -122,6 +199,27 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
     }
     return cache.r;
   };
+
+  // Who has financed or been asked to finance in each lockbox, recomputed only when that lockbox's history changed.
+  const lenderCaches = new WeakMap<Store, { version: number; set: Set<string> }>();
+  const financiersOf = (st: Store) => {
+    let c = lenderCaches.get(st);
+    if (!c || c.version !== st.version) {
+      c = { version: st.version, set: financiersIn(st.events()) };
+      lenderCaches.set(st, c);
+    }
+    return c.set;
+  };
+  const inflowCaches = new WeakMap<Store, { version: number; rows: Array<{ from: string; amount: bigint }> }>();
+  const inflowsOf = (st: Store) => {
+    let c = inflowCaches.get(st);
+    if (!c || c.version !== st.version) {
+      c = { version: st.version, rows: st.transfers("in").map((t) => ({ from: t.from, amount: t.amount })) };
+      inflowCaches.set(st, c);
+    }
+    return c.rows;
+  };
+  const allBoxes = () => info.members?.all?.() ?? [{ lockbox: primary.lockbox, business: "", deployLedger: 0, store: primary }];
 
   // Fixed-window request counts per client; the map is cleared every window.
   let hits = new Map<string, number>();
@@ -195,6 +293,21 @@ export function startApi(primary: Store, port: number, info: ApiInfo): Server {
         return send(200, ordered.slice(offset, offset + limit), rows.length);
       };
       if (path === "/lockboxes" && !scoped) return list(info.members?.list() ?? [{ lockbox: primary.lockbox }]);
+      if (path === "/book" && !scoped) {
+        const boxes = allBoxes().map((b) => ({ lockbox: b.lockbox, business: b.business, r: reconcileOf(b.store), inflows: inflowsOf(b.store) }));
+        return list(book(boxes, Math.floor(Date.now() / 1000)));
+      }
+      const lender = /^\/lender\/([A-Z0-9]{56})$/.exec(path);
+      if (lender && !scoped) {
+        const who = lender[1]!;
+        if (!StrKey.isValidEd25519PublicKey(who) && !StrKey.isValidContract(who)) throw new BadRequest("not a Stellar address");
+        // One request for the lender's desk, instead of one per lockbox: only lockboxes that name this address.
+        const rows = allBoxes()
+          .filter((b) => financiersOf(b.store).has(who))
+          .map((b) => ({ lockbox: b.lockbox, business: b.business, deployLedger: b.deployLedger, events: b.store.events() }));
+        return send(200, rows, rows.length);
+      }
+      if (path.startsWith("/lender")) throw new BadRequest("not a Stellar address");
       if (path === "/health") return send(200, health());
       if (path === "/ready") return ready() ? send(200, { ready: true }) : send(503, { ready: false });
       if (path === "/invoices") return list(reconciled().invoices);

@@ -64,7 +64,8 @@ host without a disk.
   helpers, error names, the pre-advance checklist).
 - `indexer`: getEvents → SQLite (`.local/indexer-<LOCKBOX_ID>.sqlite`) → payment status; keeper; read-only API. It also
   follows every lockbox the factory deploys (`src/fleet.ts`, one store each, served at `/l/<lockbox>/…`, D-074). On
-  mainnet the keeper doesn't sweep or renew the fleet's lockboxes unless `INDEXER_FLEET_KEEPER=on` (D-077).
+  mainnet the keeper doesn't sweep or renew the fleet's lockboxes unless `INDEXER_FLEET_KEEPER=on` (D-077). The fleet
+  polls in its own loop, at most `INDEXER_FLEET_MAX` lockboxes (default 500; the rest wait, shown on `/health`), D-078.
 - `web`: Next.js app. Config comes from the root `.env` via `web/next.config.ts`, public values only. A build needs
   `INDEXER_URL` (https, or localhost); `web/next.config.ts` also sets the Content-Security-Policy, so a new external
   host the browser must reach goes there.

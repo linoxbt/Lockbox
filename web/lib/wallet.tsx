@@ -12,7 +12,7 @@
 // production build compiles it out. Nothing in the app ever reads or stores
 // a secret otherwise.
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { CONFIG, onNetworkChange } from "./config.ts";
 
 declare global {
@@ -108,6 +108,30 @@ export async function signXdr(xdr: string, address: string): Promise<string> {
   return signedTxXdr;
 }
 
+/**
+ * The wallet the visitor connected, kept so a reload doesn't disconnect them (D-078): which wallet (the kit's module
+ * id) and the public address it gave. Nothing secret: every signature still goes through the wallet, and signXdr
+ * refuses one that isn't from this address on this network.
+ */
+const SAVED_KEY = "lockbox-wallet";
+const isG = (a: unknown): a is string => typeof a === "string" && /^G[A-Z2-7]{55}$/.test(a);
+
+function saved(): { id: string; address: string } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null") as { id?: unknown; address?: unknown } | null;
+    return v && typeof v.id === "string" && isG(v.address) ? { id: v.id, address: v.address } : null;
+  } catch {
+    return null;
+  }
+}
+
+function save(v: { id: string; address: string } | null): void {
+  try {
+    if (v) localStorage.setItem(SAVED_KEY, JSON.stringify(v));
+    else localStorage.removeItem(SAVED_KEY);
+  } catch { /* storage off: the connection lasts this page load */ }
+}
+
 interface WalletState {
   address: string | null;
   connecting: boolean;
@@ -122,6 +146,24 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Reconnect after a reload, without opening any wallet window: select the same wallet and take the address it
+  // gave. A test keypair is restored only where the test hook exists.
+  useEffect(() => {
+    const v = saved();
+    if (!v || (v.id === TEST_MODULE_ID && !testSecret())) return;
+    let live = true;
+    void (async () => {
+      try {
+        const k = await kit();
+        k.setWallet(v.id);
+        if (live) setAddress((a) => a ?? v.address);
+      } catch {
+        save(null);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
 
   const connect = useCallback(async () => {
     setConnecting(true);
@@ -143,6 +185,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         return;
       }
       setAddress(a);
+      save({ id: k.selectedModule.productId, address: a });
     } catch (e) {
       const msg = walletError(e).message;
       // Closing the wallet window is a choice, not a failure.
@@ -154,6 +197,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const disconnect = useCallback(() => {
     setAddress(null);
+    save(null);
+    void kit().then((k) => k.disconnect()).catch(() => { /* nothing to close */ });
   }, []);
 
   return <Ctx.Provider value={{ address, connecting, error, connect, disconnect }}>{children}</Ctx.Provider>;

@@ -265,7 +265,9 @@ function CreateInvoice({ notBusiness, onDone }: { notBusiness: string | null; on
   const { address } = useWallet();
   const [amount, setAmount] = useState("10");
   const [days, setDays] = useState("30");
-  const [debtor, setDebtor] = useState(CONFIG.demo.client);
+  // The demo accounts fill the form only for the demo business itself (the scripted run); anyone else starts empty,
+  // so a real invoice can't go to the demo client by mistake (D-078).
+  const [debtor, setDebtor] = useState(address && address === CONFIG.demo.business ? CONFIG.demo.client : "");
   const [ref, refCtl] = useReference();
   const value = parse(amount);
   const dueDays = /^\d{1,4}$/.test(days.trim()) ? Number(days) : NaN;
@@ -304,7 +306,7 @@ function InvoiceDetail({ s, id, notBusiness, onDone }: { s: Snapshot; id: bigint
   const { address } = useWallet();
   const inv = s.invoices.find((i) => i.id === id);
   const cap = inv ? (inv.amount * BigInt(s.maxBps)) / 10_000n : 0n;
-  const [financier, setFinancier] = useState(CONFIG.demo.financier);
+  const [financier, setFinancier] = useState(address && address === CONFIG.demo.business ? CONFIG.demo.financier : "");
   const [principal, setPrincipal] = useState(usdc(cap));
   const [fee, setFee] = useState(inv ? usdc(inv.amount / 50n) : "0");
   if (!inv) return null;

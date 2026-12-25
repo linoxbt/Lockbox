@@ -1753,3 +1753,43 @@ A read-only audit of the wallet-scoped app (D-074 to D-076) found one critical i
   the fleet runs inside the primary's poll loop, so a large fleet can delay `/ready`; the 500-lockbox limit drops
   later lockboxes; unknown `/l/<id>` requests each cost one RPC check; the lender page polls every followed lockbox;
   the wallet connection is not kept across reloads.
+
+## D-078 The remaining medium audit issues (Dec 25)
+
+The open items of D-077, fixed:
+
+- **Lender book (spec, Lender screen).** The spec's lender screen has "the book of acknowledged, never-financed
+  invoices with raw debtor payment history (no score)"; D-074 removed it. The indexer now serves `GET /book`: invoices in
+  every followed lockbox that are acknowledged, still Open (a financed invoice ends Settled or Released), not paid and
+  not due, soonest due first, each with its debtor's raw record across all lockboxes (payments sent, USDC paid,
+  invoices, how many paid in full). The lender page shows it as one card, five rows until "All". Lenders still can't
+  pick an invoice to finance: the business names the lender in `request_advance`, so the book is for finding
+  businesses and checking debtors, and each row opens the invoice page (behind the factory check of D-077).
+- **One request for the lender's desk.** The page read every followed lockbox from the chain every 5 s and every
+  lockbox's events every 8 s. `GET /lender/<address>` returns only the lockboxes whose events name that address as
+  financier (a request to it or a financing it funded), with their events; the page reads only those from the chain.
+  Held USDC needs no separate search: it is only ever held for a lockbox's financier. A request addressed to a lender
+  now appears once indexed (one poll) instead of on the next chain read.
+- **The fleet in its own loop.** The fleet ran inside the primary's poll, so a large fleet delayed it, and a failing
+  primary poll stopped the fleet. It now has its own loop, polls four lockboxes at a time, and `/health` reports
+  `fleet: {followed, ready, failing, waiting, max}`.
+- **The 500-lockbox limit.** Lockboxes past the limit were logged and forgotten. They are now kept in a waiting list
+  (up to 10,000), shown as `waiting` on `/health`, and followed after a restart with a higher `INDEXER_FLEET_MAX`.
+- **Unknown `/l/<id>` requests.** Each new made-up id cost one factory view call, and past 10,000 ids the memory of
+  them was cleared, letting repeats through. A gate now allows each id once per 10 minutes and at most 30 checks a
+  minute in all, and forgets the oldest ids first.
+- **Wallet kept across reloads.** The connection lived in page memory. The wallet's id and the public address it gave
+  are kept in local storage and restored on load without opening a wallet window; Disconnect clears them. Nothing
+  secret is stored, and every signature is still checked against the address and network (`signXdr`). A test keypair
+  is restored only where the test hook exists (never on mainnet).
+- **Demo accounts in real forms.** The business page prefilled the demo client and demo financier for every wallet,
+  so a real invoice could go to the demo client by mistake. They now fill in only for the demo business itself (the
+  scripted run).
+- **Checked:** 48 indexer tests (new: `/book`, `/lender`, the request gate, the fleet's waiting list and restart) and 36
+  core tests; typecheck; the new indexer run locally against testnet (5 followed lockboxes ready, 19 book rows, the demo
+  lender's one lockbox); the browser end-to-end against it on testnet, 39 of 39 steps, including a reload that keeps the
+  wallet and the book. One earlier run failed at a pre-advance RPC check that passed when run again by hand a minute
+  later (a passing RPC error); the rerun passed.
+- **Unverified:** the four-at-a-time fleet poll's load on public RPC with hundreds of lockboxes; the hosted fleets have
+  six and one.
+

@@ -59,12 +59,17 @@ async function open(browser: Browser, secret: string | null, path: string): Prom
   return page;
 }
 
-/** Full navigation; the wallet connection lives in page memory, so reconnect. */
+/** Full navigation. The app reconnects the saved wallet after a load (D-078); connect only if it hasn't yet. */
 async function nav(page: Page, path: string, connect = true) {
   await page.goto(WEB + path);
   if (connect) {
-    await page.getByTestId("connect").click();
-    await page.getByText("Signed in as").waitFor();
+    const signed = page.getByText("Signed in as");
+    const button = page.getByTestId("connect");
+    await signed.or(button).first().waitFor();
+    if (!(await signed.isVisible())) {
+      await button.click();
+      await signed.waitFor();
+    }
   }
 }
 
@@ -183,6 +188,11 @@ try {
   const biz = await open(browser, secrets.business, "/business");
   const cli = await open(browser, secrets.client, "/business"); // navigates to pay links below
   const fin = await open(browser, secrets.financier, "/financier");
+  // A reload keeps the wallet connected, without a click (D-078).
+  await fin.reload();
+  await fin.getByText("Signed in as").waitFor({ timeout: 20_000 });
+  console.log("[0] wallet kept across a reload");
+  await fin.getByTestId("book").waitFor();
   await leftovers(biz, fin);
   await withdrawAll(biz, "start clean");
 

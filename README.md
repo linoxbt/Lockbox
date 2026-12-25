@@ -82,7 +82,9 @@ caller can only make the correct payment happen sooner. The keeper key holds XLM
 (payments that could not be attributed, or that landed before their invoice existed) and `/keeper` (sweep runs).
 The indexer follows every lockbox the factory deploys (D-074): `/lockboxes` lists them, the bare routes serve the demo
 lockbox, and `/l/<lockbox>/…` serves any other with the same routes; a lockbox not followed yet answers 404 and is
-picked up within a poll.
+picked up within a poll. `/book` lists acknowledged, never-financed, unpaid invoices in every lockbox with each
+debtor's raw payment history (the lender book), and `/lender/<address>` returns the lockboxes where that address
+requested or funded a financing, with their events (D-078).
 Lists take `limit`, `offset` and `order=desc` and report the total in `X-Total-Count`. Each client address may make
 300 requests a minute.
 

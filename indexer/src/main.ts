@@ -162,6 +162,7 @@ const fleet = cfg.factory && process.env.INDEXER_FLEET !== "off" && !opt["clear-
     passphrase: cfg.passphrase, usdcSac: cfg.usdcSac, factory: cfg.factory, primary: cfg.lockbox, dataDir: dirname(dbPath),
     startLedger: cfg.deployLedger, keeperSecret: keeper && fleetKeeper ? need("KEEPER_SECRET") : null,
     minSweep: process.env.KEEPER_MIN_SWEEP ? BigInt(process.env.KEEPER_MIN_SWEEP) : undefined,
+    max: process.env.INDEXER_FLEET_MAX ? Number(process.env.INDEXER_FLEET_MAX) : undefined,
   }, log)
   : null;
 let primaryBusiness: string | null = null;
@@ -318,7 +319,6 @@ async function tick(): Promise<void> {
   state.lastSuccessMs = Date.now();
   state.lastError = null;
   await resolveMissingInvoices();
-  await fleetTick();
   if (backups) {
     try {
       const n = await backups.maybeSave();
@@ -349,6 +349,8 @@ function health(): Record<string, unknown> {
     business: primaryBusiness,
     usdcSac: cfg.usdcSac,
     lockboxes: fleet ? fleet.members.size + 1 : 1,
+    // The other lockboxes, in their own loop (D-078): how many are current, failing, or waiting for room.
+    fleet: fleet ? fleet.stats(memberReady) : null,
     ready: isReady(),
     startLedger: Number(store.getMeta("start_ledger") ?? cfg.deployLedger),
     // Where the event cursor really is, not RPC's latest ledger (audit S2).
@@ -390,6 +392,7 @@ function summary(): void {
 
 if (opt.once) {
   await tick();
+  await fleetTick();
   await runKeeper();
   summary();
   if (fleet) console.log(`fleet: ${fleet.members.size} other lockbox(es): ${[...fleet.members.keys()].join(", ") || "none"}`);
@@ -407,6 +410,7 @@ if (opt.once) {
           return m ? { store: m.store, health: () => m.health(net.name, memberReady(m), state.keeperXlm), ready: () => memberReady(m) } : undefined;
         },
         list: () => fleet.list({ lockbox: cfg.lockbox, business: primaryBusiness ?? "", deployLedger: cfg.deployLedger }),
+        all: () => [{ lockbox: cfg.lockbox, business: primaryBusiness ?? "", deployLedger: cfg.deployLedger, store }, ...fleet.entries()],
         request: (id) => fleet.request(id),
       } : undefined,
     });
@@ -452,6 +456,21 @@ if (opt.once) {
           await fleet.keep();
           await fleet.upkeep();
         }
+      }
+    })();
+  }
+  // The other lockboxes have their own loop (D-078): a large or slow fleet never delays the primary's poll or /ready,
+  // and a failing primary poll doesn't stop them.
+  if (fleet) {
+    void (async () => {
+      for (;;) {
+        const started = Date.now();
+        try {
+          await fleetTick();
+        } catch (e) {
+          log("fleet tick failed, retrying:", publicError(e instanceof Error ? e.message : String(e)));
+        }
+        await new Promise((r) => setTimeout(r, Math.max(1000, interval - (Date.now() - started))));
       }
     })();
   }

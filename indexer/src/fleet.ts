@@ -78,6 +78,45 @@ export interface MemberInfo {
 }
 
 const UPKEEP_EVERY_MS = 6 * 3600_000;
+/** Lockboxes polled at once: a large fleet catches up in a fraction of the time, without flooding RPC. */
+const POLL_CONCURRENCY = 4;
+/** Lockboxes remembered while the fleet is full, to be followed once there is room (a restart with a higher max). */
+const MAX_WAITING = 10_000;
+
+/**
+ * Decides which unknown lockbox ids the API may ask the factory about. Each id at most once per `perIdMs`, and at
+ * most `perMinute` checks in all, so a stream of made-up ids, each new, costs a bounded number of RPC calls (audit,
+ * Dec 25: every new id cost one). The memory of ids is bounded too: the oldest are forgotten first.
+ */
+export class RequestGate {
+  readonly #seen = new Map<string, number>();
+  readonly #perIdMs: number;
+  readonly #perMinute: number;
+  readonly #maxIds: number;
+  #windowStart = 0;
+  #count = 0;
+
+  constructor(perIdMs = 600_000, perMinute = 30, maxIds = 10_000) {
+    this.#perIdMs = perIdMs;
+    this.#perMinute = perMinute;
+    this.#maxIds = maxIds;
+  }
+
+  allow(id: string, now = Date.now()): boolean {
+    const last = this.#seen.get(id);
+    if (last !== undefined && now - last < this.#perIdMs) return false;
+    if (now - this.#windowStart >= 60_000) {
+      this.#windowStart = now;
+      this.#count = 0;
+    }
+    if (this.#count >= this.#perMinute) return false;
+    this.#count++;
+    this.#seen.delete(id);
+    this.#seen.set(id, now);
+    while (this.#seen.size > this.#maxIds) this.#seen.delete(this.#seen.keys().next().value!);
+    return true;
+  }
+}
 
 /** One followed lockbox. */
 export class Member {
@@ -165,8 +204,9 @@ export class Fleet {
   readonly #registry: Store;
   readonly #log: (...a: unknown[]) => void;
   readonly members = new Map<string, Member>();
-  /** Ids asked for through the API that are waiting for the factory check (or were refused, with when). */
-  readonly #asked = new Map<string, number>();
+  /** Factory lockboxes seen while the fleet was full, oldest first. */
+  #waiting: MemberInfo[] = [];
+  readonly #gate = new RequestGate();
 
   constructor(server: rpc.Server, cfg: FleetConfig, log: (...a: unknown[]) => void) {
     this.#server = server;
@@ -183,6 +223,39 @@ export class Fleet {
         log(`fleet: can't open ${m.lockbox}: ${errorText(e)}`);
       }
     }
+    this.#waiting = JSON.parse(this.#registry.getMeta("waiting") ?? "[]") as MemberInfo[];
+    // A restart with a higher INDEXER_FLEET_MAX follows the ones that waited, in the order they came.
+    if (this.#waiting.length && this.members.size < this.#max) {
+      const take = this.#waiting.splice(0, this.#max - this.members.size);
+      for (const m of take) this.#add(m);
+      this.#save();
+    }
+  }
+
+  get #max(): number {
+    return this.#cfg.max ?? 500;
+  }
+
+  /** Lockboxes not followed because the fleet is full. */
+  get waiting(): number {
+    return this.#waiting.length;
+  }
+
+  /** Every followed lockbox beside the primary, with its history. */
+  entries(): Array<MemberInfo & { store: Store }> {
+    return [...this.members.values()].map((m) => ({ ...m.info, store: m.store }));
+  }
+
+  /** A summary for the primary's /health. */
+  stats(isReady: (m: Member) => boolean): { followed: number; ready: number; failing: number; waiting: number; max: number } {
+    const all = [...this.members.values()];
+    return {
+      followed: all.length,
+      ready: all.filter(isReady).length,
+      failing: all.filter((m) => m.lastError !== null).length,
+      waiting: this.#waiting.length,
+      max: this.#max,
+    };
   }
 
   /** Every lockbox the API can answer for, the primary first. */
@@ -192,12 +265,18 @@ export class Fleet {
 
   #save(): void {
     this.#registry.setMeta("members", JSON.stringify([...this.members.values()].map((m) => m.info)));
+    this.#registry.setMeta("waiting", JSON.stringify(this.#waiting));
   }
 
   #add(info: MemberInfo): void {
     if (info.lockbox === this.#cfg.primary || this.members.has(info.lockbox)) return;
-    if (this.members.size >= (this.#cfg.max ?? 500)) {
-      this.#log(`fleet: not following ${info.lockbox}: at the limit of ${this.#cfg.max ?? 500} lockboxes`);
+    if (this.members.size >= this.#max) {
+      // Remembered, not dropped: shown as `waiting` on /health, and followed after a restart with a higher limit.
+      if (!this.#waiting.some((w) => w.lockbox === info.lockbox) && this.#waiting.length < MAX_WAITING) {
+        this.#waiting.push(info);
+        this.#save();
+        this.#log(`fleet: full (${this.#max} lockboxes), ${info.lockbox} waits; raise INDEXER_FLEET_MAX to follow it`);
+      }
       return;
     }
     this.members.set(info.lockbox, new Member(this.#server, this.#cfg, info));
@@ -243,15 +322,12 @@ export class Fleet {
    * from the primary's deploy ledger, the earliest any factory lockbox can start. Its real deploy ledger isn't known
    * here, so when that start is older than RPC's window the ingestor records a history gap, and the pre-advance
    * checklist refuses its invoices as it does any gap (audit, Dec 25: starting at the window's edge recorded none, so
-   * payments from before it went unseen). Asked at most once every 10 minutes
-   * per id, so a stream of made-up ids costs one view call each at most.
+   * payments from before it went unseen). The gate bounds the RPC calls this costs: each id at most once every 10
+   * minutes, and at most 30 checks a minute in all.
    */
   request(id: string): void {
     if (!StrKey.isValidContract(id) || id === this.#cfg.primary || this.members.has(id)) return;
-    const last = this.#asked.get(id);
-    if (last !== undefined && Date.now() - last < 600_000) return;
-    if (this.#asked.size > 10_000) this.#asked.clear();
-    this.#asked.set(id, Date.now());
+    if (!this.#gate.allow(id)) return;
     void (async () => {
       try {
         const mine = await view<boolean>(this.#server, this.#cfg.passphrase, this.#cfg.factory, "is_lockbox", [nativeToScVal(id, { type: "address" })]);
@@ -264,24 +340,31 @@ export class Fleet {
     })();
   }
 
-  /** One poll of every member; a member that fails doesn't stop the others. */
+  /** One poll of every member, a few at a time; a member that fails doesn't stop the others. */
   async poll(isReadyWindowMs: number): Promise<void> {
-    for (const m of this.members.values()) {
-      try {
-        const r = await m.poll();
-        m.lastPoll = { at: new Date().toISOString(), latestLedger: r.latestLedger };
-        m.ready = true;
-        m.lastSuccessMs = Date.now();
-        m.lastError = null;
-        if (r.inflows || r.outflows || r.events) {
-          this.#log(`fleet ${m.info.lockbox.slice(0, 6)}: ledger ${r.latestLedger}: +${r.inflows} in, +${r.outflows} out, +${r.events} events`);
-        }
-        await resolveMissingInvoices(this.#server, this.#cfg.passphrase, m.info.lockbox, m.store, this.#log);
-      } catch (e) {
-        m.lastError = errorText(e);
-        if (Date.now() - m.lastSuccessMs > isReadyWindowMs) m.ready = false;
-        this.#log(`fleet ${m.info.lockbox.slice(0, 6)}: poll failed: ${m.lastError.slice(0, 200)}`);
+    const list = [...this.members.values()];
+    let next = 0;
+    const worker = async () => {
+      while (next < list.length) await this.#pollOne(list[next++]!, isReadyWindowMs);
+    };
+    await Promise.all(Array.from({ length: Math.min(POLL_CONCURRENCY, list.length) }, worker));
+  }
+
+  async #pollOne(m: Member, isReadyWindowMs: number): Promise<void> {
+    try {
+      const r = await m.poll();
+      m.lastPoll = { at: new Date().toISOString(), latestLedger: r.latestLedger };
+      m.ready = true;
+      m.lastSuccessMs = Date.now();
+      m.lastError = null;
+      if (r.inflows || r.outflows || r.events) {
+        this.#log(`fleet ${m.info.lockbox.slice(0, 6)}: ledger ${r.latestLedger}: +${r.inflows} in, +${r.outflows} out, +${r.events} events`);
       }
+      await resolveMissingInvoices(this.#server, this.#cfg.passphrase, m.info.lockbox, m.store, this.#log);
+    } catch (e) {
+      m.lastError = errorText(e);
+      if (Date.now() - m.lastSuccessMs > isReadyWindowMs) m.ready = false;
+      this.#log(`fleet ${m.info.lockbox.slice(0, 6)}: poll failed: ${m.lastError.slice(0, 200)}`);
     }
   }
 

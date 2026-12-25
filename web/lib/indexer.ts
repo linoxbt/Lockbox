@@ -16,6 +16,25 @@ export interface FollowedLockbox {
   deployLedger?: number;
 }
 
+/** A lockbox where a lender requested or funded a financing, with its events (one request for the lender's desk). */
+export interface LenderLockbox extends FollowedLockbox {
+  events: IndexedEvent[];
+}
+
+/** One row of the lender book: an acknowledged, never-financed, unpaid invoice, with its debtor's raw history. */
+export interface BookEntry {
+  lockbox: string;
+  business: string;
+  id: string;
+  amount: string;
+  due: number;
+  debtor: string;
+  paid: string;
+  outstanding: string;
+  paymentStatus: string;
+  debtorHistory: { payments: number; paid: string; invoices: number; paidInFull: number };
+}
+
 export interface Payment {
   eventId: string;
   ledger: number;
@@ -206,6 +225,10 @@ export const indexer = {
   invoice: (id: string | bigint, lb?: string) => get<IndexedInvoice & { events: IndexedEvent[] }>(`${scope(want(lb))}/invoices/${id}`),
   events: async (lb?: string) => { const id = want(lb); return emptyUntilFollowed(id, () => loadEvents(id)); },
   flags: (lb?: string) => get<{ unknownId: Payment[]; beforeCreation?: Payment[]; unattributed: Payment[]; totalIn: string }>(`${scope(want(lb))}/flags`),
+  /** The lockboxes where `address` requested or funded a financing, with their events (D-078). */
+  lender: (address: string) => get<LenderLockbox[]>(`/lender/${address}`),
+  /** The lender book across every followed lockbox (D-078). */
+  book: () => getAllShared<BookEntry>("/book"),
   /** Every lockbox the indexer follows; an indexer from before D-074 follows only the demo lockbox. */
   lockboxes: async (): Promise<FollowedLockbox[]> => {
     try {
